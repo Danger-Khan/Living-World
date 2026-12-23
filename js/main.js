@@ -15,6 +15,7 @@ import { weather, fetchLive, currentWeather } from './weather.js';
 import { buildVegetation } from './vegetation.js';
 import { buildCity } from './city.js';
 import { buildVillage } from './village.js';
+import { buildBeach } from './beach.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
 import { Rain } from './rain.js';
@@ -82,19 +83,21 @@ const city = buildCity(W, Q, seed, app);
 scene.add(city.group);
 const village = buildVillage(W, Q, seed, app);
 scene.add(village.group);
-const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints], parks: city.parks, streetTrees: city.streetTrees });
+const beach = buildBeach(W, Q, seed);
+scene.add(beach.group);
+const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...beach.footprints], parks: city.parks, streetTrees: city.streetTrees, sand: beach.sand });
 scene.add(vegetation.group);
 // street lamps and lanterns light the ground at night
-const lamps = [...village.lamps, ...city.lamps].slice(0, 48);
+const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
 lamps.forEach((l, i) => lampUniform.value[i].set(l[0], l[2] || 6, l[1]));
 const traffic = new Traffic(W, Q, seed, city, app);
 scene.add(traffic.group);
 app.behaviour = await fetch('data/behaviour.json').then((r) => r.json()).catch(() => ({ species: [] }));
-const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, traffic });
+const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, traffic, beach });
 scene.add(creatures.group);
 const rain = new Rain();
 scene.add(rain.mesh);
-app.city = city; app.village = village; app.creatures = creatures; app.traffic = traffic;
+app.city = city; app.village = village; app.beach = beach; app.creatures = creatures; app.traffic = traffic;
 
 // ---------- post-processing: scene -> fog -> bloom -> ACES output ----------
 const dpr = renderer.getPixelRatio();
@@ -202,7 +205,7 @@ function updateEnvironment(dt) {
   // night lights
   const nightF = 1 - THREE.MathUtils.smoothstep(sd.y, -0.06, 0.08);
   G.uLampGlow.value = nightF * (1 + 0.4 * wx.fog);
-  city.setNight(nightF, loc.hour); village.setNight(nightF);
+  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF);
   // lightning
   if (wx.thunder) { flashT -= dt; if (flashT < 0) { flash = 1; flashT = 3 + Math.random() * 9; } }
   flash = Math.max(0, flash - dt * 4);

@@ -58,6 +58,15 @@ function deadTree(r) {
   }
   return mergeGeometries(parts);
 }
+function palm(r) { // date and coconut-style palms for the beach
+  const h = 6 + r() * 4, bend = 0.6 + r() * 1.4, parts = [];
+  for (let i = 0; i < 6; i++) { const t0 = i / 6, t1 = (i + 1) / 6; const g = new THREE.CylinderGeometry(0.17 - t1 * 0.05, 0.2 - t0 * 0.05, h / 6 + 0.05, 6); g.translate(bend * t0 * t0 + (bend * (t1 * t1 - t0 * t0)) / 2, h * (t0 + t1) / 2, 0); parts.push(part(g, [0.45, 0.36, 0.25], 0)); }
+  for (let k = 0; k < 8; k++) {
+    const f = new THREE.IcosahedronGeometry(1, 0); f.scale(0.35, 0.06, 1.9); f.translate(0, 0, 1.8); f.rotateX(-0.35 - r() * 0.3); f.rotateY(k / 8 * Math.PI * 2 + r() * 0.3); f.translate(bend, h, 0);
+    parts.push(part(f, LEAF, 0.75));
+  }
+  return mergeGeometries(parts);
+}
 function shrub(r) {
   const parts = [];
   for (let i = 0; i < 3; i++) { const g = new THREE.IcosahedronGeometry(0.6 + r() * 0.6, 1); g.translate((r() - 0.5) * 1.2, 0.4 + r() * 0.3, (r() - 0.5) * 1.2); parts.push(part(g, [0.32, 0.3, 0.22], 0.75)); }
@@ -78,7 +87,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   const kinds = {
     pine: { make: pine, n: 6, mat: null, morph: 0.9 }, broad: { make: (rr) => broadleaf(rr), n: 6, morph: 0.6 },
     chinar: { make: (rr) => broadleaf(rr, true), n: 3, morph: 0.5 }, poplar: { make: poplar, n: 4, morph: 0.8 },
-    dead: { make: deadTree, n: 4, morph: 0 }, shrub: { make: shrub, n: 4, morph: 1.2 }, rock: { make: rock, n: 5, morph: 1.4, rock: true },
+    dead: { make: deadTree, n: 4, morph: 0 }, palm: { make: palm, n: 4, morph: 0.3 }, shrub: { make: shrub, n: 4, morph: 1.2 }, rock: { make: rock, n: 5, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
     const K = kinds[k];
@@ -93,7 +102,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const y = W.h(x, z);
     const ri = W.riverInfo(x, z);
     if (ri.d < ri.width * 0.5 + 1.5) return;
-    if (y < 1.6) return;
+    if (y < (kind === 'palm' ? 0.5 : 1.6)) return;
     if (blocked(x, z, 2)) return;
     kinds[kind].items.push({ x, y, z, s, tint, v: Math.floor(r() * kinds[kind].n), rot: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.12, sx: 0.85 + r() * 0.3, sz: 0.85 + r() * 0.3 });
   };
@@ -117,6 +126,8 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const p = W.river.pts[i]; const t = W.river.cum[i] / W.river.total; const wd = W.river.widthAt(t) * 0.5;
     for (const side of [-1, 1]) if (r() < 0.6 * dens) place(r() < 0.5 ? 'poplar' : 'broad', p[0] + side * (wd + 4 + r() * 6), p[1] + (r() - 0.5) * 8, 0.8 + r() * 0.5, 1);
   }
+  // palms along the back of the beach
+  for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('palm', sp[0], sp[1], 0.8 + r() * 0.4, 1);
   // park trees inside the city
   for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) place(r() < 0.5 ? 'chinar' : 'broad', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1);
   for (const st of ctx.streetTrees || []) if (r() < 0.6) place('broad', st[0], st[1], 0.35 + r() * 0.12, 1);

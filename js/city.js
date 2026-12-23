@@ -351,6 +351,47 @@ export function buildCity(W, Q, seed, app) {
   road(CITY.z0 + CITY.cell * 5, -150, CITY.x0, 'New bridge');
   app.outerRoads = roads;
 
+  // ---- city wall: the boundary between the countryside and the city, with gates where the roads leave ----
+  // (Peshawar's old walled city had gates on its roads; this wall is an original take on that idea)
+  const wallX = CITY.x0 - 7, wallZ = CITY.z0 - 7, gates = [CITY.z0 + CITY.cell * 2, CITY.z0 + CITY.cell * 5];
+  const brick = 0xa8603e, brickDark = 0x8e4f32;
+  const wallSeg = (x, z, along) => { // one 3 m piece of wall with battlements
+    const y = Math.min(W.h(x - 1.5, z - 1.5), W.h(x + 1.5, z + 1.5), W.h(x, z)) - 0.5;
+    const w = along === 'z' ? 1.4 : 3.05, d = along === 'z' ? 3.05 : 1.4;
+    box(w, 6.0, d, x, y, z, brick);
+    box(along === 'z' ? 1.5 : 1.2, 0.9, along === 'z' ? 1.2 : 1.5, x, y + 6.0, z, brickDark);
+    footprints.push([x, z, w / 2 + 1, d / 2 + 1]);
+  };
+  const tower = (x, z, rad = 2.4, h = 9.5) => {
+    const y = W.h(x, z) - 0.5;
+    cyl(rad, rad * 1.1, h, x, y, z, brickDark, 12);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; box(0.8, 0.9, 0.8, x + Math.cos(a) * rad * 0.9, y + h, z + Math.sin(a) * rad * 0.9, brick); }
+    footprints.push([x, z, rad + 1, rad + 1]);
+  };
+  // west wall, from the north corner down to the beach, with gates on the two roads
+  let zEnd = wallZ; while (zEnd < 400 && W.land(wallX, zEnd) > 10) zEnd += 3;
+  for (let z = wallZ; z < zEnd; z += 3) {
+    if (gates.some((g) => Math.abs(z - g) < 8)) continue;
+    wallSeg(wallX, z, 'z');
+    if (Math.round(z - wallZ) % 36 === 0) tower(wallX, z);
+  }
+  tower(wallX, zEnd, 3, 11);
+  // north wall, from the corner east to the coast
+  let xEnd = wallX; while (xEnd < 400 && W.land(xEnd, wallZ) > 6) xEnd += 3;
+  for (let x = wallX + 3; x < xEnd; x += 3) { wallSeg(x, wallZ, 'x'); if (Math.round(x - wallX) % 36 === 0) tower(x, wallZ); }
+  tower(wallX, wallZ, 3.2, 12); tower(xEnd, wallZ, 3, 11);
+  // gates: two towers and an arch over the road
+  for (const gz of gates) {
+    const y = W.h(wallX, gz) + 0.2;
+    tower(wallX, gz - 7, 2.8, 11); tower(wallX, gz + 7, 2.8, 11);
+    box(2.2, 3.2, 11.5, wallX, y + 7, gz, brick);
+    const arch = new THREE.TorusGeometry(4.6, 0.7, 6, 18, Math.PI); arch.rotateY(Math.PI / 2); arch.translate(wallX, y + 2.6, gz); solid.push(colored(arch, C(brickDark)));
+    const lg = new THREE.SphereGeometry(0.35, 8, 6); lg.translate(wallX + 1.3, y + 6.2, gz); glow.push(colored(lg, C(0xffb060)));
+    lamps.push([wallX + 3, gz, 6]);
+    label(gz < 100 ? 'City gate (north road)' : 'City gate (south road)', wallX, y + 16, gz, 'landmark');
+  }
+  label('City wall', wallX, 14, (wallZ + zEnd) / 2 - 20, 'landmark');
+
   // ---- ships, boats, ferry, lighthouse ----
   const sea = new THREE.Group(); group.add(sea);
   const hullMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { rim: 0.8 });

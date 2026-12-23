@@ -53,7 +53,7 @@ const STATE_TEXT = {
   forage: 'foraging on the ground', roller: 'roller feeding: back birds fly over the front', murmur: 'murmuration before sunset', roost: 'roosting for the night', soar: 'soaring in circles',
   plunge: 'hovering and plunge-diving for food', follow: 'following the ferry for scraps', beachwalk: 'walking on the beach, bobbing the head', swoop: 'swooping down to snatch food',
   hang: 'hanging upside down in the roost tree, wings wrapped', fan: 'fanning its wings and calling at the roost', depart: 'leaving the roost after sunset', fly: 'flying to fruit trees', feed: 'feeding on fruit and nectar',
-  hide: 'hiding in cover for the day', hop: 'hopping along the bank', chorus: 'calling in the monsoon chorus', shelter: 'sheltering for the day', bugs: 'catching insects under a street lamp',
+  hide: 'hiding in cover for the day', wade: 'wading in at the edge of the sea', hop: 'hopping along the bank', chorus: 'calling in the monsoon chorus', shelter: 'sheltering for the day', bugs: 'catching insects under a street lamp',
 };
 
 // ---------- body plans: which parts and how they move ----------
@@ -195,7 +195,7 @@ export class Creatures {
       }
       case 'chital': { const hd = Math.floor(i / 11); p = this.sample('forest', i % 11 === 0 ? null : [S.agents[hd * 11].x, S.agents[hd * 11].z, 10]); if (i % 11) a.leader = S.agents[hd * 11]; a.male = i % 11 < 2; break; }
       case 'human': {
-        const roles = ['commuter', 'commuter', 'commuter', 'shopper', 'shopper', 'student', 'farmer', 'villager', 'villager', 'portworker', 'driver'];
+        const roles = ['commuter', 'commuter', 'commuter', 'shopper', 'shopper', 'student', 'farmer', 'villager', 'villager', 'portworker', 'driver', 'beachgoer'];
         a.role = roles[i % roles.length];
         a.walk = rnd(r, 1.1, 1.65) * (a.role === 'commuter' ? 1.05 : 1); // preferred walking speed range 1.1-1.65 m/s
         if (r() < 0.12) { a.size *= 0.7; a.child = true; }
@@ -224,6 +224,7 @@ export class Creatures {
     if (a.role === 'shopper' && C.places.markets.length) { const m = pick(r, C.places.markets); return [m.x + (r() - 0.5) * 20, m.z + (r() - 0.5) * 20]; }
     if (a.role === 'student' && C.places.schools.length) { const s = pick(r, C.places.schools); return [s[0] + (r() - 0.5) * 18, s[1] + 4 + r() * 6]; }
     if (a.role === 'portworker' && C.places.port) return [C.places.port.cx + (r() - 0.5) * 30, C.places.port.cz + r() * 12];
+    if (a.role === 'beachgoer' && this.ctx.beach.spots.length) { const s = pick(r, this.ctx.beach.spots); return [s[0] + (r() - 0.5) * 2, s[1] + (r() - 0.5) * 2]; }
     if (a.role === 'driver' && C.places.taxi.length) { const t = C.places.taxi[0]; return [t.x + (r() - 0.5) * 10, t.z + 2 + r() * 2]; }
     return this.sidewalk();
   }
@@ -320,6 +321,11 @@ export class Creatures {
       case 'shopper': return h > 9 && h < 23 ? (r() < 0.6 ? ['shop', rnd(r, 30, 180)] : ['walk', rnd(r, 20, 90)]) : ['commute', rnd(r, 60, 300)];
       case 'portworker': return h > 7 && h < 19 ? (r() < 0.6 ? ['work', rnd(r, 60, 400)] : ['walk', rnd(r, 20, 90)]) : ['commute', rnd(r, 60, 200)];
       case 'driver': return r() < 0.6 ? ['sit', rnd(r, 120, 600)] : ['stand', rnd(r, 60, 200)];
+      case 'beachgoer': {
+        // a day at the beach: sit under an umbrella, stroll along the waterline, wade in; fewer people on cold days
+        if (!E.day || (E.temp < 14 && r() < 0.6)) return ['home', rnd(r, 900, 2400)];
+        const q = r(); return q < 0.45 ? ['sit', rnd(r, 300, 1500)] : q < 0.8 ? ['walk', rnd(r, 60, 300)] : ['wade', rnd(r, 60, 240)];
+      }
       default: return ['commute', rnd(r, 60, 400)];
     }
   }
@@ -331,6 +337,14 @@ export class Creatures {
       if (st === 'pray') { const m = r() < 0.5 ? this.ctx.village.mosque : [CITY.x0 + CITY.cell * 2.5, CITY.z0 + CITY.cell * 1.5 + 12]; return [m[0] + (r() - 0.5) * 10, m[1] + 9 + r() * 4]; }
       if (a.role === 'farmer') return this.sample('farm', [a.home[0], a.home[1] + 30, 40]);
       if (a.role === 'villager') return this.sample('village');
+      if (a.role === 'beachgoer') {
+        if (st === 'sit') return a.home;
+        const sand = this.ctx.beach.sand; const sp = sand.length ? pick(r, sand) : a.home;
+        if (st === 'wade') { // walk down to the edge of the water
+          let x = sp[0], z = sp[1]; for (let k = 0; k < 40 && this.W.h(x, z) > 0.05; k++) z += 1; return [x, z - 0.5];
+        }
+        return [sp[0], sp[1]];
+      }
       if (a.role === 'shopper' && st === 'shop') return [a.home[0] + (r() - 0.5) * 22, a.home[1] + (r() - 0.5) * 22];
       if (a.role === 'portworker' || a.role === 'student' || a.role === 'driver') return [a.home[0] + (r() - 0.5) * 16, a.home[1] + (r() - 0.5) * 10];
       return this.sidewalk();
@@ -381,7 +395,7 @@ export class Creatures {
     const sp = S.data?.speeds || {};
     const walk = (isH ? a.walk : (sp.walk_ms || 1)) * a.pace;
     let v = 0;
-    if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle'].includes(st)) v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
+    if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade'].includes(st)) v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
     else if (['graze', 'browse', 'shop', 'work'].includes(st)) v = walk * 0.25;
     else if (st === 'flee') v = (sp.run_ms || 4) * 0.8;
     else if (st === 'wallow') v = walk * 0.4;
@@ -395,7 +409,7 @@ export class Creatures {
       a.yaw += clamp(dy, -2.5 * dt, 2.5 * dt);
       const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
       const ny = W.h(nx, nz);
-      if (ny > 0.6 || st === 'wallow') { a.x = nx; a.z = nz; } else { a.tx = a.x - dx; a.tz = a.z - dz; }
+      if (ny > 0.6 || st === 'wallow' || (st === 'wade' && ny > -0.6)) { a.x = nx; a.z = nz; } else { a.tx = a.x - dx; a.tz = a.z - dz; }
     }
     a.speed += (v - a.speed) * Math.min(1, dt * 4);
     a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));

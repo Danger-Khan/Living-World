@@ -94,8 +94,9 @@ export function createWorld(seed) {
     h = lerp(h, 4.0, m.city);
     // coast and sea floor
     const L = W.land(x, z);
-    const beach = 1.4 + 0.02 * L;
-    h = lerp(h, Math.min(h, beach), smoothstep(45, 5, L) * (1 - m.city));
+    // a wide, gently sloping sandy beach between the land and the sea
+    const beach = 0.25 + Math.max(0, L) * 0.05 + 0.35 * N.noise(x * 0.04, z * 0.04);
+    h = lerp(h, Math.min(h, beach), smoothstep(80, 34, L) * (1 - m.city));
     const sea = -2.5 + L * 0.12 - 3 * Math.abs(N.noise(x * 0.01, z * 0.01));
     const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
     h = lerp(Math.max(sea, -30), h, seaBlend);
@@ -279,8 +280,8 @@ float farmField(vec2 p, out vec3 col, out float rough){
   float snow = smoothstep(uSnowLine - 6.0, uSnowLine + 6.0, wp.y + n1*14.0) * (1.0 - smoothstep(0.55, 0.8, slope));
   col = mix(col, vec3(0.92,0.94,0.98) * (0.94 + 0.06*n1), snow);
   // beaches
-  float beach = smoothstep(2.6, 1.2, wp.y + n2*0.3) * (1.0 - city) * (1.0 - smoothstep(0.1, 0.5, vExtra.z));
-  col = mix(col, vec3(0.76,0.68,0.50)*(0.9+0.15*n2), beach);
+  float beach = smoothstep(2.9, 2.2, wp.y + n1*0.4) * (1.0 - city) * (1.0 - smoothstep(0.1, 0.5, vExtra.z)) * (1.0 - smoothstep(0.35, 0.6, slope));
+  col = mix(col, vec3(0.80,0.71,0.52)*(0.92+0.1*n2) * (1.0 + 0.04*sin(wp.x*0.9 + n1*6.0)), beach); // sand with wind ripples
   rgh = mix(rgh, 0.95, beach);
   // wet river banks and wet ground in rain
   float wet = max(vExtra.z, beach * smoothstep(1.4, 0.5, wp.y));
