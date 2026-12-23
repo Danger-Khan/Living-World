@@ -20,6 +20,17 @@ function boxMask(x, z, x0, x1, z0, z1, f) {
 // Real elevation (Copernicus GLO-30): bilinear sample of a 256 x 256 grid, 0..1 between its lowest and highest point
 function demSampler(d) {
   if (!d || !d.data) return null;
+  // soften the 30 m grid a little (three 3 x 3 blur passes) so ridges read as massifs, not knife edges
+  const n0 = d.size; let src = Float32Array.from(d.data);
+  for (let pass = 0; pass < 3; pass++) {
+    const dst = new Float32Array(src.length);
+    for (let j = 0; j < n0; j++) for (let i = 0; i < n0; i++) {
+      let s = 0, c = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n0) { s += src[jj * n0 + ii]; c++; } }
+      dst[j * n0 + i] = s / c;
+    }
+    src = dst;
+  }
+  d = { ...d, data: src };
   const n = d.size, a = d.data, span = Math.max(1, d.max_m - d.min_m) * 10, lo = d.min_m * 10;
   return (u, v) => {
     const x = Math.min(n - 1.001, Math.max(0, u * (n - 1))), y = Math.min(n - 1.001, Math.max(0, v * (n - 1)));
@@ -89,7 +100,9 @@ export function createWorld(seed, real = {}) {
     const village = (1 - city) * smoothstep(VILLAGE.r + 12, VILLAGE.r - 12, vd + 10 * N.noise(x * 0.03, z * 0.03));
     const farm0 = Math.max(boxMask(wx, wz, -210, 95, 40, 225, 12), smoothstep(VILLAGE.r + 70, VILLAGE.r + 20, vd));
     const farm = farm0 * (1 - city) * (1 - village);
-    const barren = boxMask(wx, wz, -400, -205, 75, 300, 18) * (1 - city);
+    // the desert edge wanders: an ellipse pushed about by large-scale noise, not a box
+    const dw = Math.hypot((x + 300) / 125, (z - 190) / 140) + 0.35 * N.noise(x * 0.008 + 5, z * 0.008 - 3) + 0.15 * N.noise(x * 0.03, z * 0.03);
+    const barren = smoothstep(1.05, 0.8, dw) * (1 - city);
     const forest = Math.max(boxMask(wx, wz, -420, -120, -260, 60, 24), 0.0) * (1 - barren) * (1 - city) * (1 - farm);
     const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z));
     return { city, village, farm, barren, forest, mtn };
@@ -102,7 +115,7 @@ export function createWorld(seed, real = {}) {
     if (kalam && kumrat) {
       const u = (x + HALF) / (2 * HALF), v = (z + HALF) / (2 * HALF);
       const real = lerp(kumrat(u, v), kalam(u, v), smoothstep(-40, -170, z));
-      h += m.mtn * (18 + 200 * real + 10 * r);
+      h += m.mtn * (30 + 165 * real + 8 * r);
     } else h += m.mtn * (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3)));
     h += m.forest * 22 * (N.fbm(x * 0.008 + 3, z * 0.008, 4) + 0.6);
     // badlands: terraced mesas and gullies
@@ -110,7 +123,9 @@ export function createWorld(seed, real = {}) {
       let hb;
       if (cholistan) { // Cholistan sand dunes near Derawar Fort, at a quarter of their real spacing, with wind ripples
         const u = 0.1 + (x + 400) / 195 * 0.25, v = 0.2 + (z - 75) / 225 * 0.3;
-        hb = 4.5 + 16 * cholistan(u, v) + 0.25 * Math.sin(x * 0.9 + z * 0.35 + 3 * N.noise(x * 0.05, z * 0.05));
+        const field = cholistan(u, v);
+        const ridge = Math.pow(Math.abs(Math.sin(x * 0.045 + z * 0.018 + 1.6 * N.noise(x * 0.012, z * 0.012))), 1.6); // dune crests across the south-west wind
+        hb = 4.5 + 7 * field + (4 + 8 * field) * ridge + 0.25 * Math.sin(x * 0.9 + z * 0.35 + 3 * N.noise(x * 0.05, z * 0.05));
       } else {
         const mesa = N.fbm(x * 0.012 + 9, z * 0.012 - 2, 4);
         hb = 6 + 34 * smoothstep(0.0, 0.25, mesa);
@@ -130,6 +145,10 @@ export function createWorld(seed, real = {}) {
     const sea = -2.5 + L * 0.12 - 3 * Math.abs(N.noise(x * 0.01, z * 0.01));
     const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
     h = lerp(Math.max(sea, -30), h, seaBlend);
+    // every edge of the map falls away into the sea along a wandering shoreline
+    const edge = Math.max(Math.abs(x), Math.abs(z)) + 28 * N.noise(x * 0.006 + 9, z * 0.006 - 4) + 10 * N.noise(x * 0.02, z * 0.02);
+    const drop = smoothstep(330, 392, edge);
+    if (drop > 0) h = lerp(h, Math.min(h, -14), drop);
     // river valley
     const ri = riverInfo(x, z);
     const half = ri.width * 0.5;

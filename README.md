@@ -69,6 +69,14 @@ The data comes from the **Fetch map data** action (Actions tab > Fetch map data 
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 
+## The island
+
+The land is an island in an endless sea: every edge of the map falls away into the water along a wandering shoreline, so from far off it reads as one landscape. The desert's edge wanders too, and its dunes run in crests across the wind.
+
+## Vehicle models (Polyfork)
+
+The cars, taxis and buses use free low-poly models from the [Polyfork catalogue](https://github.com/lucas-martinic/polyfork-catalog) (boxy 70s sedan, city taxi, city bus), loaded from polyfork.dev in the visitor's browser rather than copied into this repository, as Polyfork's licence allows for its free models. Each model is merged into one instanced mesh, so a whole fleet is one draw call. The files are kept in the browser's Cache API after the first visit (cookies hold only a few kilobytes, far too little for 3D models), so later visits load them from disk. If polyfork.dev can't be reached, the simple built-in vehicles stay. Add `?nomodels` to the address to use the simple ones. Thanks to Polyfork for the models.
+
 ## Jhagra village and Gwadar Port
 
 - **Jhagra (Tehsil Chamkani, Peshawar):** OpenStreetMap has Jhagra's lanes but no buildings mapped yet, so the village takes the densest 220 m of its real lane network at half scale, draws the lanes as dirt tracks and builds the mud-brick houses along them, each facing its lane.
@@ -189,6 +197,9 @@ js/ui.js          panels, fly-to, follow camera
 js/controls.js    WASD, Q/E, Space/Ctrl and touch movement
 js/signs.js       place-name signboards (one texture atlas)
 js/seafront.js    sea wall, green belt, walkway and rock armour
+js/osmcity.js     builds streets, land use and buildings from OpenStreetMap data
+js/physics.js     collision grid, steering and crowd separation
+js/polyfork.js    loads and caches the Polyfork vehicle models
 tools/fetch_map_data.py  downloads OpenStreetMap and elevation data (run by the Fetch map data action)
 js/kit.js         loads the Blender kit, layered surface shader, merges copies
 blender/build_city_kit.py  Blender script that builds assets/city_kit.glb

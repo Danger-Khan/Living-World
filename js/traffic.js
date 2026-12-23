@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { CITY } from './world.js';
 import { patchStandard } from './globals.js';
+import { VEHICLES, loadVehicle } from './polyfork.js';
 
 // Cars, yellow taxis, auto-rickshaws and painted buses. Pakistan drives on the left,
 // so every vehicle keeps to the left lane of its road.
@@ -62,6 +63,16 @@ export class Traffic {
     this.tail = mk(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff1a1a, emissiveIntensity: 0.3 }));
     this.cars.forEach((c, i) => { this.body.setColorAt(i, c.color); if (c.type === 'rickshaw') this.cab.setColorAt(i, c.color.clone().multiplyScalar(0.3)); else this.cab.setColorAt(i, new THREE.Color(1, 1, 1)); });
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.v3 = new THREE.Vector3(); this.s3 = new THREE.Vector3(); this.e = new THREE.Euler();
+    // swap in the Polyfork car, taxi and bus models when they arrive; until then (or if they can't load) the boxes stay
+    this.models = {}; this.modelTris = 0;
+    if (!new URLSearchParams(location.search).has('nomodels')) for (const [type, slug] of Object.entries(VEHICLES)) {
+      const ids = this.cars.map((c, i) => (c.type === type ? i : -1)).filter((i) => i >= 0); if (!ids.length) continue;
+      loadVehicle(slug, TYPES[type].L).then(({ geo, tris }) => {
+        const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), { rim: 1 });
+        const im = new THREE.InstancedMesh(geo, mat, ids.length); im.castShadow = true; im.frustumCulled = false; im.layers.set(1);
+        this.group.add(im); this.models[type] = { im, ids }; this.modelTris += tris * ids.length;
+      }).catch((e) => console.info('Polyfork ' + type + ' not loaded, keeping the simple one:', e.message));
+    }
   }
   place(c, i, show) {
     const { m, q, s3, e } = this; const T = c.T;
@@ -121,6 +132,16 @@ export class Traffic {
       }
       this.place(c, i, show);
     });
+    for (const type in this.models) {
+      const M = this.models[type];
+      M.ids.forEach((ci, k) => {
+        const c = this.cars[ci];
+        if (c.nightOff >= busy) this.m.makeScale(0, 0, 0); else { this.e.set(0, c.yaw, 0); this.q.setFromEuler(this.e); this.m.compose(c.pos, this.q, this.s3.set(1, 1, 1)); }
+        M.im.setMatrixAt(k, this.m);
+        this.m.makeScale(0, 0, 0); this.body.setMatrixAt(ci, this.m); this.cab.setMatrixAt(ci, this.m); // the model replaces the box body
+      });
+      M.im.instanceMatrix.needsUpdate = true;
+    }
     for (const m of [this.body, this.cab, this.head, this.tail]) m.instanceMatrix.needsUpdate = true;
     this.head.material.emissiveIntensity = 0.3 + night * 6; this.tail.material.emissiveIntensity = 0.3 + night * 4;
   }
