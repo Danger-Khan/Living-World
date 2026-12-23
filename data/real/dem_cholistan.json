@@ -1,0 +1,17 @@
+{
+ "name": "cholistan",
+ "size": 256,
+ "bounds": [
+  28.72,
+  71.29,
+  28.8,
+  71.37
+ ],
+ "units": "decimetres, row 0 = north",
+ "width_m": 7807,
+ "height_m": 8906,
+ "min_m": 98.3846664428711,
+ "max_m": 119.83990478515625,
+ "source": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N28_00_E071_00_DEM/Copernicus_DSM_COG_10_N28_00_E071_00_DEM.tif",
+ "credit": "Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA"
+}

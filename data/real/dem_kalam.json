@@ -1,0 +1,17 @@
+{
+ "name": "kalam",
+ "size": 256,
+ "bounds": [
+  35.455,
+  72.545,
+  35.535,
+  72.625
+ ],
+ "units": "decimetres, row 0 = north",
+ "width_m": 7251,
+ "height_m": 8906,
+ "min_m": 1920.800537109375,
+ "max_m": 3647.135498046875,
+ "source": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N35_00_E072_00_DEM/Copernicus_DSM_COG_10_N35_00_E072_00_DEM.tif",
+ "credit": "Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA"
+}

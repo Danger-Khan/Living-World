@@ -1,0 +1,17 @@
+{
+ "name": "kumrat",
+ "size": 256,
+ "bounds": [
+  35.48,
+  72.175,
+  35.58,
+  72.275
+ ],
+ "units": "decimetres, row 0 = north",
+ "width_m": 9059,
+ "height_m": 11132,
+ "min_m": 2053.229248046875,
+ "max_m": 4373.02880859375,
+ "source": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N35_00_E072_00_DEM/Copernicus_DSM_COG_10_N35_00_E072_00_DEM.tif",
+ "credit": "Copernicus DEM GLO-30, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA"
+}
