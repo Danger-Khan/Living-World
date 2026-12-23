@@ -20,7 +20,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const mud = ['#b08a62', '#c29a6d', '#a47b55', '#d2b48c', '#9c7a5a', '#c8a27a', '#b5704f'];
   // Jhagra (Tehsil Chamkani, Peshawar) from OpenStreetMap: its real lanes, at half scale, with the
   // houses built along them facing the lane. OpenStreetMap has no buildings mapped there yet.
-  const cands = [], laneGeo = [];
+  const cands = [], laneGeo = [], lanePts = [];
   if (osm && osm.roads.length) {
     const segs = []; for (const rd of osm.roads) for (let i = 1; i < rd.p.length; i++) segs.push([rd.p[i - 1], rd.p[i]]);
     let best = null;
@@ -39,14 +39,15 @@ export function buildVillage(W, Q, seed, app, osm = null) {
           const ri = W.riverInfo(x0, z0); if (ri.d < ri.width * 0.5 + 2) continue;
           const sl = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / sl, uz = (z1 - z0) / sl;
           const g = new THREE.PlaneGeometry(3.2, sl + 0.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(ux, uz)); g.translate((x0 + x1) / 2, Math.max(W.h(x0, z0), W.h(x1, z1)) + 0.3, (z0 + z1) / 2);
-          laneGeo.push(colored(g, C(0x9a7c58)));
-          if (k % 5 === 2) for (const side of [1, -1]) { const nx = uz * side, nz = -ux * side, off = 1.6 + 1.5 + 4.5; cands.push([x0 + nx * off, z0 + nz * off, Math.atan2(-nx, -nz)]); }
+          laneGeo.push(colored(g, C(0x9a7c58))); lanePts.push([(x0 + x1) / 2, (z0 + z1) / 2]);
+          if (k % 5 === 2) for (const side of [1, -1]) { const nx = uz * side, nz = -ux * side, off = 1.6 + 0.8 + 7.5 + 5; /* lane edge, verge, courtyard, then the house */ cands.push([x0 + nx * off, z0 + nz * off, Math.atan2(-nx, -nz)]); }
         }
       }
     }
     for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
   }
   let tries = 0, ci = 0;
+  const houseSolid = [], hbox = (w, h, d, x, y, z, c, ry = 0) => box(w, h, d, x, y, z, c, ry, houseSolid);
   while (houses.length < 34 && tries++ < 900) {
     let x, z, ryLane = null;
     if (ci < cands.length) { [x, z, ryLane] = cands[ci++]; }
@@ -55,22 +56,26 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 10) continue;
     const w = 6 + r() * 5, d = 6 + r() * 4;
     const gap = ryLane !== null ? 2.5 : 5;
-    if (houses.some((h) => Math.abs(h.x - x) < (h.w + w) / 2 + gap && Math.abs(h.z - z) < (h.d + d) / 2 + gap)) continue;
+    if (lanePts.some((p) => Math.hypot(p[0] - x, p[1] - z) < Math.max(w, d) / 2 + 2.2)) continue; // never on a lane
+    // house plus its courtyard, as a circle round the middle of both, so turned houses never touch
+    const reach = (hw, hd) => Math.hypot(hw, hd + 7.5) / 2;
+    if (houses.some((h) => Math.hypot((h.x + Math.sin(h.ry) * 3.7) - x, (h.z + Math.cos(h.ry) * 3.7) - z) < reach(h.w, h.d) + reach(w, d) + gap - 3)) continue;
     const y = Math.min(W.h(x - w / 2, z - d / 2), W.h(x + w / 2, z + d / 2), W.h(x, z)) - 0.3;
     const ry = ryLane ?? Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
     const c = C(mud[Math.floor(r() * mud.length)]).multiplyScalar(0.85 + r() * 0.3);
     const storeys = r() < 0.25 ? 2 : 1, hh = 3.2 * storeys;
-    box(w, hh + 0.6, d, x, y, z, c, ry);
-    box(w + 0.3, 0.7, d + 0.3, x, y + hh + 0.6, z, c.clone().multiplyScalar(0.85), ry); // parapet
+    hbox(w, hh + 0.6, d, x, y, z, c, ry);
+    hbox(w + 0.3, 0.7, d + 0.3, x, y + hh + 0.6, z, c.clone().multiplyScalar(0.85), ry); // parapet
     // courtyard wall in front
     const fx = Math.sin(ry), fz = Math.cos(ry);
-    box(w + 6, 2.2, 0.4, x + fx * (d / 2 + 6), y, z + fz * (d / 2 + 6), c.clone().multiplyScalar(0.9), ry);
+    hbox(w + 6, 2.2, 0.4, x + fx * (d / 2 + 6), y, z + fz * (d / 2 + 6), c.clone().multiplyScalar(0.9), ry);
     // door and windows
-    box(1.2, 2.1, 0.12, x + fx * (d / 2 + 0.05), y, z + fz * (d / 2 + 0.05), C(['#3d6b8f', '#6b3d2a', '#2f6b4a'][Math.floor(r() * 3)]), ry);
+    hbox(1.2, 2.1, 0.12, x + fx * (d / 2 + 0.05), y, z + fz * (d / 2 + 0.05), C(['#3d6b8f', '#6b3d2a', '#2f6b4a'][Math.floor(r() * 3)]), ry);
     const win = new THREE.BoxGeometry(0.9, 0.9, 0.1); win.translate(0, 0, 0); win.rotateY(ry); win.translate(x + fx * (d / 2 + 0.06) + Math.cos(ry) * 1.8, y + 1.6, z + fz * (d / 2 + 0.06) - Math.sin(ry) * 1.8); glow.push(colored(win, C(0xffa040)));
-    if (r() < 0.5) box(0.9, 0.9, 0.9, x + (r() - 0.5) * (w - 2), y + hh + 0.6, z + (r() - 0.5) * (d - 2), C(0x1a1a1a)); // water tank
-    houses.push({ x, z, w, d, y, ry, door: [x + fx * (d / 2 + 2), z + fz * (d / 2 + 2)] });
+    if (r() < 0.5) hbox(0.9, 0.9, 0.9, x + (r() - 0.5) * (w - 2), y + hh + 0.6, z + (r() - 0.5) * (d - 2), C(0x1a1a1a)); // water tank
+    houses.push({ x, z, w, d, y, ry, storeys, tint: c.getHex(), door: [x + fx * (d / 2 + 2), z + fz * (d / 2 + 2)] });
     footprints.push([x, z, w / 2 + 3, d / 2 + 3]);
+    footprints.push([x + Math.sin(ry) * (d / 2 + 3.5), z + Math.cos(ry) * (d / 2 + 3.5), w / 2 + 2.8, 3.8 + 2.6]); // the courtyard in front
   }
   // mosque with a dome and minaret
   const mx = VILLAGE.x + 4, mz = VILLAGE.z - 4, my = W.h(mx, mz) - 0.3;
@@ -111,11 +116,28 @@ export function buildVillage(W, Q, seed, app, osm = null) {
 
   const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { rim: 0.7, wet: 1 });
   const mesh = new THREE.Mesh(mergeGeometries(solid), mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+  // simple box houses until the Blender houses load (and if they can't)
+  const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), mat); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
+  function useKit(kit) {
+    const one = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 1);
+    const two = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 2);
+    if (!one.length) return 0;
+    const placements = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    houses.forEach((h, i) => {
+      const list = h.storeys > 1 && two.length ? two : one, name = list[i % list.length], v = kit.variants[name];
+      const sx = THREE.MathUtils.clamp(h.w / v.W, 0.8, 1.25), sz = THREE.MathUtils.clamp(h.d / (v.Droom || h.d), 0.8, 1.25);
+      q.setFromAxisAngle(up, h.ry);
+      placements.push({ name, matrix: m4.compose(new THREE.Vector3(h.x, h.y + 0.25, h.z), q, new THREE.Vector3(sx, 1, sz)).clone(), tint: h.tint });
+    });
+    const baked = kit.bake(placements); group.add(baked); simpleHouses.visible = false;
+    return baked.userData.tris;
+  }
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });
   group.add(new THREE.Mesh(mergeGeometries(glow), glowMat));
   // two real point lights for the lantern glow near the mosque
   const pl = [];
   for (const [x, z] of [[mx - 6, mz + 8], [hx, hz + 8]]) { const p = new THREE.PointLight(0xff9a50, 0, 28, 1.6); p.position.set(x, W.h(x, z) + 3.5, z); group.add(p); pl.push(p); }
   function setNight(n) { glowMat.emissiveIntensity = 0.1 + n * 5; pl.forEach((p) => p.intensity = n * 60); }
-  return { group, footprints, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight };
+  const laneFoot = lanePts.map((p) => [p[0], p[1], 2.4, 2.4]);
+  return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit };
 }

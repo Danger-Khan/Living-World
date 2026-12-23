@@ -208,8 +208,10 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   function market(cx, cz, isFood) {
     // bazaar: rows of stalls with cloth awnings and goods, string lights at night
     const cloth = [0xc0392b, 0xe67e22, 0xf1c40f, 0x16a085, 0x8e44ad, 0x2980b9, 0xd35400, 0x27ae60];
+    curList = bldgSolid; // simple stalls until the Blender stalls load
     for (let row = 0; row < 3; row++) for (let k = 0; k < 6; k++) {
       const x = cx - 11 + k * 4.4, z = cz - 8 + row * 8;
+      stalls.push({ x, z, food: isFood, tint: cloth[Math.floor(r() * cloth.length)] });
       box(3.6, 1.0, 2.0, x, G0, z, 0x6b4a2b);                                      // counter
       for (let g = 0; g < 3; g++) box(0.9, 0.35, 0.9, x - 1.1 + g * 1.1, G0 + 1.0, z, [0xd94c2b, 0xf2a93b, 0x8bbf3f, 0xe8d35a, 0x7a3fa0][Math.floor(r() * 5)]);
       const aw = new THREE.BoxGeometry(4.0, 0.12, 3.0); aw.rotateX(-0.25); aw.translate(x, G0 + 2.8, z - 0.3); solid.push(colored(aw, C(cloth[Math.floor(r() * cloth.length)])));
@@ -217,7 +219,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       const bulb = new THREE.SphereGeometry(isFood ? 0.32 : 0.16, 6, 4); bulb.translate(x, G0 + 2.5, z + 1.2); glow.push(colored(bulb, C(isFood ? 0xff8a30 : 0xffd27a)));
       if (isFood && k % 2 === 0) { cyl(0.35, 0.45, 0.4, x + 0.8, G0 + 1.0, z, 0x777777, 8); anim.push({ t: 'steam', x: x + 0.8, y: G0 + 1.5, z }); }
     }
-    lamps.push([cx, cz, 11]);
+    lamps.push([cx, cz, 11]); curList = solid;
     return { x: cx, z: cz };
   }
   function taxiStand(cx, cz) {
@@ -226,7 +228,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     label('Taxi stand', cx, G0 + 8, cz, 'transport');
     return { x: cx, z: cz };
   }
-  let consSite = null; const civicSites = [];
+  let consSite = null; const civicSites = [], stalls = [], containers = [], sheds = [];
   function construction(cx, cz) {
     curList = bldgSolid; consSite = [cx, cz];
     // a huge tower under construction with a tower crane
@@ -278,11 +280,13 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     box(CITY.cell + 6, G0 + 8, CITY.cell + 10, cx, -8, cz + 4, 0x8d8a84);
     for (let k = 0; k < 9; k++) box(0.5, 0.5, 0.5, cx - 18 + k * 4.5, G0, cz + 24, 0x222222); // bollards
     const contC = [0xc0392b, 0x2471a3, 0x1e8449, 0xd68910, 0x7d3c98, 0xa04000, 0x5d6d7e, 0xf4f6f7];
+    curList = bldgSolid; // simple boxes until the Blender containers and shed load
     for (let a = 0; a < 6; a++) for (let b = 0; b < 3; b++) {
       const stack = 1 + Math.floor(r() * 4);
-      for (let s = 0; s < stack; s++) box(2.4, 2.6, 6.1, cx - 12 + a * 3, G0 + s * 2.6, cz - 8 + b * 6.6, contC[Math.floor(r() * contC.length)]);
+      for (let s = 0; s < stack; s++) { const col = contC[Math.floor(r() * contC.length)]; box(2.4, 2.6, 6.1, cx - 12 + a * 3, G0 + s * 2.6, cz - 8 + b * 6.6, col); containers.push({ x: cx - 12 + a * 3, y: G0 + s * 2.6, z: cz - 8 + b * 6.6, tint: col }); }
     }
-    box(18, 9, 12, cx + 2, G0, cz - 30, 0x8c99a6); // warehouse
+    box(18, 9, 12, cx + 2, G0, cz - 30, 0x8c99a6); sheds.push([cx + 2, cz - 30]); // warehouse
+    curList = solid;
     label('Port', cx, G0 + 22, cz, 'transport');
     return { cx, cz };
   }
@@ -338,6 +342,30 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     footprints.push(...osmCity.footprints); labels.push(...osmCity.labels);
     places.markets.push(...osmCity.places.markets); places.residential.push(...osmCity.places.residential);
     places.offices.push(...osmCity.places.offices); places.schools.push(...osmCity.places.schools);
+  }
+  // bazaar stalls along the real streets round each mapped marketplace and shop, never on a building
+  if (osmCity && !osmCity.places.markets.length && osmCity.drive.length) {
+    // no marketplace mapped in this patch: the bazaar sets up along the widest street, as Peshawar's bazaars do
+    const main = [...osmCity.drive].sort((a, b) => b.w - a.w || b.pts.length - a.pts.length)[0];
+    for (const f of [0.3, 0.7]) { const p = main.pts[Math.floor(main.pts.length * f)]; osmCity.places.markets.push({ x: p[0], z: p[2] }); }
+    places.markets.push(...osmCity.places.markets);
+  }
+  if (osmCity) {
+    const cloth = [0xc0392b, 0xe67e22, 0xf1c40f, 0x16a085, 0x8e44ad, 0x2980b9, 0xd35400, 0x27ae60];
+    const hits = (x, z, rad) => footprints.some((f) => Math.abs(x - f[0]) < f[2] + rad && Math.abs(z - f[1]) < f[3] + rad);
+    const placed = [];
+    for (const m of osmCity.places.markets.slice(0, 6)) {
+      const near = osmCity.walk.filter((p) => Math.hypot(p[0] - m.x, p[1] - m.z) < 35).sort((a, b) => Math.hypot(a[0] - m.x, a[1] - m.z) - Math.hypot(b[0] - m.x, b[1] - m.z));
+      let n = 0;
+      for (const [x, z] of near) {
+        if (n >= 8) break;
+        if (hits(x, z, 2.2) || placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < 4.6)) continue;
+        const food = n % 3 === 2; placed.push([x, z]); n++;
+        stalls.push({ x, z, food, tint: cloth[Math.floor(r() * cloth.length)] });
+        curList = bldgSolid; box(3.6, 1.0, 2.0, x, G0, z, 0x6b4a2b); curList = solid;
+        footprints.push([x, z, 2.0, 1.2]);
+      }
+    }
   }
   // the waterfront row follows Gwadar Port: its mapped sheds, yards and port roads
   if (osm && opt.gwadar) {
@@ -520,6 +548,10 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       placements.push({ name: 'construction_tower', matrix: new THREE.Matrix4().makeTranslation(consSite[0], G0, consSite[1]), tint: 0xffffff });
       if (kit.variants.crane_mast) placements.push({ name: 'crane_mast', matrix: new THREE.Matrix4().makeTranslation(consSite[0] + 16, G0, consSite[1] - 10), tint: 0xffffff });
     }
+    const foods = Object.keys(kit.variants).filter((n) => n.startsWith('stall_food')), goods = Object.keys(kit.variants).filter((n) => n.startsWith('stall_goods'));
+    if (foods.length && goods.length) stalls.forEach((st, k) => { const list = st.food ? foods : goods; placements.push({ name: list[k % list.length], matrix: new THREE.Matrix4().makeTranslation(st.x, G0, st.z), tint: st.tint }); });
+    if (kit.variants.container_20ft) for (const c of containers) placements.push({ name: 'container_20ft', matrix: new THREE.Matrix4().makeTranslation(c.x, c.y, c.z), tint: c.tint });
+    if (kit.variants.warehouse) for (const [x, z] of sheds) placements.push({ name: 'warehouse', matrix: new THREE.Matrix4().makeTranslation(x, G0, z), tint: 0x9aa6b2 });
     for (const c of civicSites) if (kit.variants[c.name]) placements.push({ name: c.name, matrix: new THREE.Matrix4().makeTranslation(c.cx, G0 - 0.05, c.cz), tint: 0xffffff });
     detailed = kit.bake(placements);
     group.add(detailed);

@@ -29,6 +29,8 @@ def reset():
     mat('roof', (0.42, 0.40, 0.37)); mat('brick', (0.62, 0.36, 0.24), 0.9); mat('steel', (0.95, 0.70, 0.05), 0.5, 0.4)
     mat('net', (0.18, 0.50, 0.25), 0.9); mat('scaffold', (0.55, 0.56, 0.58), 0.5, 0.7); mat('tank', (0.08, 0.08, 0.09), 0.6)
     mat('sign', (0.85, 0.25, 0.15), 0.6)
+    mat('mud', (0.69, 0.54, 0.38), 0.95); mat('wood', (0.36, 0.24, 0.14), 0.8); mat('paint', (0.9, 0.9, 0.9), 0.5, 0.3)
+    mat('cloth', (0.85, 0.30, 0.20), 0.9); mat('goods', (0.80, 0.55, 0.20), 0.9)
     mat('blue', (0.12, 0.24, 0.55), 0.6); mat('green', (0.04, 0.48, 0.22), 0.5, 0.2); mat('school', (0.90, 0.78, 0.45))
 
 class Builder:
@@ -313,6 +315,80 @@ def university(rnd):
     B.box('trim', -13.3, 13.3, -10.3, 2.3, 12, 12.8)
     return B.finish({'kind': 'civic'})
 
+# ---------- village: KP mud-brick houses round a walled courtyard ----------
+def village_house(name, W, D, storeys, rnd):
+    # rooms along the back, a walled courtyard (2.2 m wall) in front with a timber gate, flat roof
+    # with a 0.6 m parapet and roof spouts, an outside stair to the roof, a charpai and a tandoor in the yard
+    B = Builder(name); hh = 3.2 * storeys; yard = rnd.uniform(5.5, 7.5)
+    wallm = 'mud' if rnd.random() < 0.7 else 'brick'
+    B.box(wallm, -W / 2, W / 2, -D / 2, D / 2, 0, hh)
+    for k in range(max(2, int(W // 3))):                     # doors and small windows onto the yard
+        x = -W / 2 + (k + 0.5) * W / max(2, int(W // 3))
+        if k % 2 == 0: B.box('wood', x - 0.5, x + 0.5, -D / 2 - 0.05, -D / 2, 0, 2.1)
+        else: B.box('frame', x - 0.45, x + 0.45, -D / 2 - 0.05, -D / 2, 1.2, 2.0)
+        if storeys > 1: B.box('frame', x - 0.45, x + 0.45, -D / 2 - 0.05, -D / 2, 4.4, 5.2)
+    B.box(wallm, -W / 2 - 0.1, W / 2 + 0.1, -D / 2 - 0.1, D / 2 + 0.1, hh, hh + 0.15)            # roof slab edge
+    for (x0, x1, y0, y1) in ((-W / 2, W / 2, -D / 2, -D / 2 + 0.25), (-W / 2, W / 2, D / 2 - 0.25, D / 2), (-W / 2, -W / 2 + 0.25, -D / 2, D / 2), (W / 2 - 0.25, W / 2, -D / 2, D / 2)):
+        B.box(wallm, x0, x1, y0, y1, hh + 0.15, hh + 0.75)      # parapet
+    for x in (-W / 3, W / 3): B.box('wood', x - 0.08, x + 0.08, -D / 2 - 0.6, -D / 2, hh - 0.1, hh + 0.05)   # roof spouts
+    y0 = -D / 2 - yard                                           # courtyard wall with a gate in the middle
+    for (x0, x1) in ((-W / 2, -0.9), (0.9, W / 2)): B.box(wallm, x0, x1, y0, y0 + 0.3, 0, 2.2)
+    B.box('wood', -0.9, 0.9, y0 - 0.02, y0 + 0.08, 0, 2.0); B.box(wallm, -1.1, 1.1, y0, y0 + 0.3, 2.0, 2.5)
+    for xs in (-W / 2, W / 2 - 0.3): B.box(wallm, xs, xs + 0.3, y0, -D / 2, 0, 2.2)
+    for k in range(int(hh / 0.2)):                               # outside stair to the roof
+        B.box(wallm, W / 2 - 1.1, W / 2 - 0.2, -D / 2 - 1.2 - k * 0.25 * 0 + 0, -D / 2 - 0.2, k * 0.2, k * 0.2 + 0.2) if k == 0 else None
+    st = max(1, int(hh / 0.2))
+    for k in range(st):
+        y = -D / 2 - 0.2 - (st - k) * 0.25
+        B.box(wallm, W / 2 - 1.1, W / 2 - 0.3, y, y + 0.25, 0, (k + 1) * 0.2)
+    cx, cy = -W / 4, -D / 2 - yard / 2                         # charpai (rope bed) and tandoor
+    B.box('wood', cx - 0.5, cx + 0.5, cy - 1, cy + 1, 0.4, 0.5)
+    for (dx, dy) in ((-0.45, -0.95), (0.45, -0.95), (-0.45, 0.95), (0.45, 0.95)): B.box('wood', cx + dx - 0.04, cx + dx + 0.04, cy + dy - 0.04, cy + dy + 0.04, 0, 0.45)
+    B.cyl('mud', W / 4, cy, 0, 0.8, 0.45, 8)
+    o = B.finish({'kind': 'village_house'}); o['W'] = W; o['D'] = D + yard; o['Droom'] = D; o['storeys'] = storeys
+    return o
+
+# ---------- bazaar: timber stalls with cloth awnings ----------
+def stall(name, food, rnd):
+    B = Builder(name)
+    B.box('wood', -1.8, 1.8, -1.0, 1.0, 0, 0.95)                 # counter
+    B.box('wood', -1.9, 1.9, -1.05, 1.05, 0.95, 1.0)
+    for (x, y) in ((-1.8, -1.0), (1.8, -1.0), (-1.8, 1.0), (1.8, 1.0)): B.box('wood', x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0, 2.9 if y > 0 else 2.6)
+    B.box('cloth', -2.1, 2.1, -1.6, 1.2, 2.6, 2.7)                # awning (the site tilts it with the stall)
+    B.box('wood', -1.7, 1.7, 0.7, 0.95, 1.0, 2.2)                 # back shelves
+    for k in range(3): B.box('wood', -1.7, 1.7, 0.55, 0.95, 1.3 + k * 0.4, 1.35 + k * 0.4)
+    if food:
+        B.cyl('steel', 0.8, -0.2, 1.0, 1.45, 0.38, 10); B.cyl('mud', -0.9, 0.2, 0, 0.9, 0.42, 8)   # cauldron and tandoor
+    else:
+        for k in range(5):
+            x = -1.5 + k * 0.75
+            B.box('goods', x - 0.3, x + 0.3, -0.6, 0.2, 1.0, 1.0 + rnd.uniform(0.2, 0.45))   # baskets and sacks of goods
+            B.box('goods', x - 0.3, x + 0.3, 0.6, 0.9, 1.35 + (k % 3) * 0.4, 1.6 + (k % 3) * 0.4)
+    return B.finish({'kind': 'stall'})
+
+# ---------- port: 20 ft container, warehouse ----------
+def container(rnd):
+    # ISO 20 ft: 6.06 x 2.44 x 2.59 m, corrugated sides (ribs every 0.3 m), doors at one end
+    B = Builder('container_20ft')
+    B.box('paint', -1.22, 1.22, -3.03, 3.03, 0, 2.59)
+    for k in range(19):
+        y = -2.7 + k * 0.3
+        for x in (-1.25, 1.22): B.box('paint', x, x + 0.03, y, y + 0.12, 0.05, 2.5)
+    for x in (-1.22, 1.12): B.box('frame', x, x + 0.1, -3.05, 3.05, 0, 0.1); B.box('frame', x, x + 0.1, -3.05, 3.05, 2.49, 2.59)
+    for x in (-0.6, 0.6): B.box('frame', x - 0.02, x + 0.02, 3.03, 3.06, 0.1, 2.5)   # door locking bars
+    return B.finish({'kind': 'container'})
+def warehouse(rnd):
+    # steel portal-frame shed 18 x 12 m, 7 m eaves, 1:6 roof pitch, two roller doors
+    B = Builder('warehouse')
+    B.box('paint', -9, 9, -6, 6, 0, 7)
+    for k in range(10):
+        a, b = k / 10, (k + 1) / 10
+        B.quad('roof', (-9.2, -6.2 + 12.4 * a, 7 + 1.0 * (1 - abs(2 * a - 1))), (9.2, -6.2 + 12.4 * a, 7 + 1.0 * (1 - abs(2 * a - 1))), (9.2, -6.2 + 12.4 * b, 7 + 1.0 * (1 - abs(2 * b - 1))), (-9.2, -6.2 + 12.4 * b, 7 + 1.0 * (1 - abs(2 * b - 1))))
+    for x in (-4.5, 4.5): B.box('shutter', x - 2.2, x + 2.2, -6.05, -5.95, 0, 5)
+    for x in (-9, -4.5, 0, 4.5, 9): B.box('frame', x - 0.15, x + 0.15, -6.15, -5.95, 0, 7)
+    B.box('sign', -3, 3, -6.2, -6.1, 5.6, 6.6)
+    return B.finish({'kind': 'warehouse'})
+
 def main():
     reset()
     rnd = random.Random(1984)
@@ -335,6 +411,10 @@ def main():
     ct = construction_tower('construction_tower', rnd); made.append(ct)
     mast, jib = tower_crane(rnd, 34 * 3.6 + 18)
     for f in (fire_station, police_station, fuel_station, school, university): made.append(f(rnd))
+    for i in range(8): made.append(village_house(f'vhouse_{i:02d}', rnd.uniform(6.5, 10.5), rnd.uniform(5.5, 7.5), 2 if i % 4 == 3 else 1, rnd))
+    for i in range(3): made.append(stall(f'stall_goods_{i}', False, rnd))
+    for i in range(2): made.append(stall(f'stall_food_{i}', True, rnd))
+    made.append(container(rnd)); made.append(warehouse(rnd))
     # spread them out so the exported scene is readable in a viewer; the site places them itself
     for k, o in enumerate(made + [mast, jib]):
         o.location = ((k % 8) * 40.0, (k // 8) * 40.0, 0)

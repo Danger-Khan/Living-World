@@ -9,7 +9,7 @@ import { NOISE } from './glsl.js';
 //   2. texture layer - a procedural pattern for the material: plaster grain, brick courses,
 //                      concrete formwork lines, brushed metal, glass panes (projected on world space)
 //   3. noise sheet   - low-frequency noise on top for weathering, dirt and stains, so no two walls look alike
-const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1 };
+const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1, mud: 1, wood: 4, paint: 4, cloth: 1, goods: 1 };
 export const kitUniforms = { uLit: { value: 0 } };
 
 export function kitMaterial(name, src) {
@@ -106,7 +106,7 @@ export async function loadKit(url) {
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
       parts.push({ geo: g, mat: mname });
     });
-    variants[obj.name] = { parts, W: extras.W, D: extras.D, H: extras.H, kind: extras.kind, cls: extras.cls };
+    variants[obj.name] = { parts, W: extras.W, D: extras.D, H: extras.H, kind: extras.kind, cls: extras.cls, storeys: extras.storeys, Droom: extras.Droom };
   }
   return { variants, materials };
 }
@@ -121,7 +121,7 @@ export function bakePlacements(kit, placements) {
     for (const part of v.parts) {
       const g = part.geo.clone(); g.applyMatrix4(p.matrix);
       const n = g.attributes.position.count, c = new Float32Array(n * 3);
-      col.set(part.mat === 'wall' ? p.tint : 0xffffff);
+      col.set(['wall', 'paint', 'cloth', 'mud'].includes(part.mat) ? p.tint : 0xffffff); // these take each copy's own colour
       for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3));
       (buckets[part.mat] = buckets[part.mat] || []).push(g);

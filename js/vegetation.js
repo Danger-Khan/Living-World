@@ -124,13 +124,13 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   const r = mulberry32(seed * 7 + 3);
   const group = new THREE.Group(); group.name = 'vegetation';
   const kinds = {
-    pine: { make: pine, n: 6, mat: null, morph: 0.9 }, broad: { make: (rr) => broadleaf(rr), n: 6, morph: 0.6 },
-    chinar: { make: (rr) => broadleaf(rr, true), n: 3, morph: 0.5 }, poplar: { make: poplar, n: 4, morph: 0.8 },
-    bluepine: { make: (rr) => conifer(rr, SPECIES.bluepine), n: 5, morph: 0.8 }, spruce: { make: (rr) => conifer(rr, SPECIES.spruce), n: 5, morph: 0.7 },
-    fir: { make: (rr) => conifer(rr, SPECIES.fir), n: 4, morph: 0.6 }, deodar: { make: (rr) => conifer(rr, SPECIES.deodar), n: 4, morph: 0.7 },
-    chilgoza: { make: (rr) => conifer(rr, SPECIES.chilgoza), n: 3, morph: 0.8 }, birch: { make: birch, n: 4, morph: 0.7 }, juniper: { make: juniper, n: 4, morph: 1.0 },
-    willow: { make: willow, n: 3, morph: 0.6 },
-    dead: { make: deadTree, n: 4, morph: 0 }, palm: { make: palm, n: 4, morph: 0.3 }, shrub: { make: shrub, n: 4, morph: 1.2 }, rock: { make: rock, n: 5, morph: 1.4, rock: true },
+    pine: { make: pine, n: 3, mat: null, morph: 0.9 }, broad: { make: (rr) => broadleaf(rr), n: 4, morph: 0.6 },
+    chinar: { make: (rr) => broadleaf(rr, true), n: 2, morph: 0.5 }, poplar: { make: poplar, n: 3, morph: 0.8 },
+    bluepine: { make: (rr) => conifer(rr, SPECIES.bluepine), n: 3, morph: 0.8 }, spruce: { make: (rr) => conifer(rr, SPECIES.spruce), n: 3, morph: 0.7 },
+    fir: { make: (rr) => conifer(rr, SPECIES.fir), n: 3, morph: 0.6 }, deodar: { make: (rr) => conifer(rr, SPECIES.deodar), n: 3, morph: 0.7 },
+    chilgoza: { make: (rr) => conifer(rr, SPECIES.chilgoza), n: 2, morph: 0.8 }, birch: { make: birch, n: 2, morph: 0.7 }, juniper: { make: juniper, n: 2, morph: 1.0 },
+    willow: { make: willow, n: 2, morph: 0.6 },
+    dead: { make: deadTree, n: 2, morph: 0 }, palm: { make: palm, n: 2, morph: 0.3 }, shrub: { make: shrub, n: 3, morph: 1.2 }, rock: { make: rock, n: 3, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
     const K = kinds[k];
@@ -188,7 +188,8 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   for (const [x, z, k] of ctx.belt || []) place(k, x, z, k === 'palm' ? 0.75 + r() * 0.35 : 0.45 + r() * 0.2, 1, true);
 
   // build instanced meshes in spatial chunks so off-screen trees are culled
-  const CH = 200, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  const CH = 400, // fewer, larger chunks: fewer draw calls
+   _ch = 0, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   let total = 0;
   for (const k in kinds) {
     const K = kinds[k]; const buckets = new Map();

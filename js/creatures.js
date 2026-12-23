@@ -3,6 +3,12 @@ import { mulberry32, clamp, smoothstep } from './noise.js';
 import { CITY, VILLAGE } from './world.js';
 import { patchStandard } from './globals.js';
 import { sunTimes } from './astro.js';
+// each kind of creature's behaviour lives in its own file in js/behaviours/
+import { decideHuman, nearHuman, homeFor, sidewalk } from './behaviours/people.js';
+import { decide, targetFor } from './behaviours/animals.js';
+import { updateGround } from './behaviours/walking.js';
+import { updateFrog } from './behaviours/frogs.js';
+import { updateBird, integrateBird, flock } from './behaviours/birds.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -170,14 +176,6 @@ export class Creatures {
     const off = inWater ? rnd(r, 0.5, wd - 1.5) : wd + rnd(r, 1.5, 6);
     return [p[0] - dz / l * off * side, p[1] + dx / l * off * side, R.levelAt(t)];
   }
-  sidewalk() {
-    const r = this.r, walk = this.ctx.city.osm?.walk;
-    if (walk && walk.length && r() < 0.8) { const p = pick(r, walk); return [p[0], p[1]]; }
-    const nodes = [...this.ctx.traffic.nodes.values()];
-    const a = pick(r, nodes); const off = CITY.road / 2 + 1.3;
-    return [a.x + (r() < 0.5 ? -off : off), a.z + (r() < 0.5 ? -off : off)];
-  }
-  // ---------- spawn ----------
   spawn(id, def, i, S) {
     const r = this.r;
     const a = { i, id, x: 0, z: 0, y: 0, yaw: r() * TAU, pitch: 0, roll: 0, state: 'stand', timer: r() * 6, micro: r() * 5, tx: null, tz: null,
@@ -220,16 +218,6 @@ export class Creatures {
     if (def.rig === 'bird') a.y += a.alt;
     return a;
   }
-  homeFor(a) {
-    const C = this.ctx.city, V = this.ctx.village, r = this.r;
-    if (a.role === 'farmer' || a.role === 'villager') { const h = pick(r, V.houses); return [h.door[0], h.door[1]]; }
-    if (a.role === 'shopper' && C.places.markets.length) { const m = pick(r, C.places.markets); return [m.x + (r() - 0.5) * 20, m.z + (r() - 0.5) * 20]; }
-    if (a.role === 'student' && C.places.schools.length) { const s = pick(r, C.places.schools); return [s[0] + (r() - 0.5) * 18, s[1] + 4 + r() * 6]; }
-    if (a.role === 'portworker' && C.places.port) return [C.places.port.cx + (r() - 0.5) * 30, C.places.port.cz + r() * 12];
-    if (a.role === 'beachgoer' && this.ctx.beach.spots.length) { const s = pick(r, this.ctx.beach.spots); return [s[0] + (r() - 0.5) * 2, s[1] + (r() - 0.5) * 2]; }
-    if (a.role === 'driver' && C.places.taxi.length) { const t = C.places.taxi[0]; return [t.x + (r() - 0.5) * 10, t.z + 2 + r() * 2]; }
-    return this.sidewalk();
-  }
   roostTree() { const V = this.ctx.village; return [V.hujra[0] - 6, V.hujra[1] - 14]; }
   colorAgent(S, a, i) {
     const P = S.parts, c = new THREE.Color(a.color).multiplyScalar(0.85 + a.seed * 0.3);
@@ -253,114 +241,6 @@ export class Creatures {
       winter: L.month >= 10 || L.month <= 2, toSet: set - h, sinceSet: h - set, toRise: (rise - h + 24) % 24, friday: new Date(app.state.simUtc + 5 * 3600000).getUTCDay() === 5 };
   }
   // ---------- per-species decisions (what to do next and for how long, in seconds) ----------
-  decide(S, a, E) {
-    const r = this.r, id = S.id, b = a.bout;
-    const minutes = (lo, hi) => rnd(r, lo, hi) * 60 * b;
-    const hourShift = E.h + a.offset; // each animal keeps its own timing
-    switch (id) {
-      case 'cattle': {
-        // graze 6-10 h a day in daylight, lie 8-12 h mostly at night; calves suckle near 06:00, 11:30, 19:00
-        if (a.calf && [6, 11.5, 19].some((t) => Math.abs(hourShift - t) < 0.4)) return ['suckle', minutes(5, 12)];
-        if (!E.day) return [r() < 0.85 ? 'lie' : 'stand', minutes(30, 90)];
-        if (E.rain > 0.5) return ['stand', minutes(10, 30)];
-        const q = r(); const midday = Math.abs(hourShift - 13) < 2;
-        return q < (midday ? 0.4 : 0.62) ? ['graze', minutes(20, 70)] : q < 0.76 ? ['walk', minutes(1, 4)] : q < 0.95 ? ['lie', minutes(20, 60)] : ['stand', minutes(5, 15)];
-      }
-      case 'sheep': {
-        // forage 8-12 h dawn to dusk in bouts of 20-90 min, rest bouts of 45-90 min, rest at night
-        if (!E.day) return ['lie', minutes(45, 90)];
-        if (this.nearHuman(a, 7)) return ['flee', rnd(r, 6, 12)];
-        return r() < 0.6 ? ['graze', minutes(20, 90)] : r() < 0.15 ? ['walk', minutes(1, 3)] : ['lie', minutes(45, 90)];
-      }
-      case 'goat': {
-        // browse by day, stand on hind legs for high leaves, climb rocks; shelter at night, in rain and heat
-        if (!E.day || E.rain > 0.4 || (E.temp > 34 && Math.abs(hourShift - 14) < 2.5)) return ['rest', minutes(20, 60)];
-        const q = r(); return q < 0.45 ? ['browse', minutes(5, 25)] : q < 0.6 ? ['rear', rnd(r, 20, 60)] : q < 0.8 ? ['climb', minutes(2, 6)] : ['walk', minutes(1, 4)];
-      }
-      case 'water_buffalo': {
-        // graze morning and evening, wallow in the heat of the day, rest together at night
-        if (!E.day) return ['lie', minutes(40, 90)];
-        if (hourShift > 10.5 && hourShift < 16.5 && E.temp > 22) return ['wallow', minutes(30, 90)];
-        return r() < 0.75 ? ['graze', minutes(20, 60)] : ['walk', minutes(2, 5)];
-      }
-      case 'markhor': {
-        // forage most in early morning and late afternoon, rest at midday; winter rut: males lock horns
-        if (!E.day) return ['rest', minutes(40, 90)];
-        if (a.male && E.winter && r() < 0.25) return ['rut', rnd(r, 20, 60)];
-        const peak = (hourShift > E.rise && hourShift < E.rise + 3.5) || (hourShift > E.set - 4 && hourShift < E.set);
-        return peak ? (r() < 0.7 ? ['graze', minutes(15, 40)] : ['climb', minutes(1, 4)]) : (r() < 0.65 ? ['rest', minutes(30, 80)] : ['graze', minutes(10, 25)]);
-      }
-      case 'chital': {
-        // cool months: feed before sunrise and late afternoon until midnight, rest at midday, sleep before sunrise,
-        // drink about twice a day; hot months: rest in shade, most active near dusk
-        const hot = E.month >= 4 && E.month <= 8;
-        if (hourShift > 1 && hourShift < E.rise - 0.5) return ['sleep', minutes(30, 90)];
-        if ((Math.abs(hourShift - 8) < 0.4 || Math.abs(hourShift - 17.5) < 0.4) && !a.drank) { a.drank = true; return ['drink', minutes(6, 12)]; }
-        if (Math.abs(hourShift - 12) > 1) a.drank = false;
-        if (hourShift > 11 && hourShift < 15.5) return [r() < 0.8 ? 'rest' : 'alert', minutes(20, 60)];
-        if (hot && E.day && E.toSet > 2) return ['rest', minutes(20, 50)];
-        return r() < 0.75 ? ['graze', minutes(10, 40)] : r() < 0.5 ? ['walk', minutes(1, 3)] : ['alert', rnd(r, 20, 90)];
-      }
-      case 'human': return this.decideHuman(a, E);
-    }
-    return ['stand', 30];
-  }
-  nearHuman(a, d) {
-    for (const h of this.species.human.agents) if (!h.hidden && Math.abs(h.x - a.x) < d && Math.abs(h.z - a.z) < d) return true;
-    return false;
-  }
-  decideHuman(a, E) {
-    const r = this.r, h = E.h;
-    const asleep = h > a.sleepAt - 24 * (a.sleepAt > 24) || (h < a.wakeAt);
-    if (asleep && !(a.role === 'driver' && r() < 0.3)) return ['home', rnd(r, 600, 1800)];
-    // Friday midday and sunset prayers bring people to the mosques
-    if ((E.friday && h > 13 && h < 14) || Math.abs(E.sinceSet - 0.1) < 0.15) if (r() < 0.5) return ['pray', rnd(r, 300, 900)];
-    if (E.rain > 0.6 && r() < 0.5) return ['home', rnd(r, 300, 900)];
-    switch (a.role) {
-      case 'farmer': return E.day && h > 6 && h < 17.5 ? (r() < 0.7 ? ['work', rnd(r, 120, 600)] : ['walk', rnd(r, 30, 120)]) : ['sit', rnd(r, 300, 900)];
-      case 'villager': return h > 17 && h < 22 && r() < 0.5 ? ['sit', rnd(r, 300, 1200)] : ['walk', rnd(r, 30, 200)];
-      case 'student': return h > 8 && h < 14 && !E.friday ? ['school', rnd(r, 600, 1800)] : ['commute', rnd(r, 60, 300)];
-      case 'shopper': return h > 9 && h < 23 ? (r() < 0.6 ? ['shop', rnd(r, 30, 180)] : ['walk', rnd(r, 20, 90)]) : ['commute', rnd(r, 60, 300)];
-      case 'portworker': return h > 7 && h < 19 ? (r() < 0.6 ? ['work', rnd(r, 60, 400)] : ['walk', rnd(r, 20, 90)]) : ['commute', rnd(r, 60, 200)];
-      case 'driver': return r() < 0.6 ? ['sit', rnd(r, 120, 600)] : ['stand', rnd(r, 60, 200)];
-      case 'beachgoer': {
-        // a day at the beach: sit under an umbrella, stroll along the waterline, wade in; fewer people on cold days
-        if (!E.day || (E.temp < 14 && r() < 0.6)) return ['home', rnd(r, 900, 2400)];
-        const q = r(); return q < 0.45 ? ['sit', rnd(r, 300, 1500)] : q < 0.8 ? ['walk', rnd(r, 60, 300)] : ['wade', rnd(r, 60, 240)];
-      }
-      default: return ['commute', rnd(r, 60, 400)];
-    }
-  }
-  // choose where to go for a state
-  targetFor(S, a, st) {
-    const r = this.r, id = S.id;
-    if (id === 'human') {
-      if (st === 'home') return a.home;
-      if (st === 'pray') { const m = r() < 0.5 ? this.ctx.village.mosque : [CITY.x0 + CITY.cell * 2.5, CITY.z0 + CITY.cell * 1.5 + 12]; return [m[0] + (r() - 0.5) * 10, m[1] + 9 + r() * 4]; }
-      if (a.role === 'farmer') return this.sample('farm', [a.home[0], a.home[1] + 30, 40]);
-      if (a.role === 'villager') return this.sample('village');
-      if (a.role === 'beachgoer') {
-        if (st === 'sit') return a.home;
-        const sand = this.ctx.beach.sand; const sp = sand.length ? pick(r, sand) : a.home;
-        if (st === 'wade') { // walk down to the edge of the water
-          let x = sp[0], z = sp[1]; for (let k = 0; k < 40 && this.W.h(x, z) > 0.05; k++) z += 1; return [x, z - 0.5];
-        }
-        return [sp[0], sp[1]];
-      }
-      if (a.role === 'shopper' && st === 'shop') return [a.home[0] + (r() - 0.5) * 22, a.home[1] + (r() - 0.5) * 22];
-      if (a.role === 'portworker' || a.role === 'student' || a.role === 'driver') return [a.home[0] + (r() - 0.5) * 16, a.home[1] + (r() - 0.5) * 10];
-      return this.sidewalk();
-    }
-    if (st === 'drink') return this.riverPoint(0.15, 0.45, false).slice(0, 2);
-    if (st === 'wallow') { const p = this.riverPoint(0.5, 0.75, true); a.waterY = p[2]; return [p[0], p[1]]; }
-    if (st === 'suckle' && a.mother) return [a.mother.x + Math.cos(a.mother.yaw) * 0.6, a.mother.z - Math.sin(a.mother.yaw) * 0.6];
-    if (st === 'flee') { const ang = r() * TAU; return [a.x + Math.cos(ang) * 25, a.z + Math.sin(ang) * 25]; }
-    if (a.leader && st !== 'rut') { const L = a.leader; const sp = id === 'sheep' ? 4 : 9; return [L.x + (r() - 0.5) * sp * 2, L.z + (r() - 0.5) * sp * 2]; }
-    const range = { cattle: 25, sheep: 20, goat: 30, water_buffalo: 20, markhor: 25, chital: 35 }[id] || 20;
-    const zone = { cattle: 'farm', sheep: 'farm', goat: 'barren', water_buffalo: null, markhor: 'cliff', chital: 'forest' }[id];
-    return this.sample(zone, [a.x, a.z, range]);
-  }
-  // ---------- collisions: called once the world is built ----------
   setCollision(C, crowd) {
     this.col = C; this.crowd = crowd; this.walkers = [];
     for (const id in this.species) {
@@ -395,186 +275,6 @@ export class Creatures {
     // keep walkers from standing inside one another (every other frame is enough)
     if (this.crowd && (this.frameN = (this.frameN || 0) + 1) % 2 === 0) this.crowd.separate(this.walkers, this.col);
   }
-  updateGround(S, a, dt, bdt, E) {
-    const r = this.r, W = this.W, id = S.id, isH = id === 'human';
-    a.timer -= bdt;
-    if (a.timer <= 0) {
-      const [st, dur] = this.decide(S, a, E);
-      a.state = st; a.timer = dur; a.micro = 0;
-      const t = this.freeTarget(a, this.targetFor(S, a, st)); a.tx = t[0]; a.tz = t[1];
-    }
-    // small actions within a bout: step on while grazing, turn, look up
-    a.micro -= dt;
-    const st = a.state;
-    if (a.micro <= 0) {
-      a.micro = rnd(r, 3, 20) * a.bout;
-      if (['graze', 'browse', 'shop', 'work'].includes(st)) { const ang = a.yaw + (r() - 0.5) * 1.6; a.tx = a.x + Math.sin(ang) * rnd(r, 1, 5); a.tz = a.z + Math.cos(ang) * rnd(r, 1, 5); if (st === 'shop' && r() < 0.5) { const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1]; } }
-      if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (id === 'sheep' ? 7 : 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
-      if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.sidewalk(); a.tx = t[0]; a.tz = t[1]; }
-    }
-    // movement speed per state, from the walking/running speeds in behaviour.json
-    const sp = S.data?.speeds || {};
-    const walk = (isH ? a.walk : (sp.walk_ms || 1)) * a.pace;
-    let v = 0;
-    if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade'].includes(st)) v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
-    else if (['graze', 'browse', 'shop', 'work'].includes(st)) v = walk * 0.25;
-    else if (st === 'flee') v = (sp.run_ms || 4) * 0.8;
-    else if (st === 'wallow') v = walk * 0.4;
-    if (st === 'rut') v = 0;
-    let dx = (a.tx ?? a.x) - a.x, dz = (a.tz ?? a.z) - a.z, d = Math.hypot(dx, dz);
-    const arrive = d < 0.6;
-    if (arrive) v = 0;
-    if (v > 0) {
-      const want = Math.atan2(dx, dz);
-      let dy = ((want - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
-      a.yaw += clamp(dy, -2.5 * dt, 2.5 * dt);
-      const C = this.col, rad = a.rad || 0.3;
-      const ground = (px, pz) => { const y = W.h(px, pz); return y > 0.6 || st === 'wallow' || (st === 'wade' && y > -0.6); };
-      const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
-      if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * rad, nz + Math.cos(a.yaw) * rad, rad))) { a.x = nx; a.z = nz; a.blocked = 0; }
-      else if (C && ground(nx, nz)) {
-        // something is in the way: if the goal is just behind it, stop here; otherwise steer round it,
-        // keeping to one side so the walker follows the wall instead of dithering
-        if (d < 3) { a.tx = a.x; a.tz = a.z; }
-        else {
-          let ok = false;
-          for (const off of [0.45, 0.9, 1.35, 1.8, 2.4]) {
-            for (const sgn of [a.side, -a.side]) {
-              const yy = a.yaw + off * sgn, px = a.x + Math.sin(yy) * v * dt, pz = a.z + Math.cos(yy) * v * dt;
-              if (ground(px, pz) && C.free(px + Math.sin(yy) * rad, pz + Math.cos(yy) * rad, rad)) { a.x = px; a.z = pz; a.yaw += clamp(off * sgn, -5 * dt, 5 * dt); a.side = sgn; ok = true; break; }
-            }
-            if (ok) break;
-          }
-          a.blocked = (a.blocked || 0) + (ok ? 0 : dt);
-          if (a.blocked > 1.5) { a.blocked = 0; a.side = -a.side; const t = this.freeTarget(a, [a.x - dx, a.z - dz]); a.tx = t[0]; a.tz = t[1]; }
-        }
-      } else { a.tx = a.x - dx; a.tz = a.z - dz; }
-    }
-    a.speed += (v - a.speed) * Math.min(1, dt * 4);
-    a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
-    // pose targets
-    const k = Math.min(1, dt * 2);
-    a.head += ((['graze', 'browse', 'drink', 'suckle', 'work'].includes(st) && a.speed < walk * 0.5 ? 1 : 0) - a.head) * k;
-    a.lie += ((['lie', 'rest', 'sleep', 'sit'].includes(st) && arrive ? 1 : st === 'lie' || st === 'rest' || st === 'sleep' ? 1 : 0) - a.lie) * k * 0.6;
-    a.rear += ((st === 'rear' ? 1 : 0) - a.rear) * k;
-    const ground = W.h(a.x, a.z);
-    if (st === 'wallow' && a.waterY != null && ground < a.waterY - 0.3) { a.wallow += (1 - a.wallow) * k * 0.5; } else a.wallow += (0 - a.wallow) * k;
-    if (!isH) { const fwd = 0.6 * (S.def.L || 1) * a.size; const hf = W.h(a.x + Math.sin(a.yaw) * fwd, a.z + Math.cos(a.yaw) * fwd), hb = W.h(a.x - Math.sin(a.yaw) * fwd, a.z - Math.cos(a.yaw) * fwd);
-      a.pitch += (-Math.atan2(hf - hb, 2 * fwd) * (1 - a.wallow) - a.pitch) * Math.min(1, dt * 3); }
-    a.y = st === 'wallow' && a.wallow > 0.01 ? Math.max(ground, (a.waterY ?? ground) - (S.def.H + S.def.leg) * a.size * 0.82 * a.wallow) : ground;
-    // people go indoors at night and come out again
-    const hideTarget = isH && st === 'home' && d < 1.5 ? 1 : 0;
-    a.hidden += (hideTarget - a.hidden) * Math.min(1, dt * 1.5);
-    a.rut = st === 'rut' ? Math.sin(this.app.G.uTime.value * 2.2 + a.seed * 10) : 0;
-  }
-  updateFrog(S, a, dt, bdt, E) {
-    const r = this.r, toad = S.def.toad;
-    a.timer -= bdt;
-    const night = !E.day;
-    if (a.timer <= 0) {
-      if (!night) { a.state = r() < (toad ? 0.95 : 0.8) ? (toad ? 'shelter' : 'hide') : 'rest'; a.timer = rnd(r, 600, 2400); }
-      else if (!toad && (E.monsoon || E.rain > 0.3) && r() < 0.5) { a.state = 'chorus'; a.timer = rnd(r, 120, 600); }
-      else if (toad && (E.month === 5 || E.month === 6) && r() < 0.3) { a.state = 'chorus'; a.timer = rnd(r, 60, 300); }
-      else { a.state = toad ? 'bugs' : 'hop'; a.timer = rnd(r, 60, 300); }
-    }
-    const st = a.state;
-    a.hidden += ((st === 'hide' || st === 'shelter' ? 1 : 0) - a.hidden) * Math.min(1, dt * 0.8);
-    a.micro -= dt;
-    if ((st === 'hop' || st === 'bugs') && a.micro <= 0 && a.hop <= 0) {
-      a.micro = rnd(r, toad ? 2 : 3, toad ? 8 : 12);
-      const base = toad ? a.lamp : a.bank, range = toad ? 4 : 10;
-      const ang = Math.atan2(base[0] + (r() - 0.5) * range * 2 - a.x, base[1] + (r() - 0.5) * range * 2 - a.z);
-      a.yaw = ang; a.hop = 1; a.hopD = (S.data?.speeds?.hop_distance_m || 0.5) * rnd(r, 0.6, 1.2);
-    }
-    if (a.hop > 0) { a.hop -= dt * (toad ? 3 : 2.2); const s = a.hopD * dt * (toad ? 3 : 2.2); const hx = a.x + Math.sin(a.yaw) * s, hz = a.z + Math.cos(a.yaw) * s; if (!this.col || this.col.free(hx, hz, 0.08)) { a.x = hx; a.z = hz; } else { a.yaw += Math.PI; a.hop = 0; } if (a.hop < 0) a.hop = 0; }
-    a.y = this.W.h(a.x, a.z) + Math.sin(Math.max(0, a.hop) * Math.PI) * (a.hopD || 0.5) * 0.4;
-    a.sac = st === 'chorus' ? Math.max(0, Math.sin(this.app.G.uTime.value * 6 + a.seed * 20)) : 0;
-  }
-  // ---------- birds and bats ----------
-  updateBird(S, a, dt, bdt, E) {
-    const r = this.r, W = this.W, id = S.id, t = this.app.G.uTime.value;
-    let tx = a.x, ty = a.y, tz = a.z, speed = 10, perched = false, mode = 'fly';
-    if (id === 'starling') {
-      // feed on the ground by day near grazing animals; murmuration just before sunset (mainly winter); roost at night
-      const murm = E.toSet > -0.05 && E.toSet < 0.6 && (E.winter || E.month <= 3 || E.month >= 9);
-      if (!E.day && !(E.toSet > -0.3 && E.toSet < 0)) { mode = 'roost'; const p = this.ctx.village.hujra; tx = p[0] - 12 + (a.seed - 0.5) * 8; tz = p[1] - 18 + (a.seed * 7 % 1 - 0.5) * 8; ty = W.h(tx, tz) + 7 + a.seed * 4; }
-      else if (murm) { mode = 'murmur'; this.flock(S, a, dt, [-60, 70, 120]); return this.integrateBird(S, a, dt, null, 12, 'murmur'); }
-      else {
-        const herd = this.species.cattle.agents[Math.floor(a.seed * 2) * 8];
-        mode = (Math.sin(t * 0.05 + a.seed) > 0.85) ? 'roller' : 'forage';
-        tx = herd.x + Math.sin(a.seed * 50) * 12; tz = herd.z + Math.cos(a.seed * 31) * 12; ty = W.h(tx, tz) + (mode === 'roller' ? 2 + Math.sin(t * 2 + a.seed * 9) * 1.5 : 0.05);
-        if (mode === 'forage' && Math.hypot(a.x - tx, a.z - tz) < 3) { perched = true; a.x += (Math.sin(t * 0.7 + a.seed * 40) * 0.5) * dt; a.z += (Math.cos(t * 0.6 + a.seed * 20) * 0.5) * dt; }
-      }
-      speed = mode === 'roost' ? 14 : 8;
-    } else if (id === 'gull') {
-      if (!E.day) { mode = 'roost'; tx = -40 + a.seed * 120; tz = 236 + Math.sin(a.seed * 30) * 6; ty = Math.max(0.15, W.h(tx, tz)) + 0.05; perched = Math.hypot(a.x - tx, a.z - tz) < 1; }
-      else {
-        const k = (a.seed * 4) | 0;
-        if (k === 0) { mode = 'follow'; const f = this.app.ferry; tx = f.position.x + Math.sin(t * 0.3 + a.seed * 20) * 10; tz = f.position.z + Math.cos(t * 0.3 + a.seed * 20) * 10; ty = 8 + Math.sin(t + a.seed * 5) * 3; }
-        else if (k === 1 && Math.sin(t * 0.03 + a.seed * 10) > 0.3) { mode = 'beachwalk'; tx = -100 + a.seed * 180; tz = 232 + Math.sin(a.seed * 40) * 4; ty = Math.max(W.h(tx, tz), 0.1) + 0.05; if (Math.hypot(a.x - tx, a.z - tz) < 2) { perched = true; a.x += Math.sin(t * 0.2 + a.seed * 9) * 0.5 * dt; } }
-        else { mode = 'soar'; const ang = t * 0.08 * (a.seed > 0.5 ? 1 : -1) + a.seed * 20; tx = 60 + a.seed * 260 + Math.cos(ang) * 40; tz = 290 + Math.sin(ang) * 30; ty = 12 + a.seed * 20; if (Math.sin(t * 0.21 + a.seed * 30) > 0.97) { mode = 'plunge'; ty = 0.4; } }
-      }
-      speed = 10;
-    } else if (id === 'black_kite') {
-      // soars on thermals over the city by day (higher at midday), swoops on market scraps, roosts at night
-      if (!E.day) { mode = 'roost'; const pk = this.ctx.city.parks[0] || [130, 130]; tx = pk[0] + (a.seed - 0.5) * 10; tz = pk[1] + (a.seed * 3 % 1 - 0.5) * 10; ty = W.h(tx, tz) + 9; perched = Math.hypot(a.x - tx, a.z - tz) < 1; }
-      else {
-        const thermal = 40 + 60 * Math.max(0, Math.sin((E.h - 7) / 12 * Math.PI));
-        const ang = t * 0.09 * (a.seed > 0.5 ? 1 : -1) + a.seed * 30;
-        tx = a.cx + Math.cos(ang) * 30; tz = a.cz + Math.sin(ang) * 30; ty = thermal + a.seed * 20; mode = 'soar';
-        if (Math.sin(t * 0.017 + a.seed * 50) > 0.985 && this.ctx.city.places.markets[0]) { mode = 'swoop'; const m = this.ctx.city.places.markets[0]; tx = m.x; tz = m.z; ty = 7; }
-      }
-      speed = mode === 'swoop' ? 15 : 9;
-    } else if (id === 'flying_fox') {
-      // hang in the roost by day (fan wings in sunshine), leave one by one 20-30 min after sunset, forage at night, back before dawn
-      const departAt = a.departDelay; const out = E.sinceSet > departAt || E.toRise > 0 && E.toRise < 23 && E.h < E.rise - 1 && E.h > 0 && E.sinceSet < -12 + 24;
-      const night = !E.day && (E.sinceSet > departAt || E.h < E.rise - 1);
-      if (!night) { mode = 'hang'; tx = a.roost[0]; tz = a.roost[1]; ty = W.h(tx, tz) + 10 + a.seed * 3; perched = Math.hypot(a.x - tx, a.z - tz) < 0.8 && Math.abs(a.y - ty) < 1; if (perched && E.day && this.app.wx?.cloud < 0.6 && Math.sin(t * 0.5 + a.seed * 30) > 0.6) mode = 'fan'; }
-      else { const orch = [[-120, 120], [-60, 170], [20, 90], [-150, 80]][Math.floor(a.seed * 4)]; mode = Math.hypot(a.x - orch[0], a.z - orch[1]) < 15 ? 'feed' : 'fly'; tx = orch[0] + Math.sin(t * 0.4 + a.seed * 30) * 10; tz = orch[1] + Math.cos(t * 0.35 + a.seed * 20) * 10; ty = W.h(tx, tz) + 7 + Math.sin(t + a.seed * 9) * 2; }
-      speed = 8;
-    }
-    this.integrateBird(S, a, dt, [tx, ty, tz], speed, mode, perched);
-  }
-  integrateBird(S, a, dt, target, speed, mode, perched) {
-    a.state = mode;
-    if (target && !perched) {
-      const dx = target[0] - a.x, dy = target[1] - a.y, dz = target[2] - a.z, d = Math.hypot(dx, dy, dz) || 1;
-      const sp = Math.min(speed, d * 1.5);
-      a.vx += (dx / d * sp - a.vx) * Math.min(1, dt * 1.5); a.vy += (dy / d * sp - a.vy) * Math.min(1, dt * 1.5); a.vz += (dz / d * sp - a.vz) * Math.min(1, dt * 1.5);
-    } else if (perched) { a.vx *= 0.8; a.vy *= 0.8; a.vz *= 0.8; }
-    a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
-    const g = this.W.h(a.x, a.z); if (a.y < Math.max(g, -0.1) + 0.05) { a.y = Math.max(g, -0.1) + 0.05; a.vy = Math.max(0, a.vy); }
-    if (this.col) { const top = this.col.at(a.x, a.z); if (top && a.y < g + top + 0.4) { a.y = g + top + 0.4; a.vy = Math.max(a.vy, 1.5); } }
-    const hs = Math.hypot(a.vx, a.vz);
-    if (hs > 0.3) a.yaw = Math.atan2(a.vx, a.vz);
-    a.pitch = Math.atan2(-a.vy, Math.max(hs, 0.1)) * 0.6;
-    const glide = (mode === 'soar' || mode === 'murmur' && Math.sin(this.app.G.uTime.value * 3 + a.seed * 40) > 0.4) ? 0.15 : 1;
-    a.flapAmp = perched ? 0 : glide;
-    a.perched = perched;
-    a.flap += dt * S.def.flap * TAU * (perched ? 0 : 1);
-  }
-  // starling murmuration: each bird follows at most 7 nearest neighbours (topological rule)
-  flock(S, a, dt, centre) {
-    if (a.i === 0 || !this._gridFrame || this._gridFrame !== this.app.G.uTime.value) {
-      this._gridFrame = this.app.G.uTime.value; this.grid.clear();
-      for (const b of S.agents) { const k = ((b.x / 6) | 0) + ',' + ((b.y / 6) | 0) + ',' + ((b.z / 6) | 0); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(b); }
-    }
-    const gx = (a.x / 6) | 0, gy = (a.y / 6) | 0, gz = (a.z / 6) | 0, near = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const c = this.grid.get((gx + i) + ',' + (gy + j) + ',' + (gz + k)); if (c) for (const b of c) if (b !== a) near.push([b, (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2]); }
-    near.sort((p, q) => p[1] - q[1]);
-    let ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0, sx = 0, sy = 0, sz = 0; const n = Math.min(7, near.length);
-    for (let i = 0; i < n; i++) { const [b, d2] = near[i]; ax += b.vx; ay += b.vy; az += b.vz; cx += b.x; cy += b.y; cz += b.z; if (d2 < 2.5) { sx += a.x - b.x; sy += a.y - b.y; sz += a.z - b.z; } }
-    const t = this.app.G.uTime.value;
-    const C = [centre[0] + Math.sin(t * 0.13) * 40, centre[1] + Math.sin(t * 0.21) * 15, centre[2] + Math.cos(t * 0.11) * 30];
-    let fx = (C[0] - a.x) * 0.02, fy = (C[1] - a.y) * 0.04, fz = (C[2] - a.z) * 0.02;
-    if (n) { fx += (ax / n - a.vx) * 0.9 + (cx / n - a.x) * 0.25 + sx * 1.6; fy += (ay / n - a.vy) * 0.9 + (cy / n - a.y) * 0.25 + sy * 1.6; fz += (az / n - a.vz) * 0.9 + (cz / n - a.z) * 0.25 + sz * 1.6; }
-    // a passing wave, as when a falcon cuts through
-    fx += Math.sin(t * 0.7 + a.y * 0.1) * 2; fy += Math.cos(t * 0.9 + a.x * 0.05) * 1.5;
-    a.vx += fx * dt * 3; a.vy += fy * dt * 3; a.vz += fz * dt * 3;
-    const s = Math.hypot(a.vx, a.vy, a.vz), max = 13, min = 8;
-    if (s > max) { a.vx *= max / s; a.vy *= max / s; a.vz *= max / s; } else if (s < min && s > 0) { a.vx *= min / s; a.vy *= min / s; a.vz *= min / s; }
-  }
-  // ---------- write instance matrices ----------
   render(S) {
     const { m, m2, q, q2, e, v, s } = this; const P = S.parts, def = S.def;
     const t = this.app.G.uTime.value;
@@ -665,3 +365,5 @@ export class Creatures {
   }
 }
 export { SPECIES };
+// plug the behaviour modules in as methods
+Object.assign(Creatures.prototype, { decideHuman, nearHuman, homeFor, sidewalk, decide, targetFor, updateGround, updateFrog, updateBird, integrateBird, flock });

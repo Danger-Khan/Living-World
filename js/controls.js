@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 // Free movement on top of the orbit camera.
-// Keyboard: W A S D move, Q E turn, Space up, Ctrl down, Shift faster.
+// Keyboard: W A S D move, Q E turn, Space up, Ctrl down, Shift faster, + and - zoom (the mouse wheel and a two-finger pinch zoom too).
 // Touch: a joystick to move, buttons to turn and to go up and down; drag with one finger to look around.
 export function setupMovement(app) {
   const keys = new Set();
@@ -8,8 +8,8 @@ export function setupMovement(app) {
   addEventListener('keydown', (e) => {
     if (typing()) return;
     const k = e.code;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
-      keys.add(k); if (k === 'Space' || k.startsWith('Arrow')) e.preventDefault();
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
+      keys.add(k); if (k === 'Space' || k.startsWith('Arrow') || ['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(k)) e.preventDefault();
     }
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -48,8 +48,14 @@ export function setupMovement(app) {
     let mz = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + touch.y;
     const turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0) + touch.turn;
     const lift = (k('Space') ? 1 : 0) - (k('ControlLeft') || k('ControlRight') ? 1 : 0) + touch.lift;
-    if (!mx && !mz && !turn && !lift) return;
+    const zoom = (k('Equal') || k('NumpadAdd') ? 1 : 0) - (k('Minus') || k('NumpadSubtract') ? 1 : 0);
+    if (!mx && !mz && !turn && !lift && !zoom) return;
     const cam = app.camera, tgt = app.controls.target;
+    if (zoom) { // + moves towards what you look at, - backs away; never closer than 2 m or further than 1.5 km
+      const off = new THREE.Vector3().subVectors(cam.position, tgt), d = off.length();
+      off.setLength(Math.min(1500, Math.max(2, d * Math.pow(0.35, zoom * dt)))); cam.position.copy(tgt).add(off);
+      if (!mx && !mz && !turn && !lift) return;
+    }
     app.controls.autoRotate = false; const orb = document.querySelector('#orbit'); if (orb) orb.checked = false;
     if (app.follow) { app.follow = null; app.followAgent = null; const fc = document.querySelector('#followCard'); if (fc) fc.hidden = true; }
     // speed grows with height so long flights stay quick and walking near the ground stays gentle

@@ -3,6 +3,7 @@ import { mulberry32 } from './noise.js';
 import { CITY } from './world.js';
 import { patchStandard } from './globals.js';
 import { VEHICLES, loadVehicle } from './polyfork.js';
+import { followTraffic } from './behaviours/vehicles.js';
 
 // Cars, yellow taxis, auto-rickshaws and painted buses. Pakistan drives on the left,
 // so every vehicle keeps to the left lane of its road.
@@ -46,7 +47,7 @@ export class Traffic {
       const len = rd.pts.length * 3, n = Math.max(1, Math.round(len / (rd.w >= 7 ? 45 : 90) * Q.crowd));
       for (let k = 0; k < n; k++) {
         const type = rd.w < 6 ? 'rickshaw' : (k % 4 === 0 ? 'taxi' : k % 4 === 1 ? 'rickshaw' : k % 7 === 2 ? 'bus' : 'car');
-        this.cars.push({ type, T: TYPES[type], mode: 'road', road: rd.pts, lane: rd.w >= 6 ? rd.w / 4 : 0, dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] * (rd.w < 6 ? 0.6 : 0.9), color: new THREE.Color(type === 'taxi' ? 0xf2c200 : type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : bodyColors[Math.floor(r() * bodyColors.length)]), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
+        this.cars.push({ type, T: TYPES[type], mode: 'road', road: rd.pts, lane: Math.max(1.15, rd.w / 4), dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] * (rd.w < 6 ? 0.6 : 0.9), color: new THREE.Color(type === 'taxi' ? 0xf2c200 : type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : bodyColors[Math.floor(r() * bodyColors.length)]), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
       }
     }
     for (const road of app.outerRoads) for (let k = 0; k < Math.floor(5 * Q.crowd); k++) {
@@ -95,12 +96,13 @@ export class Traffic {
     const busy = hour < 5 ? 0.2 : hour < 7 ? 0.5 : hour < 22 ? 1 : 0.45;
     const rainSlow = 1 - 0.25 * (app.wx ? app.wx.rain : 0);
     const G0 = this.city.G0;
+    followTraffic(this.cars, busy, dt, this);
     this.cars.forEach((c, i) => {
       const show = c.nightOff < busy;
       if (c.mode === 'grid') {
         const dx = c.b.x - c.a.x, dz = c.b.z - c.a.z, len = Math.hypot(dx, dz);
         const near = Math.min(c.s * len, (1 - c.s) * len);
-        const v = c.v * rainSlow * (near < 8 ? 0.55 + near / 18 : 1);
+        const v = c.v * rainSlow * (near < 8 ? 0.55 + near / 18 : 1) * c.brake;
         c.s += v * dt / len;
         if (c.s >= 1) {
           const nbs = this.nb(c.b).filter((n) => n !== c.a);
@@ -114,13 +116,13 @@ export class Traffic {
         c.yaw = Math.atan2(ux, uz);
       } else if (c.mode === 'fly') {
         const fo = this.fo, len = fo.x1 - fo.x0;
-        c.s += c.v * rainSlow * dt / len; if (c.s > 1) c.s -= 1;
+        c.s += c.v * rainSlow * c.brake * dt / len; if (c.s > 1) c.s -= 1;
         const x = c.dir > 0 ? fo.x0 + c.s * len : fo.x1 - c.s * len;
         c.pos.set(x, fo.y(x) + 1.05, fo.z + (c.dir > 0 ? -2.4 : 2.4));
         c.yaw = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else {
         const R = c.road, n = R.length - 1;
-        c.s += c.v * rainSlow * dt / (n * 3); if (c.s > 1) { c.s = 0; c.dir = -c.dir; } // turn round at the end of the street
+        c.s += c.v * rainSlow * c.brake * dt / (n * 3); if (c.s > 1) { c.s = 0; c.dir = -c.dir; } // turn round at the end of the street
         const f = (c.dir > 0 ? c.s : 1 - c.s) * n, k = Math.min(n - 1, Math.floor(f)), u = f - k;
         const a = R[k], b = R[k + 1];
         const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u;
@@ -136,9 +138,10 @@ export class Traffic {
       const M = this.models[type];
       M.ids.forEach((ci, k) => {
         const c = this.cars[ci];
-        if (c.nightOff >= busy) this.m.makeScale(0, 0, 0); else { this.e.set(0, c.yaw, 0); this.q.setFromEuler(this.e); this.m.compose(c.pos, this.q, this.s3.set(1, 1, 1)); }
+        const near = c.pos.distanceToSquared(app.camera.position) < 220 * 220;
+        if (c.nightOff >= busy || !near) this.m.makeScale(0, 0, 0); else { this.e.set(0, c.yaw, 0); this.q.setFromEuler(this.e); this.m.compose(c.pos, this.q, this.s3.set(1, 1, 1)); }
         M.im.setMatrixAt(k, this.m);
-        this.m.makeScale(0, 0, 0); this.body.setMatrixAt(ci, this.m); this.cab.setMatrixAt(ci, this.m); // the model replaces the box body
+        if (near) { this.m.makeScale(0, 0, 0); this.body.setMatrixAt(ci, this.m); this.cab.setMatrixAt(ci, this.m); } // near: the model replaces the box
       });
       M.im.instanceMatrix.needsUpdate = true;
     }

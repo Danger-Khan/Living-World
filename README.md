@@ -25,7 +25,7 @@ URL options: `?q=auto|low|medium|high` (default `auto`: render resolution adjust
 
 ## Controls
 
-- **Keyboard:** W A S D move, Q and E turn, Space up, Ctrl down, Shift to go faster. Drag with the mouse to look around, scroll to zoom.
+- **Keyboard:** W A S D move, Q and E turn, Space up, Ctrl down, Shift to go faster, + and - (or numpad + and -) zoom. Drag with the mouse to look around, scroll to zoom.
 - **Touch:** a joystick (bottom left) moves you, the buttons (bottom right) turn and go up or down, and dragging with one finger looks around.
 - The camera never moves by itself, except when you press **Follow** on a creature. Tick **Orbit** if you want a slow automatic turn.
 - The world wraps around: fly far enough past one edge and you come back in from the other side, over an endless sea.
@@ -88,9 +88,35 @@ The cars, taxis and buses use free low-poly models from the [Polyfork catalogue]
 - **Desert:** the barren land is the Cholistan desert near Derawar Fort: dune shapes from its elevation data, pale ochre sand with wind ripples, and its native plants: phog (*Calligonum polygonoides*) and lana (*Haloxylon*) shrubs, with a few karir (*Capparis decidua*) and jand (*Prosopis cineraria*) trees.
 - **Forest:** the trees follow a 2017 forest inventory of Gilgit-Baltistan: holm oak low down, deodar and chilgoza pine above it, then blue pine (the commonest, about 30%), spruce (about 20%) and fir, Himalayan birch at the tree line, and juniper scattered through all bands. Willows and poplars line the streams. Each species has its own shape: blue pine open and drooping, spruce tall and narrow, fir narrow and darkest, deodar a broad flat-tiered pyramid.
 
+## Traffic
+
+Vehicles keep to the left on the real streets, the outer roads and the city's ring road. Each one looks ahead in its own lane and brakes to keep a safe gap (about 1.5 m when standing, opening up with speed), so traffic queues behind slower vehicles and at junctions. At a junction a fixed order decides who gives way, so two vehicles never wait for each other for ever. Far from the camera the Polyfork models give way to simple boxes to save frame time.
+
+## Behaviour modules
+
+Each kind of thing's behaviour has its own file in `js/behaviours/`, and the main code imports and calls them:
+
+```
+js/behaviours/people.js    daily routine: sleep, prayer, work, school, market, beach; homes and pavements
+js/behaviours/animals.js   herd animals: what each species does next and where it goes
+js/behaviours/walking.js   walking for people and animals: pace, turning, steering round obstacles, poses
+js/behaviours/frogs.js     frogs and toads: hiding by day, hopping and calling at night and in the monsoon
+js/behaviours/birds.js     starlings' flocks, soaring kites, gulls, fruit bats leaving their roost at dusk
+js/behaviours/vehicles.js  car following, queuing and giving way
+js/behaviours/util.js      small shared helpers
+data/behaviour.json        researched speeds, group sizes and daily patterns for each species
+js/physics.js              the collision grid and crowd separation they all share
+```
+
 ## Collisions
 
 People, animals, frogs, birds and the camera don't pass through buildings, walls, trees, posts or props. Instead of a full physics engine (which would cost frame time for little gain here), everything solid is drawn once into a 0.5 m grid over the map that stores how tall the obstacle is (about 8 ms at load). Walkers test the ground just ahead, steer round what they meet by trying headings to one side and keep to that side so they follow a wall instead of dithering, and pick a new goal if they are stuck. A spatial hash in 2 m cells keeps walkers from walking through one another. Birds rise over roofs, frogs turn back at walls, and the camera slides along a wall instead of entering it and stays above the ground. Real buildings from the map use their real outline; buildings turned to face a street use a turned box. All this costs about 1 to 2 ms a frame on a laptop.
+
+## Village houses, port and bazaar
+
+- **Village houses** are KP mud-brick (or brick) houses: rooms along the back, a flat roof with a parapet and roof spouts, an outside stair to the roof, and a walled courtyard in front with a timber gate, a charpai and a tandoor. Each sits on Jhagra's lanes facing the lane, and houses, courtyards, lanes and trees never overlap.
+- **The port** has the quay with bollards, ship-to-shore cranes, stacks of 20 ft containers (6.06 x 2.44 x 2.59 m, corrugated sides, door bars) and a steel portal-frame warehouse.
+- **The bazaar** has timber stalls with cloth awnings, counters, shelves and goods, and food stalls with a cauldron and a tandoor, set out along the real streets without touching any building.
 
 ## Seafront
 
@@ -116,7 +142,7 @@ The city's buildings, the tower under construction and the tower crane are gener
 | Tower crane | 2 m lattice mast, 60 m jib, 12 m counter-jib with counterweight |
 | City roads | 9 m carriageway (two 3.65 m lanes plus gutters), 2 m footpaths |
 
-**Triangle counts:** apartments 1,000 to 5,200 each, offices 1,200 to 6,500, houses about 380 to 480, construction tower 13,500, crane mast 3,400, jib 360, civic buildings 270 to 1,150 each; about 97,000 for the whole kit (46 models, 4.1 MB). As placed in the city (about 60 buildings plus the tower and crane), about 114,000 triangles, drawn in about a dozen calls because every copy of a material is merged into one mesh. When the camera is far from the city, the simple box buildings stand in for the modelled ones (a two-level LOD).
+**Triangle counts:** apartments 1,000 to 5,200 each, offices 1,200 to 6,500, houses about 380 to 480, construction tower 13,500, crane mast 3,400, jib 360, civic buildings 270 to 1,150 each, KP village houses with courtyards about 480 (one storey) and 690 (two storeys), bazaar and food stalls 100 to 250, a 20 ft container (with corrugated sides) about 280, a portal-frame warehouse about 130; about 103,000 for the whole kit (61 models, 4.4 MB). In the world, all modelled buildings, houses, stalls and containers together come to about 101,000 triangles; the whole scene is about 440,000 to 580,000 triangles in about 235 draw calls from the overview. As placed in the city (about 60 buildings plus the tower and crane), about 114,000 triangles, drawn in about a dozen calls because every copy of a material is merged into one mesh. When the camera is far from the city, the simple box buildings stand in for the modelled ones (a two-level LOD).
 
 **Surface layers:** each model surface is shaded in three layers in the shader, so the models stay light: (1) a colour layer, the paint or material colour with a per-building tint; (2) a texture layer, a procedural pattern for the material: plaster grain, brick courses in stretcher bond (230 x 75 mm bricks with 10 mm joints), concrete formwork lines (1.2 x 0.6 m panels), brushed metal, glass pane edges, also used to bend the normals; (3) a noise sheet on top for stains and rain streaks, so no two walls look alike. At night a different set of windows is lit in each building.
 

@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { G } from './globals.js';
 import { createWorld, buildTerrain, lampUniform } from './world.js';
 import { buildSky } from './sky.js';
@@ -106,13 +107,15 @@ const osmJhagra = params.has('procedural') ? null : await fetch('data/real/osm_j
 const village = buildVillage(W, Q, seed, app, osmJhagra);
 scene.add(village.group);
 // Blender-made buildings load in the background; the simple ones show until then
-loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p); app.kitTris = city.useKit(k); })
+loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p); app.kitTris = city.useKit(k) + (village.useKit ? village.useKit(k) : 0); })
   .catch((e) => console.warn('City kit not loaded, keeping simple buildings:', e.message));
 const beach = buildBeach(W, Q, seed);
 scene.add(beach.group);
 const seafront = buildSeafront(W, Q, seed, city.G0);
 scene.add(seafront.group); app.seafront = seafront;
-const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...beach.footprints, ...seafront.footprints], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
+// trees stay off the roads between the city and the village too
+const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
+const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
 scene.add(vegetation.group);
 // street lamps and lanterns light the ground at night
 const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
@@ -154,6 +157,8 @@ fogPass.uniforms.uEnabled = fu.uEnabled; // the switch lives on the march shader
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.55, 0.92);
 const output = new OutputPass();
 composer.addPass(fogPass); composer.addPass(bloom); composer.addPass(output);
+// edge smoothing (FXAA) after tone mapping, so stepped edges on walls and roofs stay smooth even at a lowered render scale
+const fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa);
 app.fogPass = { uniforms: fu }; app.bloom = bloom;
 let scale = Q.dpr;
 function applySize() {
@@ -163,6 +168,7 @@ function applySize() {
   sceneRT.setSize(w, h); fogRT.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
   composer.setPixelRatio(scale); composer.setSize(innerWidth, innerHeight);
   bloom.resolution.set(w / 3, h / 3);
+  fxaa.material.uniforms.resolution.value.set(1 / w, 1 / h);
   app.renderScale = scale;
 }
 applySize();
@@ -175,7 +181,7 @@ function autoQuality(dt) {
   if (autoT < 1.5) return;
   const fps = autoFrames / autoT; autoT = 0; autoFrames = 0;
   let next = scale;
-  if (fps < 40) next = Math.max(0.5, scale - (fps < 25 ? 0.15 : 0.08));
+  if (fps < 40) next = Math.max(0.65, scale - (fps < 25 ? 0.15 : 0.08)); // below about 0.65 edges get too coarse
   else if (fps > 57) next = Math.min(Q.maxScale, scale + 0.05);
   if (Math.abs(next - scale) > 0.01) { scale = next; applySize(); }
 }

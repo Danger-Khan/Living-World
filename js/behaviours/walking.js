@@ -1,0 +1,80 @@
+// Walking on the ground for people and animals: turning, pace, steering round obstacles, poses.
+// These functions run as methods of the Creatures class (js/creatures.js), so `this` is the creature system.
+import * as THREE from 'three';
+import { clamp, smoothstep } from '../noise.js';
+import { CITY, VILLAGE } from '../world.js';
+import { sunTimes } from '../astro.js';
+import { TAU, rnd, pick } from './util.js';
+
+export function updateGround(S, a, dt, bdt, E) {
+  const r = this.r, W = this.W, id = S.id, isH = id === 'human';
+  a.timer -= bdt;
+  if (a.timer <= 0) {
+    const [st, dur] = this.decide(S, a, E);
+    a.state = st; a.timer = dur; a.micro = 0;
+    const t = this.freeTarget(a, this.targetFor(S, a, st)); a.tx = t[0]; a.tz = t[1];
+  }
+  // small actions within a bout: step on while grazing, turn, look up
+  a.micro -= dt;
+  const st = a.state;
+  if (a.micro <= 0) {
+    a.micro = rnd(r, 3, 20) * a.bout;
+    if (['graze', 'browse', 'shop', 'work'].includes(st)) { const ang = a.yaw + (r() - 0.5) * 1.6; a.tx = a.x + Math.sin(ang) * rnd(r, 1, 5); a.tz = a.z + Math.cos(ang) * rnd(r, 1, 5); if (st === 'shop' && r() < 0.5) { const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1]; } }
+    if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (id === 'sheep' ? 7 : 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
+    if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.sidewalk(); a.tx = t[0]; a.tz = t[1]; }
+  }
+  // movement speed per state, from the walking/running speeds in behaviour.json
+  const sp = S.data?.speeds || {};
+  const walk = (isH ? a.walk : (sp.walk_ms || 1)) * a.pace;
+  let v = 0;
+  if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade'].includes(st)) v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
+  else if (['graze', 'browse', 'shop', 'work'].includes(st)) v = walk * 0.25;
+  else if (st === 'flee') v = (sp.run_ms || 4) * 0.8;
+  else if (st === 'wallow') v = walk * 0.4;
+  if (st === 'rut') v = 0;
+  let dx = (a.tx ?? a.x) - a.x, dz = (a.tz ?? a.z) - a.z, d = Math.hypot(dx, dz);
+  const arrive = d < 0.6;
+  if (arrive) v = 0;
+  if (v > 0) {
+    const want = Math.atan2(dx, dz);
+    let dy = ((want - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    a.yaw += clamp(dy, -2.5 * dt, 2.5 * dt);
+    const C = this.col, rad = a.rad || 0.3;
+    const ground = (px, pz) => { const y = W.h(px, pz); return y > 0.6 || st === 'wallow' || (st === 'wade' && y > -0.6); };
+    const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
+    if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * rad, nz + Math.cos(a.yaw) * rad, rad))) { a.x = nx; a.z = nz; a.blocked = 0; }
+    else if (C && ground(nx, nz)) {
+      // something is in the way: if the goal is just behind it, stop here; otherwise steer round it,
+      // keeping to one side so the walker follows the wall instead of dithering
+      if (d < 3) { a.tx = a.x; a.tz = a.z; }
+      else {
+        let ok = false;
+        for (const off of [0.45, 0.9, 1.35, 1.8, 2.4]) {
+          for (const sgn of [a.side, -a.side]) {
+            const yy = a.yaw + off * sgn, px = a.x + Math.sin(yy) * v * dt, pz = a.z + Math.cos(yy) * v * dt;
+            if (ground(px, pz) && C.free(px + Math.sin(yy) * rad, pz + Math.cos(yy) * rad, rad)) { a.x = px; a.z = pz; a.yaw += clamp(off * sgn, -5 * dt, 5 * dt); a.side = sgn; ok = true; break; }
+          }
+          if (ok) break;
+        }
+        a.blocked = (a.blocked || 0) + (ok ? 0 : dt);
+        if (a.blocked > 1.5) { a.blocked = 0; a.side = -a.side; const t = this.freeTarget(a, [a.x - dx, a.z - dz]); a.tx = t[0]; a.tz = t[1]; }
+      }
+    } else { a.tx = a.x - dx; a.tz = a.z - dz; }
+  }
+  a.speed += (v - a.speed) * Math.min(1, dt * 4);
+  a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
+  // pose targets
+  const k = Math.min(1, dt * 2);
+  a.head += ((['graze', 'browse', 'drink', 'suckle', 'work'].includes(st) && a.speed < walk * 0.5 ? 1 : 0) - a.head) * k;
+  a.lie += ((['lie', 'rest', 'sleep', 'sit'].includes(st) && arrive ? 1 : st === 'lie' || st === 'rest' || st === 'sleep' ? 1 : 0) - a.lie) * k * 0.6;
+  a.rear += ((st === 'rear' ? 1 : 0) - a.rear) * k;
+  const ground = W.h(a.x, a.z);
+  if (st === 'wallow' && a.waterY != null && ground < a.waterY - 0.3) { a.wallow += (1 - a.wallow) * k * 0.5; } else a.wallow += (0 - a.wallow) * k;
+  if (!isH) { const fwd = 0.6 * (S.def.L || 1) * a.size; const hf = W.h(a.x + Math.sin(a.yaw) * fwd, a.z + Math.cos(a.yaw) * fwd), hb = W.h(a.x - Math.sin(a.yaw) * fwd, a.z - Math.cos(a.yaw) * fwd);
+    a.pitch += (-Math.atan2(hf - hb, 2 * fwd) * (1 - a.wallow) - a.pitch) * Math.min(1, dt * 3); }
+  a.y = st === 'wallow' && a.wallow > 0.01 ? Math.max(ground, (a.waterY ?? ground) - (S.def.H + S.def.leg) * a.size * 0.82 * a.wallow) : ground;
+  // people go indoors at night and come out again
+  const hideTarget = isH && st === 'home' && d < 1.5 ? 1 : 0;
+  a.hidden += (hideTarget - a.hidden) * Math.min(1, dt * 1.5);
+  a.rut = st === 'rut' ? Math.sin(this.app.G.uTime.value * 2.2 + a.seed * 10) : 0;
+}
