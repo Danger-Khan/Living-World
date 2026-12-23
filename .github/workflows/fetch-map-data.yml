@@ -1,0 +1,48 @@
+name: Fetch map data
+
+# Press "Run workflow" on the Actions tab. GitHub's servers download the OpenStreetMap
+# and elevation data for the real places in the world and save it in data/real/.
+on:
+  workflow_dispatch:
+    inputs:
+      peshawar_centre:
+        description: 'Optional: centre of the Peshawar chunk as "lat,lon" (blank = Qissa Khwani Bazaar)'
+        required: false
+        default: ''
+      jhagra_centre:
+        description: 'Optional: centre of Jhagra village as "lat,lon" (blank = looked up by name)'
+        required: false
+        default: ''
+      gwadar_centre:
+        description: 'Optional: centre of Gwadar Port as "lat,lon" (blank = looked up by name)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools
+        run: pip install requests numpy rasterio
+      - name: Download map and elevation data
+        env:
+          PESHAWAR_CENTRE: ${{ inputs.peshawar_centre }}
+          JHAGRA_CENTRE: ${{ inputs.jhagra_centre }}
+          GWADAR_CENTRE: ${{ inputs.gwadar_centre }}
+        run: python tools/fetch_map_data.py
+      - name: Save the data in the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/real
+          if git diff --cached --quiet; then echo "Nothing new to save"; exit 0; fi
+          git commit -m "Map data from OpenStreetMap and Copernicus DEM"
+          git push
