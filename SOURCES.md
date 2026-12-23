@@ -77,3 +77,9 @@ Each creature's daily pattern, group size, speeds and actions come from the page
 
 - OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/copyright . Extracts around Qissa Khwani Bazaar (Peshawar), Jhagra (Tehsil Chamkani, Peshawar) and Gwadar Port, downloaded with the Overpass API; centres looked up with Nominatim. The exact centres and boxes are in data/real/areas.json.
 - Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Read from the public AWS open data copy: https://registry.opendata.aws/copernicus-dem/ . Areas: Kalam (35.455-35.535 N, 72.545-72.625 E), Kumrat valley (35.48-35.58 N, 72.175-72.275 E), Cholistan dunes near Derawar Fort (28.72-28.80 N, 71.29-71.37 E).
+
+## Forest and desert plants
+
+- Forest inventory and analysis in Gilgit-Baltistan (International Journal of Climate Change Strategies and Management, 2017): https://www.emeraldinsight.com/doi/full/10.1108/IJCCSM-05-2017-0100 . Species shares (blue pine about 30%, spruce about 20%, then deodar, holm oak, fir, birch, juniper, chilgoza pine) and elevation bands (holm oak below 2,600 m; deodar and chilgoza 2,200-3,000 m; fir, blue pine and spruce 2,600-3,400 m; birch above 3,000 m; juniper at all elevations above 2,200 m).
+- WWF, Western Himalayan subalpine conifer forests: https://ecoregions.worldwildlife.org/ecoregions/im0502 . Fir belt at 3,000-3,500 m, mixed fir, blue pine and spruce forest, birch and rhododendron near the tree line.
+- Edaphic factors and distribution of vegetation in the Cholistan desert, Pakistan (FAO AGRIS record): https://agris.fao.org/search/en/records/64725332e17b74d2224fd464 . Calligonum polygonoides, Aerva javanica, Dipterygium glaucum, Capparis decidua and Haloxylon salicornicum on the less saline sands.

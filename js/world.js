@@ -17,9 +17,25 @@ function boxMask(x, z, x0, x1, z0, z1, f) {
   return smoothstep(-f, f, Math.min(x - x0, x1 - x, z - z0, z1 - z));
 }
 
-export function createWorld(seed) {
+// Real elevation (Copernicus GLO-30): bilinear sample of a 256 x 256 grid, 0..1 between its lowest and highest point
+function demSampler(d) {
+  if (!d || !d.data) return null;
+  const n = d.size, a = d.data, span = Math.max(1, d.max_m - d.min_m) * 10, lo = d.min_m * 10;
+  return (u, v) => {
+    const x = Math.min(n - 1.001, Math.max(0, u * (n - 1))), y = Math.min(n - 1.001, Math.max(0, v * (n - 1)));
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, k = j * n + i;
+    const h = (a[k] * (1 - fx) + a[k + 1] * fx) * (1 - fy) + (a[k + n] * (1 - fx) + a[k + n + 1] * fx) * fy;
+    return (h - lo) / span;
+  };
+}
+export function createWorld(seed, real = {}) {
   const N = makeNoise(seed);
-  const W = { seed, N };
+  const W = { seed, N, real: {} };
+  // Kalam (Swat) shapes the northern range, Kumrat valley (Upper Dir) the western one: the real
+  // ridges and valleys of an 8 km square are fitted onto the map (1 m here = about 10 m there),
+  // with heights scaled by the same amount. Cholistan's dunes shape the desert.
+  const kalam = demSampler(real.kalam), kumrat = demSampler(real.kumrat), cholistan = demSampler(real.cholistan);
+  W.real = { kalam: !!kalam, kumrat: !!kumrat, cholistan: !!cholistan };
 
   // River: polyline from the mountains to the sea, with water level along it.
   const RP = [[-30, -410], [-55, -300], [-28, -190], [10, -95], [32, -10], [62, 70], [58, 150], [80, 250], [92, 330]];
@@ -83,14 +99,24 @@ export function createWorld(seed) {
     const m = W.masks(x, z);
     let h = 5 + 5 * N.fbm(x * 0.004, z * 0.004, 4);
     const r = N.ridged(x * 0.0055 + 13, z * 0.0055 - 7, 5);
-    h += m.mtn * (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3)));
+    if (kalam && kumrat) {
+      const u = (x + HALF) / (2 * HALF), v = (z + HALF) / (2 * HALF);
+      const real = lerp(kumrat(u, v), kalam(u, v), smoothstep(-40, -170, z));
+      h += m.mtn * (18 + 200 * real + 10 * r);
+    } else h += m.mtn * (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3)));
     h += m.forest * 22 * (N.fbm(x * 0.008 + 3, z * 0.008, 4) + 0.6);
     // badlands: terraced mesas and gullies
     if (m.barren > 0.001) {
-      const mesa = N.fbm(x * 0.012 + 9, z * 0.012 - 2, 4);
-      let hb = 6 + 34 * smoothstep(0.0, 0.25, mesa);
-      hb = Math.floor(hb / 6) * 6 + smoothstep(0, 1, (hb % 6) / 6) * 6;
-      hb += 2 * N.noise(x * 0.08, z * 0.08);
+      let hb;
+      if (cholistan) { // Cholistan sand dunes near Derawar Fort, at a quarter of their real spacing, with wind ripples
+        const u = 0.1 + (x + 400) / 195 * 0.25, v = 0.2 + (z - 75) / 225 * 0.3;
+        hb = 4.5 + 16 * cholistan(u, v) + 0.25 * Math.sin(x * 0.9 + z * 0.35 + 3 * N.noise(x * 0.05, z * 0.05));
+      } else {
+        const mesa = N.fbm(x * 0.012 + 9, z * 0.012 - 2, 4);
+        hb = 6 + 34 * smoothstep(0.0, 0.25, mesa);
+        hb = Math.floor(hb / 6) * 6 + smoothstep(0, 1, (hb % 6) / 6) * 6;
+        hb += 2 * N.noise(x * 0.08, z * 0.08);
+      }
       h = lerp(h, hb, m.barren);
     }
     h = lerp(h, 4.5 + 1.2 * N.fbm(x * 0.01, z * 0.01, 3), m.farm * 0.92);
@@ -255,10 +281,9 @@ float farmField(vec2 p, out vec3 col, out float rough){
   if (farm > 0.01) { vec3 fc; float fr; farmField(wp.xz, fc, fr); col = mix(col, fc * (0.95 + 0.1*n2), farm); rgh = mix(rgh, fr, farm); }
   // badlands: red strata bands and cracked earth
   if (barren > 0.01) {
-    float band = sin(wp.y*1.1 + n1*2.5);
-    vec3 bc = mix(vec3(0.55,0.30,0.16), vec3(0.78,0.58,0.38), 0.5+0.5*band);
-    float cr = voronoiEdge(wp.xz*0.35);
-    bc *= mix(0.55, 1.0, smoothstep(0.0, 0.06, cr) * nz + (1.0 - nz));
+    // Cholistan sand: pale ochre, lighter on dune crests, with wind ripples
+    float rip = sin(dot(wp.xz, vec2(0.9, 0.35)) * 3.0 + n1 * 3.0);
+    vec3 bc = mix(vec3(0.72,0.55,0.34), vec3(0.88,0.74,0.52), clamp(0.5 + 0.08*(wp.y-12.0) + 0.15*rip, 0.0, 1.0));
     col = mix(col, bc * (0.9+0.2*n2), barren);
   }
   // village lanes

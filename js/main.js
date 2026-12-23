@@ -70,7 +70,13 @@ app.controls = controls;
 
 // ---------- world ----------
 const loadMsg = (t) => { const el = document.getElementById('loadmsg'); if (el) el.textContent = t; };
-const W = createWorld(seed);
+// real elevation for the mountains and the desert (data/real, from the Fetch map data action)
+const loadDem = async (n) => {
+  try { const [m, b] = await Promise.all([fetch(`data/real/dem_${n}.json`).then((r) => r.json()), fetch(`data/real/dem_${n}.bin`).then((r) => r.arrayBuffer())]); return { ...m, data: new Uint16Array(b) }; }
+  catch { return null; }
+};
+const realDem = params.has('procedural') ? {} : Object.fromEntries(await Promise.all(['kalam', 'kumrat', 'cholistan'].map(async (n) => [n, await loadDem(n)])));
+const W = createWorld(seed, realDem);
 app.W = W;
 const terrain = buildTerrain(W, Q.seg);
 scene.add(terrain);
@@ -119,8 +125,8 @@ scene.add(rain.mesh);
 app.city = city; app.village = village; app.beach = beach;
 // place names on signboards in the world
 const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels, ...seafront.labels,
-  { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
-  { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Badlands', x: -230, y: 0, z: 130, kind: 'nature' }],
+  { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Gilgit-Baltistan forest', x: -200, y: 0, z: 30, kind: 'nature' },
+  { name: 'Kalam mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Kumrat valley', x: -300, y: 0, z: -20, kind: 'nature' }, { name: 'Cholistan desert', x: -230, y: 0, z: 130, kind: 'nature' }],
   [...city.footprints, ...village.footprints, ...beach.footprints]);
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera

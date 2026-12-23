@@ -69,6 +69,12 @@ The data comes from the **Fetch map data** action (Actions tab > Fetch map data 
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 
+## Real mountains, desert and forest
+
+- **Mountains:** the northern range is shaped by the real Kalam valley (Swat) and the western range by the Kumrat valley (Upper Dir), from Copernicus GLO-30 elevation: an 8 km square of each is fitted onto the map (1 m here is about 10 m there) with heights scaled the same way, then snow, rock and grass follow height and slope.
+- **Desert:** the barren land is the Cholistan desert near Derawar Fort: dune shapes from its elevation data, pale ochre sand with wind ripples, and its native plants: phog (*Calligonum polygonoides*) and lana (*Haloxylon*) shrubs, with a few karir (*Capparis decidua*) and jand (*Prosopis cineraria*) trees.
+- **Forest:** the trees follow a 2017 forest inventory of Gilgit-Baltistan: holm oak low down, deodar and chilgoza pine above it, then blue pine (the commonest, about 30%), spruce (about 20%) and fir, Himalayan birch at the tree line, and juniper scattered through all bands. Willows and poplars line the streams. Each species has its own shape: blue pine open and drooping, spruce tall and narrow, fir narrow and darkest, deodar a broad flat-tiered pyramid.
+
 ## Collisions
 
 People, animals, frogs, birds and the camera don't pass through buildings, walls, trees, posts or props. Instead of a full physics engine (which would cost frame time for little gain here), everything solid is drawn once into a 0.5 m grid over the map that stores how tall the obstacle is (about 8 ms at load). Walkers test the ground just ahead, steer round what they meet by trying headings to one side and keep to that side so they follow a wall instead of dithering, and pick a new goal if they are stuck. A spatial hash in 2 m cells keeps walkers from walking through one another. Birds rise over roofs, frogs turn back at walls, and the camera slides along a wall instead of entering it and stays above the ground. Real buildings from the map use their real outline; buildings turned to face a street use a turned box. All this costs about 1 to 2 ms a frame on a laptop.

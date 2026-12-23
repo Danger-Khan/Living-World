@@ -28,6 +28,45 @@ function pine(r) {
   }
   return mergeGeometries(parts);
 }
+// Gilgit-Baltistan conifers. Shapes follow each species' habit: blue pine open and drooping,
+// spruce tall and narrow, fir narrow and dense and darkest, deodar a broad pyramid with flat tiers,
+// chilgoza pine small and open. Survey shares and elevation bands are in SOURCES.md.
+function conifer(r, o) {
+  const h = o.h[0] + r() * o.h[1], parts = [part(new THREE.CylinderGeometry(0.15 * o.trunk, 0.32 * o.trunk, h * 0.5, 6).translate(0, h * 0.25, 0), o.bark || BARK, 0)];
+  const layers = o.layers[0] + Math.floor(r() * o.layers[1]);
+  for (let i = 0; i < layers; i++) {
+    const t = i / layers, rad = ((1 - t) * o.spread + 0.4) * (0.8 + r() * 0.4), hh = h * o.tier;
+    const g = new THREE.ConeGeometry(rad, hh, 7 + Math.floor(r() * 3), 1);
+    if (o.flat) g.scale(1, 0.55, 1);
+    g.translate((r() - 0.5) * o.jitter, h * o.base + t * h * (1 - o.base) * 0.95 + hh * 0.3, (r() - 0.5) * o.jitter);
+    parts.push(part(g, o.leaf, 0.75));
+  }
+  return mergeGeometries(parts);
+}
+const SPECIES = {
+  bluepine: { h: [13, 7], trunk: 1, layers: [4, 3], spread: 3.0, tier: 0.26, base: 0.3, jitter: 1.2, leaf: [0.36, 0.40, 0.38] },
+  spruce: { h: [17, 8], trunk: 1.1, layers: [7, 3], spread: 2.4, tier: 0.22, base: 0.12, jitter: 0.25, leaf: [0.24, 0.29, 0.24] },
+  fir: { h: [15, 7], trunk: 1.1, layers: [8, 3], spread: 2.0, tier: 0.2, base: 0.1, jitter: 0.15, leaf: [0.17, 0.23, 0.19] },
+  deodar: { h: [12, 8], trunk: 1.3, layers: [5, 3], spread: 4.2, tier: 0.18, base: 0.18, jitter: 0.6, flat: true, leaf: [0.30, 0.36, 0.33] },
+  chilgoza: { h: [7, 4], trunk: 0.9, layers: [3, 2], spread: 2.6, tier: 0.3, base: 0.35, jitter: 1.0, leaf: [0.34, 0.38, 0.30], bark: [0.45, 0.42, 0.38] },
+};
+// Himalayan birch: slender, white bark, a light open crown; juniper: low, gnarled and bushy
+function birch(r) {
+  const h = 6 + r() * 4, parts = [part(new THREE.CylinderGeometry(0.1, 0.18, h, 6).translate(0, h / 2, 0), [0.82, 0.8, 0.74], 0)];
+  for (let i = 0; i < 4 + Math.floor(r() * 3); i++) { const sz = 0.9 + r() * 0.9, g = new THREE.IcosahedronGeometry(sz, 1); g.scale(0.8, 1.2, 0.8); g.translate((r() - 0.5) * 2, h * (0.6 + r() * 0.45), (r() - 0.5) * 2); parts.push(part(g, [0.38, 0.38, 0.3], 1)); }
+  return mergeGeometries(parts);
+}
+function juniper(r) {
+  const h = 2.5 + r() * 3, parts = [part(new THREE.CylinderGeometry(0.12, 0.3, h * 0.6, 5).rotateZ((r() - 0.5) * 0.6).translate(0, h * 0.3, 0), [0.35, 0.25, 0.18], 0)];
+  for (let i = 0; i < 5 + Math.floor(r() * 4); i++) { const sz = 0.6 + r() * 0.9, g = new THREE.DodecahedronGeometry(sz, 0); g.translate((r() - 0.5) * 2.2, h * (0.3 + r() * 0.7), (r() - 0.5) * 2.2); parts.push(part(g, [0.2, 0.26, 0.2], 1)); }
+  return mergeGeometries(parts);
+}
+// willows lean over streams with long drooping crowns
+function willow(r) {
+  const h = 5 + r() * 3, parts = [part(new THREE.CylinderGeometry(0.2, 0.4, h, 6).rotateZ((r() - 0.5) * 0.4).translate(0, h / 2, 0), BARK, 0)];
+  for (let i = 0; i < 6; i++) { const sz = 1.4 + r(), g = new THREE.SphereGeometry(sz, 7, 6); g.scale(1, 1.6, 1); g.translate((r() - 0.5) * 3.5, h - 0.8 + (r() - 0.5), (r() - 0.5) * 3.5); parts.push(part(g, [0.40, 0.42, 0.3], 1)); }
+  return mergeGeometries(parts);
+}
 function broadleaf(r, big = false) {
   const h = (big ? 7 : 4) + r() * 3, parts = [];
   parts.push(part(new THREE.CylinderGeometry(0.22 * (big ? 1.8 : 1), 0.4 * (big ? 1.8 : 1), h, 6).translate(0, h / 2, 0), BARK, 0));
@@ -87,6 +126,10 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   const kinds = {
     pine: { make: pine, n: 6, mat: null, morph: 0.9 }, broad: { make: (rr) => broadleaf(rr), n: 6, morph: 0.6 },
     chinar: { make: (rr) => broadleaf(rr, true), n: 3, morph: 0.5 }, poplar: { make: poplar, n: 4, morph: 0.8 },
+    bluepine: { make: (rr) => conifer(rr, SPECIES.bluepine), n: 5, morph: 0.8 }, spruce: { make: (rr) => conifer(rr, SPECIES.spruce), n: 5, morph: 0.7 },
+    fir: { make: (rr) => conifer(rr, SPECIES.fir), n: 4, morph: 0.6 }, deodar: { make: (rr) => conifer(rr, SPECIES.deodar), n: 4, morph: 0.7 },
+    chilgoza: { make: (rr) => conifer(rr, SPECIES.chilgoza), n: 3, morph: 0.8 }, birch: { make: birch, n: 4, morph: 0.7 }, juniper: { make: juniper, n: 4, morph: 1.0 },
+    willow: { make: willow, n: 3, morph: 0.6 },
     dead: { make: deadTree, n: 4, morph: 0 }, palm: { make: palm, n: 4, morph: 0.3 }, shrub: { make: shrub, n: 4, morph: 1.2 }, rock: { make: rock, n: 5, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
@@ -106,6 +149,14 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     if (!force && blocked(x, z, 2)) return;
     kinds[kind].items.push({ x, y, z, s, tint, v: Math.floor(r() * kinds[kind].n), rot: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.12, sx: 0.85 + r() * 0.3, sz: 0.85 + r() * 0.3 });
   };
+  const gbSpecies = (y, rr) => {
+    const q = rr();
+    if (q < 0.03) return 'juniper';
+    if (y < 16) return q < 0.55 ? 'broad' : q < 0.8 ? 'deodar' : 'bluepine';
+    if (y < 32) return q < 0.4 ? 'deodar' : q < 0.5 ? 'chilgoza' : q < 0.85 ? 'bluepine' : 'spruce';
+    if (y < 62) return q < 0.42 ? 'bluepine' : q < 0.72 ? 'spruce' : q < 0.92 ? 'fir' : 'birch';
+    return q < 0.6 ? 'birch' : q < 0.75 ? 'juniper' : 'fir';
+  };
   const dens = Q.trees;
   const tries = Math.floor(26000 * dens);
   for (let i = 0; i < tries; i++) {
@@ -115,16 +166,18 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const slope = W.slopeAt(x, z);
     const clump = 0.5 + 0.5 * W.N.noise(x * 0.02, z * 0.02);
     const snow = y > 95 + W.N.noise(x * 0.05, z * 0.05) * 15;
-    if (m.forest > 0.5 && r() < 0.55 * clump) { place(r() < 0.45 + (y > 30 ? 0.3 : 0) ? 'pine' : (r() < 0.12 ? 'chinar' : 'broad'), x, z, 0.8 + r() * 0.6, 1); continue; }
-    if (m.mtn > 0.4 && !snow && y < 58 + W.N.noise(x * 0.03, z * 0.03) * 10 && slope < 0.8 && r() < 0.09 * clump) { place(r() < 0.7 ? 'pine' : 'shrub', x, z, 0.7 + r() * 0.5, 1); continue; }
+    // Gilgit-Baltistan forest by height band (world height stands in for 2,200-4,000 m):
+    // holm oak low down, deodar and chilgoza pine above, then blue pine, spruce and fir,
+    // birch at the tree line, and juniper scattered through all of it
+    if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
     if (m.mtn > 0.4 && slope > 0.35 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
-    if (m.barren > 0.5) { const q = r(); if (q < 0.015) place('dead', x, z, 0.8 + r() * 0.6, 1); else if (q < 0.045) place('shrub', x, z, 0.6 + r() * 0.6, 1); else if (q < 0.06) place('rock', x, z, 1 + r() * 3.5, 1); continue; }
+    if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place('dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
     if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.012) { place(r() < 0.45 ? 'poplar' : (r() < 0.35 ? 'chinar' : 'broad'), x, z, 0.8 + r() * 0.5, 1); continue; }
   }
   // trees line the river banks and canals
   for (let i = 0; i < W.river.pts.length; i += 1) {
     const p = W.river.pts[i]; const t = W.river.cum[i] / W.river.total; const wd = W.river.widthAt(t) * 0.5;
-    for (const side of [-1, 1]) if (r() < 0.6 * dens) place(r() < 0.5 ? 'poplar' : 'broad', p[0] + side * (wd + 4 + r() * 6), p[1] + (r() - 0.5) * 8, 0.8 + r() * 0.5, 1);
+    for (const side of [-1, 1]) if (r() < 0.6 * dens) place(r() < 0.45 ? 'willow' : r() < 0.6 ? 'poplar' : 'broad', p[0] + side * (wd + 4 + r() * 6), p[1] + (r() - 0.5) * 8, 0.8 + r() * 0.5, 1);
   }
   // palms along the back of the beach
   for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('palm', sp[0], sp[1], 0.8 + r() * 0.4, 1);
