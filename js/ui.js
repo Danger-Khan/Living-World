@@ -63,6 +63,8 @@ export function setupUI(app) {
   if (P.markets[0]) TOUR.Bazaar = [[P.markets[0].x + 28, 30, P.markets[0].z + 34], [P.markets[0].x, 4, P.markets[0].z]];
   const bl = app.beach?.labels?.[0]; if (bl) TOUR.Beach = [[bl.x + 30, 18, bl.z + 35], [bl.x, 1, bl.z - 4]];
   TOUR['City wall'] = [[20, 60, 135], [110, 10, 40]];
+  if (!app.flyover) delete TOUR.Flyover;
+  if (app.city?.osm) TOUR['Qissa Khwani'] = [[150, 45, -60], [200, 4, 20]];
   for (const k in TOUR) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => flyTo(...TOUR[k]); tourBox.appendChild(b); }
   app.flyTo = flyTo;
   // follow a creature

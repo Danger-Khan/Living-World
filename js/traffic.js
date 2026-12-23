@@ -19,7 +19,8 @@ export class Traffic {
     this.nodes = new Map();
     for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j <= CITY.nz; j++) {
       const x = CITY.x0 + i * CITY.cell, z = CITY.z0 + j * CITY.cell;
-      if (W.land(x, z) > 8 && x < 320) this.nodes.set(i + ',' + j, { i, j, x, z });
+      const inner = city.osm && i > 0 && i < CITY.nx && j > 0 && j < 6; // real streets take over the inner grid
+      if (W.land(x, z) > 8 && x < 320 && !inner) this.nodes.set(i + ',' + j, { i, j, x, z });
     }
     this.nb = (n) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => this.nodes.get((n.i + a) + ',' + (n.j + b))).filter(Boolean);
     const N = Math.floor(70 * Q.crowd);
@@ -38,7 +39,15 @@ export class Traffic {
     }
     // vehicles on the flyover and on the roads to the village
     const fo = app.flyover;
-    for (let k = 0; k < Math.floor(12 * Q.crowd); k++) this.cars.push({ type: 'car', T: TYPES.car, mode: 'fly', dir: k % 2 ? 1 : -1, s: r(), v: 14 + r() * 5, color: new THREE.Color(bodyColors[k % bodyColors.length]), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
+    if (fo) for (let k = 0; k < Math.floor(12 * Q.crowd); k++) this.cars.push({ type: 'car', T: TYPES.car, mode: 'fly', dir: k % 2 ? 1 : -1, s: r(), v: 14 + r() * 5, color: new THREE.Color(bodyColors[k % bodyColors.length]), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
+    // vehicles on the real streets: more on the wide ones, rickshaws and bikes-sized cars on the narrow lanes
+    if (city.osm) for (const rd of city.osm.drive) {
+      const len = rd.pts.length * 3, n = Math.max(1, Math.round(len / (rd.w >= 7 ? 45 : 90) * Q.crowd));
+      for (let k = 0; k < n; k++) {
+        const type = rd.w < 6 ? 'rickshaw' : (k % 4 === 0 ? 'taxi' : k % 4 === 1 ? 'rickshaw' : k % 7 === 2 ? 'bus' : 'car');
+        this.cars.push({ type, T: TYPES[type], mode: 'road', road: rd.pts, lane: rd.w >= 6 ? rd.w / 4 : 0, dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] * (rd.w < 6 ? 0.6 : 0.9), color: new THREE.Color(type === 'taxi' ? 0xf2c200 : type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : bodyColors[Math.floor(r() * bodyColors.length)]), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
+      }
+    }
     for (const road of app.outerRoads) for (let k = 0; k < Math.floor(5 * Q.crowd); k++) {
       const type = k % 3 === 0 ? 'rickshaw' : k % 3 === 1 ? 'car' : 'bus';
       this.cars.push({ type, T: TYPES[type], mode: 'road', road, dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] + 2, color: new THREE.Color(type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : 0xe0e0e0), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
@@ -100,13 +109,15 @@ export class Traffic {
         c.yaw = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else {
         const R = c.road, n = R.length - 1;
-        c.s += c.v * rainSlow * dt / (n * 3); if (c.s > 1) c.s -= 1;
+        c.s += c.v * rainSlow * dt / (n * 3); if (c.s > 1) { c.s = 0; c.dir = -c.dir; } // turn round at the end of the street
         const f = (c.dir > 0 ? c.s : 1 - c.s) * n, k = Math.min(n - 1, Math.floor(f)), u = f - k;
         const a = R[k], b = R[k + 1];
         const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u;
-        // the road was built from east to west, so +1 runs west
-        c.pos.set(x, y + 0.02, z + (c.dir > 0 ? 2.2 : -2.2));
-        c.yaw = c.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        // keep left: the lane is on the left of the direction of travel
+        let ux = (b[0] - a[0]) * c.dir, uz = (b[2] - a[2]) * c.dir; const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L;
+        const lane = c.lane ?? 2.2;
+        c.pos.set(x + uz * lane, y + 0.02, z - ux * lane);
+        c.yaw = Math.atan2(ux, uz);
       }
       this.place(c, i, show);
     });

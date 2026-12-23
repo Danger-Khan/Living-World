@@ -61,6 +61,18 @@ Place names stand on signboards in the world (lit from inside at night), not as 
 - **Nature:** farmland with a Peshawar-valley crop calendar, a forest, snowy mountains, a river from the mountains to the sea, red badlands with mesas, beaches and the sea. (Peshawar has no coast; the sea is part of the made-up world.)
 - **Nothing repeats:** the terrain, every building's size, paint, window pattern and rooftop clutter, and every tree's shape, tilt, size and colour come from the seed. Trees are also reshaped per instance in the vertex shader.
 
+## Real Peshawar streets (OpenStreetMap)
+
+The inner city is a real piece of Peshawar near Qissa Khwani Bazaar, taken from OpenStreetMap: every street, lane and footpath at its real place, with widths by road class (primary 11 m, secondary 9 m, tertiary 7.5 m, residential 6 m, service lanes 3.6 m, footpaths 2 m), land use (residential, commercial, parks, graveyards) as ground colour, and 65 mapped buildings on their real footprints, raised to a height that fits their type (houses 2 to 3 storeys, shops 3 to 5, hospitals 4 to 6). The script picks the 190 x 230 m part of the downloaded chunk with the most mapped streets and buildings. Plots OpenStreetMap has no buildings on are filled with the Blender buildings, each turned to face its nearest street. Cars, taxis and rickshaws drive the real streets (keeping left), and people walk along them. The fire station, police station, fuel station, school, university, taxi stand and the tower under construction keep their own blocks.
+
+The data comes from the **Fetch map data** action (Actions tab > Fetch map data > Run workflow), which runs `tools/fetch_map_data.py` on GitHub's servers and saves the results in `data/real/`: OpenStreetMap extracts for Peshawar, Jhagra and Gwadar Port, and Copernicus GLO-30 elevation for Kalam, Kumrat and the Cholistan desert near Derawar Fort. Add `?procedural` to the address to see the made-up street grid instead.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
+
+## Collisions
+
+People, animals, frogs, birds and the camera don't pass through buildings, walls, trees, posts or props. Instead of a full physics engine (which would cost frame time for little gain here), everything solid is drawn once into a 0.5 m grid over the map that stores how tall the obstacle is (about 8 ms at load). Walkers test the ground just ahead, steer round what they meet by trying headings to one side and keep to that side so they follow a wall instead of dithering, and pick a new goal if they are stuck. A spatial hash in 2 m cells keeps walkers from walking through one another. Birds rise over roofs, frogs turn back at walls, and the camera slides along a wall instead of entering it and stays above the ground. Real buildings from the map use their real outline; buildings turned to face a street use a turned box. All this costs about 1 to 2 ms a frame on a laptop.
+
 ## Seafront
 
 The city's east edge is an engineered seafront. From the sea inward: rock armour at the foot of the wall, a 1.5 m concrete sea wall with a 1.0 m parapet, joints every 10 m and steps down to the water every 60 m, an 8.5 m green belt with palms, shade trees and benches facing the sea, a 4 m paved walkway raised 150 mm above the road with lamps every 24 m, then the 9 m coastal road and the city. About 11,700 triangles in about 6 draw calls.

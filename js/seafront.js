@@ -93,10 +93,14 @@ export function buildSeafront(W, Q, seed, G0) {
   group.add(new THREE.Mesh(mergeGeometries(glow), glowMat));
 
   footprints.push([(S.walk + S.wallOut) / 2, zc, (S.wallOut - S.walk) / 2 + 1, len / 2]);
+  // what walkers bump into: the parapet, lamp posts and benches (the belt and walkway stay open)
+  const colliders = [[S.wallOut - 0.3, zc, 0.35, len / 2, 1.2]];
+  for (let z = z0 + 6; z < z1; z += 24) colliders.push([S.belt - 0.4, z, 0.2, 0.2, 7]);
+  for (const [bx, bz] of spots) colliders.push([bx, bz, 0.35, 1.0, 1]);
   labels.push({ name: 'Seafront promenade', x: S.belt + 2, y: 0, z: z0 + 70, kind: 'landmark' });
   const tris = (sm.geometry.index ? sm.geometry.index.count : sm.geometry.attributes.position.count) / 3 + rocks * 20;
   return {
-    group, footprints, labels, trees, spots, tris,
+    group, footprints, colliders, labels, trees, spots, tris,
     setNight: (n) => { glowMat.emissiveIntensity = 0.2 + n * 6; grassMat.color.copy(G.uGrass.value); },
   };
 }

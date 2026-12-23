@@ -1,0 +1,99 @@
+// Collisions without a full physics engine. Everything that can block a walker is rasterised once
+// into a 0.5 m grid over the map: each cell holds the height (m) of the tallest thing standing on it.
+// Walkers test the cell ahead and steer round what they meet; a spatial hash keeps them apart;
+// birds and the camera are kept above roofs and out of walls. Cost: one array read per test.
+const CELL = 0.5, HALF = 400, N = Math.round(HALF * 2 / CELL);
+export class Collision {
+  constructor() { this.top = new Uint8Array(N * N); this.count = 0; }
+  idx(x, z) { const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; }
+  // an axis-aligned box: centre, half width and half depth, and height above the ground
+  addBox(x, z, hw, hd, h = 7) {
+    if (hw <= 0 || hd <= 0) return;
+    const i0 = Math.max(0, Math.floor((x - hw + HALF) / CELL)), i1 = Math.min(N - 1, Math.floor((x + hw + HALF) / CELL));
+    const j0 = Math.max(0, Math.floor((z - hd + HALF) / CELL)), j1 = Math.min(N - 1, Math.floor((z + hd + HALF) / CELL));
+    const v = Math.max(1, Math.min(255, Math.round(h)));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * N + i; if (this.top[k] < v) this.top[k] = v; }
+    this.count++;
+  }
+  // a box turned by ry radians (a building that faces a street at an angle)
+  addOriented(x, z, hw, hd, ry, h = 7) {
+    const c = Math.cos(ry), s = Math.sin(ry), ex = Math.abs(hw * c) + Math.abs(hd * s), ez = Math.abs(hw * s) + Math.abs(hd * c), v = Math.max(1, Math.min(255, Math.round(h)));
+    for (let zz = z - ez; zz <= z + ez; zz += CELL) for (let xx = x - ex; xx <= x + ex; xx += CELL) {
+      const dx = xx - x, dz = zz - z, a = dx * c - dz * s, b = dx * s + dz * c;
+      if (Math.abs(a) <= hw && Math.abs(b) <= hd) { const k = this.idx(xx, zz); if (k >= 0 && this.top[k] < v) this.top[k] = v; }
+    }
+    this.count++;
+  }
+  // a building on its real (any-shaped) footprint
+  addPolygon(P, h = 7) {
+    const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]), v = Math.max(1, Math.min(255, Math.round(h)));
+    for (let zz = Math.min(...zs); zz <= Math.max(...zs); zz += CELL) for (let xx = Math.min(...xs); xx <= Math.max(...xs); xx += CELL) {
+      let inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > zz) !== (P[j][1] > zz) && xx < (P[j][0] - P[i][0]) * (zz - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside;
+      if (inside) { const k = this.idx(xx, zz); if (k >= 0 && this.top[k] < v) this.top[k] = v; }
+    }
+    this.count++;
+  }
+  addCircle(x, z, rad, h = 7) { this.addBox(x, z, rad * 0.8, rad * 0.8, h); }
+  // height of what stands here (0 = open ground)
+  at(x, z) { const k = this.idx(x, z); return k < 0 ? 0 : this.top[k]; }
+  // is a body of this radius free here? (checks the centre and four points on its edge)
+  free(x, z, rad = 0.3) { return !this.at(x, z) && !this.at(x + rad, z) && !this.at(x - rad, z) && !this.at(x, z + rad) && !this.at(x, z - rad); }
+  // nearest open spot, searching outwards in rings
+  nearestFree(x, z, rad = 0.3, maxR = 30) {
+    if (this.free(x, z, rad)) return [x, z];
+    for (let rr = CELL; rr <= maxR; rr += CELL) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+      if (this.free(px, pz, rad)) return [px, pz];
+    }
+    return [x, z];
+  }
+}
+
+// Build the grid from everything placed in the world.
+export function buildCollision(ctx) {
+  const C = new Collision();
+  const { city, village, beach, seafront, signs, vegetation } = ctx;
+  // city buildings: the Blender models may be up to 10% bigger than the lot, so pad them
+  const lotKey = new Set();
+  for (const L of city.lots) {
+    if (L.ry != null) C.addOriented(L.x, L.z, L.w * 0.55 + 0.3, L.d * 0.55 + 0.3, L.ry, L.h + 2);
+    else C.addBox(L.x, L.z, L.w * 0.55 + 0.3, L.d * 0.55 + 0.3, L.h + 2);
+    lotKey.add(L.x.toFixed(1) + ',' + L.z.toFixed(1));
+  }
+  for (const f of city.footprints) if (f[4] !== -1 && !lotKey.has(f[0].toFixed(1) + ',' + f[1].toFixed(1))) C.addBox(f[0], f[1], f[2], f[3], f[4] ?? 8);
+  if (city.osm) for (const b of city.osm.polys) C.addPolygon(b.p, b.h);
+  for (const f of village.footprints) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
+  for (const f of beach.footprints) C.addBox(f[0], f[1], Math.max(0.3, f[2] - 1.2), Math.max(0.3, f[3] - 1.2), 3);
+  for (const f of seafront.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);
+  for (const f of signs.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);
+  // tree trunks and boulders
+  for (const k in vegetation.kinds) {
+    const K = vegetation.kinds[k]; if (k === 'shrub') continue;
+    for (const it of K.items) C.addCircle(it.x, it.z, k === 'rock' ? 0.9 * it.s : 0.35, k === 'rock' ? 2 * it.s : 12 * it.s);
+  }
+  return C;
+}
+
+// Keeps walkers apart: bucket them in 2 m cells and push overlapping pairs apart.
+export class Crowd {
+  constructor() { this.map = new Map(); }
+  separate(agents, C) {
+    const m = this.map; m.clear();
+    for (const a of agents) { if (a.hidden > 0.5) continue; const k = Math.floor(a.x / 2) * 4096 + Math.floor(a.z / 2); let b = m.get(k); if (!b) m.set(k, b = []); b.push(a); }
+    for (const a of agents) {
+      if (a.hidden > 0.5) continue;
+      const cx = Math.floor(a.x / 2), cz = Math.floor(a.z / 2);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        const b = m.get((cx + dx) * 4096 + cz + dz); if (!b) continue;
+        for (const o of b) {
+          if (o === a) continue;
+          const ex = a.x - o.x, ez = a.z - o.z, d2 = ex * ex + ez * ez, rr = a.rad + o.rad;
+          if (d2 > 1e-6 && d2 < rr * rr) {
+            const d = Math.sqrt(d2), push = (rr - d) * 0.5 / d, nx = a.x + ex * push, nz = a.z + ez * push;
+            if (C.free(nx, nz, a.rad * 0.7)) { a.x = nx; a.z = nz; }
+          }
+        }
+      }
+    }
+  }
+}

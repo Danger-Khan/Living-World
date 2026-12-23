@@ -4,6 +4,8 @@ import { mulberry32 } from './noise.js';
 import { CITY, parkUniform } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
+import { buildOSMCity } from './osmcity.js';
+import { noGridUniform } from './world.js';
 
 // ---------- facade textures drawn on canvases (colour, emissive, normal, roughness) ----------
 function facadeSet(style, seed) {
@@ -81,7 +83,8 @@ function colored(geo, c) {
   return g;
 }
 
-export function buildCity(W, Q, seed, app) {
+export function buildCity(W, Q, seed, app, opt = {}) {
+  const osm = opt.osm || null; // a real street map: if given, the inner blocks come from it
   const r = mulberry32(seed * 13 + 5);
   const group = new THREE.Group(); group.name = 'city';
   const G0 = 4.0; // city ground height
@@ -105,11 +108,20 @@ export function buildCity(W, Q, seed, app) {
 
   const paint = ['#e8dcc8', '#d9c3a0', '#e3b9a0', '#cfd8c8', '#f0e6d2', '#d6a77a', '#c9cfd6', '#e7d0b0', '#b8a48c'];
   const lots = [];
-  function addBuilding(style, x, z, w, d, h) {
+  function addBuilding(style, x, z, w, d, h, ry = null) {
     curList = bldgSolid;
     const tint = style === 'office' ? new THREE.Color().setHSL(0.55 + r() * 0.08, 0.15 + r() * 0.2, 0.55 + r() * 0.25) : new THREE.Color(paint[Math.floor(r() * paint.length)]);
     const g = buildingGeo(w, d, h, r() * 32, Math.floor(r() * 8) / 8);
+    if (ry !== null) g.rotateY(ry);
     g.translate(x, G0 - 0.2, z);
+    if (ry !== null) { // a building turned to face a real street: roof slab only, no rooftop clutter
+      facadeGeos[style].push(colored(g, tint));
+      box(w + 0.4, 0.5, d + 0.4, x, G0 + h - 0.2, z, 0x8d877e, ry);
+      const c = Math.cos(ry), s2 = Math.sin(ry), hw = w / 2, hd = d / 2;
+      footprints.push([x, z, Math.abs(hw * c) + Math.abs(hd * s2), Math.abs(hw * s2) + Math.abs(hd * c), -1]);
+      lots.push({ style, x, z, w, d, h, ry, tint: tint.getHex() });
+      curList = solid; return;
+    }
     facadeGeos[style].push(colored(g, tint));
     // roof slab, parapet and rooftop clutter: water tanks, AC units, antennas
     box(w + 0.4, 0.5, d + 0.4, x, G0 + h - 0.2, z, style === 'office' ? 0x4d5257 : 0x8d877e);
@@ -281,12 +293,15 @@ export function buildCity(W, Q, seed, app) {
   };
   const places = { markets: [], taxi: [], port: null, residential: [], offices: [], schools: [] };
   let parkN = 0;
+  // with a real map, these blocks stay as they are; the rest of the inner city comes from the map
+  const KEEP = new Set(['fire', 'police', 'gas', 'school', 'university', 'construction', 'taxi']), keep = [];
   for (let j = 0; j < CITY.nz; j++) for (let i = 0; i < CITY.nx; i++) {
     const cx = bx(i), cz = bz(j);
     const landHere = W.land(cx, cz);
     let kind = plan[i + ',' + j] || (j >= 6 ? 'port' : 'apartment');
     if (j >= 6) kind = 'port';
     if (kind !== 'port' && landHere < 18) kind = 'port';
+    if (osm && j < 6) { if (!KEEP.has(kind)) continue; keep.push([cx, cz, CITY.cell / 2 - CITY.road / 2]); }
     switch (kind) {
       case 'fire': fireStation(cx, cz); break;
       case 'police': policeStation(cx, cz); break;
@@ -303,14 +318,27 @@ export function buildCity(W, Q, seed, app) {
       default: fillBlock(i, j, kind); if (kind === 'office') places.offices.push([cx, cz]); else places.residential.push([cx, cz]);
     }
   }
-  label('Offices', bx(3), G0 + 120, bz(3), 'district');
-  label('Residential area', bx(1), G0 + 40, bz(0), 'district');
+  if (!osm) { label('Offices', bx(3), G0 + 120, bz(3), 'district'); label('Residential area', bx(1), G0 + 40, bz(0), 'district'); }
+  // ---- real streets and buildings from OpenStreetMap ----
+  let osmCity = null;
+  if (osm) {
+    const R = { x0: CITY.x0 + CITY.road / 2, x1: CITY.x0 + CITY.cell * CITY.nx - CITY.road / 2, z0: CITY.z0 + CITY.road / 2, z1: CITY.z0 + CITY.cell * 6 - CITY.road / 2 };
+    noGridUniform.value.set(R.x0, R.x1, R.z0, R.z1);
+    const kitStyle = (x, z, big) => big ? (r() < 0.4 ? 'office' : 'apartment') : (r() < 0.55 ? 'house' : 'apartment');
+    osmCity = buildOSMCity(osm, { G0, R, keep, r, facadeMats, kitStyle });
+    group.add(osmCity.group);
+    for (const f of osmCity.fill) addBuilding(f.style, f.x, f.z, f.w, f.d, f.h, f.ry);
+    footprints.push(...osmCity.footprints); labels.push(...osmCity.labels);
+    places.markets.push(...osmCity.places.markets); places.residential.push(...osmCity.places.residential);
+    places.offices.push(...osmCity.places.offices); places.schools.push(...osmCity.places.schools);
+  }
 
   // ---- street lamps at every crossing, street trees along sidewalks ----
   const lampPole = [], lampHead = [];
   for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j <= CITY.nz; j++) {
     const x = CITY.x0 + i * CITY.cell, z = CITY.z0 + j * CITY.cell;
     if (W.land(x, z) < 6) continue;
+    if (osm && i > 0 && i < CITY.nx && j > 0 && j < 6) continue;
     const ox = x + CITY.road / 2 + 1.2, oz = z + CITY.road / 2 + 1.2;
     lampPole.push([ox, oz]); if ((i + j) % 2 === 0) lamps.push([ox, oz, 7]);
     if (r() < 0.6 && x + CITY.cell / 2 < 306) streetTrees.push([x + CITY.cell / 2, z + CITY.road / 2 + 1.5]);
@@ -320,14 +348,14 @@ export function buildCity(W, Q, seed, app) {
   // ---- flyover with ramps along road z = 110; the road below runs through an underpass ----
   const fz = CITY.z0 + CITY.cell * 4, fx0 = CITY.x0 + 10, fx1 = CITY.x0 + CITY.cell * 5 - 10, deckY = 10;
   const flyover = { z: fz, x0: fx0, x1: fx1, y: (x) => G0 + Math.min(deckY, Math.max(0, Math.min(x - fx0, fx1 - x)) / 3.2) };
-  for (let x = fx0; x < fx1; x += 4) {
+  if (!osm) for (let x = fx0; x < fx1; x += 4) {
     const y0 = flyover.y(x), y1 = flyover.y(x + 4);
     const g = new THREE.BoxGeometry(4.1, 0.8, 10); g.rotateZ(Math.atan2(y1 - y0, 4)); g.translate(x + 2, (y0 + y1) / 2 + 0.6, fz); solid.push(colored(g, C(0x8f8b85)));
     box(4.1, 1.0, 0.3, x + 2, (y0 + y1) / 2 + 1.0, fz - 5, 0xb5b0a8); box(4.1, 1.0, 0.3, x + 2, (y0 + y1) / 2 + 1.0, fz + 5, 0xb5b0a8);
     if ((x - fx0) % 16 === 0 && y0 > G0 + 4) box(1.4, y0 - G0 + 0.4, 6, x + 2, G0, fz, 0x9b968e);
   }
-  label('Flyover and underpass', (fx0 + fx1) / 2, G0 + 20, fz, 'transport');
-  app.flyover = flyover;
+  if (!osm) label('Flyover and underpass', (fx0 + fx1) / 2, G0 + 20, fz, 'transport');
+  app.flyover = osm ? null : flyover;
 
   // ---- roads from the city west to the village, crossing the river on two bridges ----
   const roads = [];
@@ -467,7 +495,7 @@ export function buildCity(W, Q, seed, app) {
       const key = (L.style === 'house' ? 'house' : L.style) + '_' + (L.style === 'house' ? 'S' : cls);
       const list = byCls[key] || byCls[L.style + '_M']; if (!list) continue;
       used[key] = (used[key] || 0) + 1; const name = list[used[key] % list.length]; const v = kit.variants[name];
-      const rot = Math.floor(r() * 4) * Math.PI / 2, swap = rot % Math.PI !== 0;
+      const rot = L.ry != null ? L.ry : Math.floor(r() * 4) * Math.PI / 2, swap = L.ry == null && rot % Math.PI !== 0;
       const sx = THREE.MathUtils.clamp(L.w / (swap ? v.D : v.W), 0.85, 1.1), sz = THREE.MathUtils.clamp(L.d / (swap ? v.W : v.D), 0.85, 1.1);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       m4.compose(new THREE.Vector3(L.x, G0 - 0.15, L.z), q, new THREE.Vector3(swap ? sz : sx, 1, swap ? sx : sz));
@@ -517,5 +545,5 @@ export function buildCity(W, Q, seed, app) {
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity };
 }

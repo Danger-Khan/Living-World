@@ -188,13 +188,14 @@ export function buildTerrain(W, seg) {
 }
 
 export const lampUniform = { value: [] };
+export const noGridUniform = { value: new THREE.Vector4(1e5, -1e5, 1e5, -1e5) }; // inner city area drawn from a real map
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
 function terrainShader(mat) {
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime','uSunColor','uSunI','uSnowLine','uGrass','uFoliage','uAutumn','uCrop','uWet','uDust','uFxNoise','uFxNormal','uFxRough','uFxAO','uFxCaustics','uLampGlow','uNight'])
       sh.uniforms[k] = G[k];
-    sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform;
+    sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform; sh.uniforms.uNoGrid = noGridUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aBiome; attribute vec4 aExtra; varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;`)
@@ -205,9 +206,10 @@ vBiome=aBiome; vExtra=aExtra; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=no
 ${NOISE}
 uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal, uFxRough, uFxAO, uFxCaustics, uLampGlow, uNight;
 uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;
-uniform vec3 uLamps[48]; uniform vec2 uParks[6];
+uniform vec3 uLamps[48]; uniform vec2 uParks[6]; uniform vec4 uNoGrid;
 varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;
 float roadMask(vec2 p, out float side, out float mark){
+  if (p.x > uNoGrid.x && p.x < uNoGrid.y && p.y > uNoGrid.z && p.y < uNoGrid.w) { side = 0.0; mark = 0.0; return 0.0; }
   vec2 q = (p - vec2(${CITY.x0.toFixed(1)}, ${CITY.z0.toFixed(1)})) / ${CITY.cell.toFixed(1)};
   vec2 f = abs(fract(q) - 0.0); f = min(f, 1.0 - f) * ${CITY.cell.toFixed(1)};
   float r = ${(CITY.road / 2).toFixed(1)};

@@ -71,3 +71,9 @@ Each creature's daily pattern, group size, speeds and actions come from the page
 - three.js r170 (MIT), bundled in `vendor/three/`.
 - 2D and 3D simplex noise in GLSL by Ashima Arts and Stefan Gustavson (MIT).
 - Water caustic pattern: a widely shared iterative sine formula, adapted.
+
+
+## Real places (data/real)
+
+- OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/copyright . Extracts around Qissa Khwani Bazaar (Peshawar), Jhagra (Tehsil Chamkani, Peshawar) and Gwadar Port, downloaded with the Overpass API; centres looked up with Nominatim. The exact centres and boxes are in data/real/areas.json.
+- Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Read from the public AWS open data copy: https://registry.opendata.aws/copernicus-dem/ . Areas: Kalam (35.455-35.535 N, 72.545-72.625 E), Kumrat valley (35.48-35.58 N, 72.175-72.275 E), Cholistan dunes near Derawar Fort (28.72-28.80 N, 71.29-71.37 E).

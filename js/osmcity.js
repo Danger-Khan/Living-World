@@ -1,0 +1,210 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { patchStandard } from './globals.js';
+
+// A real piece of Peshawar from OpenStreetMap: streets, lanes and paths at their real widths and
+// places, land use, and every mapped building on its real footprint (extruded to a height that
+// fits its type). Plots that OpenStreetMap has no buildings on are filled with Blender buildings
+// that face the nearest street. Map data (c) OpenStreetMap contributors, ODbL.
+const ROAD_W = { primary: 11, primary_link: 7, secondary: 9, tertiary: 7.5, busway: 7, unclassified: 6, residential: 6, living_street: 4.5, service: 3.6, pedestrian: 4, footway: 2, path: 1.8, track: 3 };
+const DRIVE = new Set(['primary', 'primary_link', 'secondary', 'tertiary', 'busway', 'unclassified', 'residential', 'living_street', 'service']);
+const LAND_COL = { residential: 0xb9ab95, commercial: 0xa9a49c, retail: 0xb0a596, grass: 0x6f8f4a, park: 0x5f8a45, garden: 0x6a9450, wood: 0x3f6334, cemetery: 0x7d8a5e, rail: 0x8a847a, construction: 0xa8946f };
+const GREEN = new Set(['grass', 'park', 'garden', 'wood', 'cemetery']);
+
+function clipPoly(pts, R) { // Sutherland-Hodgman against the rectangle
+  const edges = [[(p) => p[0] >= R.x0, (a, b) => [R.x0, a[1] + (b[1] - a[1]) * (R.x0 - a[0]) / (b[0] - a[0])]],
+    [(p) => p[0] <= R.x1, (a, b) => [R.x1, a[1] + (b[1] - a[1]) * (R.x1 - a[0]) / (b[0] - a[0])]],
+    [(p) => p[1] >= R.z0, (a, b) => [a[0] + (b[0] - a[0]) * (R.z0 - a[1]) / (b[1] - a[1]), R.z0]],
+    [(p) => p[1] <= R.z1, (a, b) => [a[0] + (b[0] - a[0]) * (R.z1 - a[1]) / (b[1] - a[1]), R.z1]]];
+  let out = pts;
+  for (const [inside, cut] of edges) {
+    const src = out; out = [];
+    for (let i = 0; i < src.length; i++) { const a = src[i], b = src[(i + 1) % src.length]; if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); } else if (inside(a)) out.push(cut(a, b)); }
+    if (!out.length) break;
+  }
+  return out;
+}
+const inRect = (p, R) => p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.z0 && p[1] <= R.z1;
+function pointInPoly(x, z, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; } return c; }
+const area = (P) => { let a = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += (P[j][0] + P[i][0]) * (P[j][1] - P[i][1]); return a / 2; };
+
+// pick the part of the downloaded chunk with the most mapped streets and buildings
+function bestWindow(osm, w, h) {
+  let best = null;
+  const segs = []; for (const r of osm.roads) for (let i = 1; i < r.p.length; i++) segs.push([(r.p[i][0] + r.p[i - 1][0]) / 2, (r.p[i][1] + r.p[i - 1][1]) / 2, Math.hypot(r.p[i][0] - r.p[i - 1][0], r.p[i][1] - r.p[i - 1][1])]);
+  const blds = osm.buildings.map((b) => [b.p.reduce((s, p) => s + p[0], 0) / b.p.length, b.p.reduce((s, p) => s + p[1], 0) / b.p.length, 40]); // every mapped building counts the same
+  const H = osm.half_m;
+  for (let ox = -H; ox <= H - w; ox += 10) for (let oz = -H; oz <= H - h; oz += 10) {
+    let s = 0;
+    for (const g of segs) if (g[0] > ox && g[0] < ox + w && g[1] > oz && g[1] < oz + h) s += g[2];
+    for (const b of blds) if (b[0] > ox && b[0] < ox + w && b[1] > oz && b[1] < oz + h) s += b[2];
+    if (!best || s > best.s) best = { s, ox, oz };
+  }
+  return best;
+}
+
+export function buildOSMCity(osm, o) {
+  const { G0, R, keep, r, facadeMats, kitStyle } = o;
+  const w = R.x1 - R.x0, h = R.z1 - R.z0;
+  const win = bestWindow(osm, w, h);
+  const T = (p) => [R.x0 + (p[0] - win.ox), R.z0 + (p[1] - win.oz)];
+  const inKeep = (x, z, pad = 0) => keep.some((k) => Math.abs(x - k[0]) < k[2] + pad && Math.abs(z - k[1]) < k[2] + pad);
+  const group = new THREE.Group(); group.name = 'osmCity';
+  const C = new THREE.Color();
+  const colorize = (g, hex) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); C.set(hex); for (let i = 0; i < n; i++) { a[i * 3] = C.r; a[i * 3 + 1] = C.g; a[i * 3 + 2] = C.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); if (g.index) return g.toNonIndexed(); return g; };
+
+  // occupancy at 1 m, used to fill empty plots without covering streets or buildings
+  const OW = Math.ceil(w), OH = Math.ceil(h), occ = new Uint8Array(OW * OH);
+  const mark = (x, z, v = 1) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); if (i >= 0 && j >= 0 && i < OW && j < OH) occ[j * OW + i] = v; };
+  const isOcc = (x, z) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); return i < 0 || j < 0 || i >= OW || j >= OH || occ[j * OW + i] > 0; };
+  for (const k of keep) for (let x = k[0] - k[2] - 2; x <= k[0] + k[2] + 2; x++) for (let z = k[1] - k[2] - 2; z <= k[1] + k[2] + 2; z++) mark(x, z);
+  const markPoly = (P, pad) => { const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]); for (let x = Math.min(...xs) - pad; x <= Math.max(...xs) + pad; x++) for (let z = Math.min(...zs) - pad; z <= Math.max(...zs) + pad; z++) if (pointInPoly(x, z, P) || P.some((p) => Math.hypot(p[0] - x, p[1] - z) < pad)) mark(x, z); };
+
+  // ---- land use ----
+  const land = [];
+  for (const a of osm.areas) {
+    if (!LAND_COL[a.type] || a.p.length < 3) continue;
+    let P = clipPoly(a.p.map(T), R); if (P.length < 3) continue;
+    if (area(P) < 0) P = P.reverse();
+    const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
+    const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2); g.translate(0, G0 + 0.015 + (GREEN.has(a.type) ? 0.01 : 0), 0);
+    land.push(colorize(g, LAND_COL[a.type]));
+    if (GREEN.has(a.type)) markPoly(P, 0);
+  }
+
+  // ---- streets, lanes and paths ----
+  const roads = [], marks = [], drive = [], walk = [], segs = [];
+  const ribbon = (pts, wd, y, hex, list) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
+      const g = new THREE.PlaneGeometry(wd, L + wd * 0.5); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(dx, dz)); g.translate((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
+      list.push(colorize(g, hex));
+    }
+  };
+  const order = ['path', 'footway', 'track', 'pedestrian', 'service', 'living_street', 'unclassified', 'residential', 'busway', 'tertiary', 'primary_link', 'secondary', 'primary'];
+  const sorted = osm.roads.filter((x) => ROAD_W[x.type]).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  for (const rd of sorted) {
+    // clip the line to the window, split where it leaves or crosses a kept block
+    const pts = rd.p.map(T), parts = []; let cur = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], ok = inRect(p, R) && !inKeep(p[0], p[1], 2);
+      if (ok) cur.push(p); else { if (cur.length > 1) parts.push(cur); cur = []; }
+    }
+    if (cur.length > 1) parts.push(cur);
+    const wd = ROAD_W[rd.type], isDrive = DRIVE.has(rd.type) && rd.type !== 'service' || (rd.type === 'service' && wd >= 3.6);
+    const pri = order.indexOf(rd.type);
+    for (const P of parts) {
+      // resample every 3 m so vehicles and walkers follow the curve
+      const fine = [P[0]];
+      for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k <= n; k++) fine.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      const y = G0 + 0.03 + pri * 0.004;
+      const foot = !DRIVE.has(rd.type);
+      ribbon(fine, wd, y, foot ? 0xb8ac98 : rd.type === 'service' || rd.type === 'living_street' ? 0x3a3936 : 0x232325, roads);
+      if (!foot && wd >= 6) for (let i = 1; i < fine.length; i += 2) ribbon([fine[i - 1], fine[i]], 0.15, y + 0.003, 0xd8c060, marks);
+      for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x); }
+      const L3 = fine.map((p) => [p[0], G0 + 0.05, p[1]]);
+      if (!foot && fine.length > 12) drive.push({ pts: L3, w: wd, type: rd.type, name: rd.name });
+      // footpaths and the edges of streets are where people walk
+      for (let i = 1; i < fine.length; i += 3) {
+        const a = fine[i - 1], b = fine[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, off = foot ? 0 : wd / 2 + 1.0;
+        walk.push([b[0] + dz / L * off, b[1] - dx / L * off]); if (off) walk.push([b[0] - dz / L * off, b[1] + dx / L * off]);
+      }
+      if (!foot) for (let i = 1; i < fine.length; i++) segs.push({ a: fine[i - 1], b: fine[i], w: wd, type: rd.type });
+    }
+  }
+
+  // ---- mapped buildings on their real footprints ----
+  const facade = { apartment: [], house: [], office: [] }, roofs = [], polys = [], footprints = [], labels = [];
+  const places = { markets: [], residential: [], offices: [], schools: [] };
+  const H_BY = { house: [2, 3], residential: [2, 3], apartments: [5, 8], commercial: [3, 5], retail: [2, 4], hospital: [4, 6], school: [2, 3], yes: [2, 4] };
+  let mapped = 0;
+  for (const b of osm.buildings) {
+    if (b.type === 'no' || b.p.length < 4) continue;
+    let P = b.p.map(T); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P = P.slice(0, -1);
+    if (!P.every((p) => inRect(p, R)) || P.some((p) => inKeep(p[0], p[1], 1))) continue;
+    if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < 12) continue;
+    const range = H_BY[b.type] || H_BY.yes, floors = b.levels || (range[0] + Math.floor(r() * (range[1] - range[0] + 1)));
+    const fh = b.type === 'house' ? 3.1 : 3.4, ht = b.height ? parseFloat(b.height) || floors * fh : floors * fh;
+    const style = b.type === 'house' ? 'house' : b.type === 'hospital' || b.type === 'apartments' ? 'apartment' : 'apartment';
+    const tint = new THREE.Color().setHSL(0.08 + r() * 0.06, 0.15 + r() * 0.2, 0.62 + r() * 0.2);
+    // walls: one quad per edge, textured with the same facades as the rest of the city (32 x 28 m per repeat)
+    const pos = [], uv = []; let u = r() * 32; const v0 = Math.floor(r() * 8) / 8;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      pos.push(a[0], G0 - 0.2, a[1], c[0], G0 - 0.2, c[1], c[0], G0 + ht, c[1], a[0], G0 - 0.2, a[1], c[0], G0 + ht, c[1], a[0], G0 + ht, a[1]);
+      const ua = u / 32, ub = (u + L) / 32, vb = v0 + ht / 28;
+      uv.push(ua, v0, ub, v0, ub, vb, ua, v0, ub, vb, ua, vb); u += L;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    facade[style].push(colorize(g, tint.getHex()));
+    const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
+    const roof = new THREE.ShapeGeometry(shape); roof.rotateX(-Math.PI / 2); roof.translate(0, G0 + ht, 0); roofs.push(colorize(roof, 0x8d877e));
+    // parapet round the roof
+    for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); const pg = new THREE.BoxGeometry(0.25, 0.9, L); pg.rotateY(Math.atan2(c[0] - a[0], c[1] - a[1])); pg.translate((a[0] + c[0]) / 2, G0 + ht + 0.45, (a[1] + c[1]) / 2); roofs.push(colorize(pg, 0x9a948a)); }
+    markPoly(P, 1.5);
+    const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
+    footprints.push([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...zs) - Math.min(...zs)) / 2, -1]);
+    polys.push({ p: P, h: ht + 1 });
+    const cx = xs.reduce((s, x) => s + x, 0) / xs.length, cz = zs.reduce((s, z) => s + z, 0) / zs.length;
+    if (b.type === 'house') places.residential.push([cx, cz]); else if (b.type === 'school') places.schools.push([cx, cz]); else places.offices.push([cx, cz]);
+    // skip placeholder names some mappers left (house_12, single letters)
+    if (b.name && b.type !== 'house' && /^[\x20-\x7E]{4,}$/.test(b.name) && !/^house_\d+$/i.test(b.name) && labels.length < 10) labels.push({ name: b.name.slice(0, 34), x: cx, y: 0, z: cz, kind: b.type === 'hospital' ? 'service' : 'landmark' });
+    mapped++;
+  }
+
+  // ---- named places ----
+  const KIND = { marketplace: 'market', place_of_worship: 'landmark', cinema: 'landmark', theatre: 'landmark', bank: 'service', restaurant: 'market', shop: 'market', school: 'education', hospital: 'service', police: 'service', fire_station: 'service', fuel: 'service' };
+  const seen = new Set();
+  for (const p of osm.places) {
+    const [x, z] = T([p.x, p.z]); if (!inRect([x, z], R)) continue;
+    if (p.amenity === 'marketplace' || p.amenity === 'shop' || p.amenity === 'restaurant') places.markets.push({ x, z });
+    if (p.name && KIND[p.amenity] && !seen.has(p.name) && /^[\x20-\x7E]{4,}$/.test(p.name) && labels.length < 14) { seen.add(p.name); labels.push({ name: p.name.slice(0, 34), x, y: 0, z, kind: KIND[p.amenity] }); }
+  }
+
+  // ---- fill unmapped plots along the streets with Blender buildings facing the street ----
+  const fill = [];
+  const fits = (cx, cz, ry, fw, fd) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    for (let a = -fw / 2; a <= fw / 2; a += 1) for (let b = -fd / 2; b <= fd / 2; b += 1) if (isOcc(cx + a * c + b * s, cz - a * s + b * c)) return false;
+    return true;
+  };
+  segs.sort((a, b) => b.w - a.w);
+  for (const S of segs) {
+    const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
+    const ux = dx / L, uz = dz / L;
+    for (const side of [1, -1]) {
+      const nx = uz * side, nz = -ux * side; // outward from the street
+      const fw = 9 + r() * 7, fd = 10 + r() * 7, off = S.w / 2 + 1.8 + fd / 2;
+      const t = r(); const cx = S.a[0] + dx * t + nx * off, cz = S.a[1] + dz * t + nz * off;
+      const ry = Math.atan2(-nx, -nz); // the building's front (+z) faces the street
+      if (!fits(cx, cz, ry, fw + 1, fd + 1)) continue;
+      const c = Math.cos(ry), s = Math.sin(ry);
+      for (let a = -fw / 2 - 0.5; a <= fw / 2 + 0.5; a += 1) for (let b = -fd / 2 - 0.5; b <= fd / 2 + 0.5; b += 1) mark(cx + a * c + b * s, cz - a * s + b * c);
+      const big = S.w >= 7.5, style = kitStyle(cx, cz, big);
+      fill.push({ style, x: cx, z: cz, w: fw, d: fd, ry, h: style === 'house' ? 6.4 + Math.floor(r() * 2) * 3.2 : big ? 16 + r() * 20 : 10 + r() * 12 });
+    }
+  }
+
+  // the old city is packed tight: fill what is left between the streets too, each building lined up
+  // with the nearest street, leaving narrow lanes between them
+  const nearestDir = (x, z) => { let best = 1e9, ang = 0; for (const S of segs) { const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - S.a[0]) * dx + (z - S.a[1]) * dz) / L2)); const d = Math.hypot(S.a[0] + dx * t - x, S.a[1] + dz * t - z); if (d < best) { best = d; ang = Math.atan2(dx, dz); } } return [ang, best]; };
+  for (let z = R.z0 + 4; z < R.z1 - 4; z += 4) for (let x = R.x0 + 4; x < R.x1 - 4; x += 4) {
+    if (isOcc(x, z)) continue;
+    const [ang] = nearestDir(x, z), fw = 6 + r() * 5, fd = 6 + r() * 5;
+    if (!fits(x, z, ang, fw + 0.8, fd + 0.8)) continue;
+    const c = Math.cos(ang), s2 = Math.sin(ang);
+    for (let a = -fw / 2 - 0.6; a <= fw / 2 + 0.6; a += 0.5) for (let b = -fd / 2 - 0.6; b <= fd / 2 + 0.6; b += 0.5) mark(x + a * c + b * s2, z - a * s2 + b * c);
+    fill.push({ style: r() < 0.6 ? 'house' : 'apartment', x, z, w: fw, d: fd, ry: ang + (r() < 0.5 ? 0 : Math.PI), h: 6.4 + Math.floor(r() * 3) * 3.2 });
+  }
+
+  // ---- meshes ----
+  const flat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { wet: 1 });
+  if (land.length) { const m = new THREE.Mesh(mergeGeometries(land), flat); m.receiveShadow = true; group.add(m); }
+  const roadMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wet: 1 });
+  if (roads.length) { const m = new THREE.Mesh(mergeGeometries(roads), roadMat); m.receiveShadow = true; group.add(m); }
+  if (marks.length) { const m = new THREE.Mesh(mergeGeometries(marks), flat); group.add(m); }
+  for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
+  if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
+  labels.push({ name: 'Qissa Khwani, Peshawar (OpenStreetMap)', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
+  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win };
+}

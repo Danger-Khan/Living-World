@@ -24,6 +24,7 @@ import { Rain } from './rain.js';
 import { setupUI } from './ui.js';
 import { setupMovement } from './controls.js';
 import { buildSigns } from './signs.js';
+import { buildCollision, Crowd } from './physics.js';
 
 const params = new URLSearchParams(location.search);
 const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 600;
@@ -88,7 +89,11 @@ sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
 app.sun = sun; app.hemi = hemi;
 
-const city = buildCity(W, Q, seed, app);
+// a real piece of Peshawar from OpenStreetMap (data/real, fetched by the repo's Fetch map data action);
+// ?procedural uses the made-up street grid instead
+const osmPeshawar = params.has('procedural') ? null : await fetch('data/real/osm_peshawar.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const city = buildCity(W, Q, seed, app, { osm: osmPeshawar });
+if (osmPeshawar) { const el = document.getElementById('osmcredit'); if (el) el.innerHTML = 'Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'; }
 scene.add(city.group);
 const village = buildVillage(W, Q, seed, app);
 scene.add(village.group);
@@ -117,7 +122,12 @@ const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
   { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
   { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Badlands', x: -230, y: 0, z: 130, kind: 'nature' }],
   [...city.footprints, ...village.footprints, ...beach.footprints]);
-scene.add(signs.group); app.signs = signs; app.creatures = creatures; app.traffic = traffic;
+scene.add(signs.group); app.signs = signs;
+// collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
+const tCol = performance.now();
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation });
+creatures.setCollision(collision, new Crowd());
+app.collision = collision; const camLast = camera.position.clone(); app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
 
 // ---------- post-processing: scene -> half-res volumetric fog -> bloom -> ACES output ----------
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -218,7 +228,7 @@ function updateEnvironment(dt) {
   const cloudDim = 1 - wx.cloud * 0.65 - wx.dust * 0.4 - wx.rain * 0.2;
   let lightI, lc = tmpC;
   if (useSun) { lc.setRGB(1.0, 0.93 - warm * 0.38, 0.85 - warm * 0.6); lightI = 3.2 * THREE.MathUtils.smoothstep(sd.y, -0.05, 0.1) * cloudDim; }
-  else { lc.setRGB(0.55, 0.65, 1.0); lightI = 0.08 + 0.32 * moonLight * Math.max(0, md.y) * (1 - wx.cloud * 0.8); }
+  else { lc.setRGB(0.6, 0.7, 1.0); lightI = 0.22 + 0.75 * moonLight * Math.max(0.2, md.y) * (1 - wx.cloud * 0.6); } // moonlight bright enough for shapes to read
   G.uSunColor.value.copy(lc); G.uSunI.value = lightI;
   sun.color.copy(lc); sun.intensity = lightI;
   // the shadow box follows what the camera looks at
@@ -228,9 +238,9 @@ function updateEnvironment(dt) {
   sun.castShadow = lightI > 0.04;
   // sky light
   const skyTop = new THREE.Color().setRGB(0.35, 0.5, 0.85).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0.5, 0.5, 0.52).multiplyScalar(0.1 + 0.9 * day), wx.cloud * 0.7);
-  if (!useSun) skyTop.setRGB(0.05, 0.07, 0.14).multiplyScalar(0.6 + moonLight);
+  if (!useSun) skyTop.setRGB(0.11, 0.14, 0.24).multiplyScalar(0.85 + 0.6 * moonLight);
   hemi.color.copy(skyTop); hemi.groundColor.setRGB(0.25, 0.2, 0.14).multiplyScalar(0.1 + 0.9 * day);
-  hemi.intensity = 0.45 + 0.75 * day;
+  hemi.intensity = useSun ? 0.45 + 0.75 * day : 1.0;
   G.uRimColor.value.copy(skyTop).multiplyScalar(day > 0.5 ? 0.6 : 1.1).lerp(new THREE.Color(1.0, 0.55, 0.3), warm * day * 0.6);
   // weather
   G.uCloud.value = wx.cloud; G.uDust.value = wx.dust; G.uRain.value = wx.rain;
@@ -280,6 +290,18 @@ function frame() {
   water.sea.position.set(Math.round(camera.position.x / 50) * 50, 0, Math.round(camera.position.z / 50) * 50);
   water.sea.updateMatrixWorld(); water.toSea.copy(water.sea.matrixWorld).invert();
   controls.update(dt);
+  // the camera can't pass through buildings, walls or the ground: slide back along the wall it hit
+  {
+    const P = camera.position, g = W.h(P.x, P.z);
+    if (P.y < g + 1.2) P.y = g + 1.2;
+    const inside = (x, z, y) => { const t = collision.at(x, z); return t && y < W.h(x, z) + t + 0.8; };
+    if (inside(P.x, P.z, P.y)) {
+      const L = camLast; let nx = L.x, nz = L.z;
+      if (!inside(P.x, L.z, P.y)) nx = P.x; else if (!inside(L.x, P.z, P.y)) nz = P.z;
+      controls.target.x += nx - P.x; controls.target.z += nz - P.z; P.x = nx; P.z = nz;
+    }
+    camLast.copy(P);
+  }
   if (app.follow) app.follow(dt);
   vegetation.update?.(dt);
   city.update(dt, app); city.lod(camera);

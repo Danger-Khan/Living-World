@@ -9,7 +9,7 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
   const cols = 4, rows = 16, SW = 512, SH = 128;
   const cv = document.createElement('canvas'); cv.width = cols * SW; cv.height = rows * SH;
   const cx = cv.getContext('2d');
-  const panels = [], posts = [];
+  const panels = [], posts = [], colliders = [];
   const blocked = (x, z, m) => footprints.some((f) => Math.abs(x - f[0]) < f[2] + m && Math.abs(z - f[1]) < f[3] + m);
   const findSpot = (x, z) => {
     for (let r = 0; r <= 48; r += 3) for (let a = 0; a < 16; a++) {
@@ -39,13 +39,14 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
     const u0 = sx / cv.width, u1 = (sx + SW) / cv.width, v0 = 1 - (sy + SH) / cv.height, v1 = 1 - sy / cv.height;
     for (const side of [1, -1]) { // two faces, back to back, both readable
       const g = new THREE.PlaneGeometry(bw, bh); const uv = g.attributes.uv;
-      for (let k = 0; k < 4; k++) uv.setXY(k, uv.getX(k) ? (side > 0 ? u1 : u0) : (side > 0 ? u0 : u1), uv.getY(k) ? v1 : v0);
+      for (let k = 0; k < 4; k++) uv.setXY(k, uv.getX(k) ? u1 : u0, uv.getY(k) ? v1 : v0); // the back face is turned round, so it reads the right way too
       if (side < 0) g.rotateY(Math.PI);
       g.translate(0, lift + bh / 2, side * 0.09); g.rotateY(yaw); g.translate(x, y, z); panels.push(g);
     }
     const frame = new THREE.BoxGeometry(bw + 0.3, bh + 0.3, 0.16); frame.translate(0, lift + bh / 2, 0); frame.rotateY(yaw); frame.translate(x, y, z); posts.push(colored(frame, new THREE.Color(0x2b2f36)));
     for (const s of [-1, 1]) { const p = new THREE.BoxGeometry(0.16, lift + bh * 0.5, 0.16); p.translate(s * bw * 0.36, (lift + bh * 0.5) / 2, 0); p.rotateY(yaw); p.translate(x, y, z); posts.push(colored(p, new THREE.Color(0x3a3f47))); }
     footprints.push([x, z, bw / 2, 0.6]);
+    for (const s2 of [-1, 1]) colliders.push([x + Math.cos(yaw) * s2 * bw * 0.36, z - Math.sin(yaw) * s2 * bw * 0.36, 0.2, 0.2, lift + bh]);
   });
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const panelMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5 });
@@ -54,5 +55,5 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
   const pm = new THREE.Mesh(mergeGeometries(panels), panelMat); pm.receiveShadow = true; group.add(pm);
   const ps = new THREE.Mesh(mergeGeometries(posts), postMat); ps.castShadow = true; group.add(ps);
   // boards are lit from inside at night, like real backlit signs
-  return { group, setNight: (n) => { panelMat.emissiveIntensity = 0.15 + n * 0.9; } };
+  return { group, colliders, setNight: (n) => { panelMat.emissiveIntensity = 0.15 + n * 0.9; } };
 }

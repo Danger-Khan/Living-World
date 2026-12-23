@@ -171,7 +171,9 @@ export class Creatures {
     return [p[0] - dz / l * off * side, p[1] + dx / l * off * side, R.levelAt(t)];
   }
   sidewalk() {
-    const r = this.r, nodes = [...this.ctx.traffic.nodes.values()];
+    const r = this.r, walk = this.ctx.city.osm?.walk;
+    if (walk && walk.length && r() < 0.8) { const p = pick(r, walk); return [p[0], p[1]]; }
+    const nodes = [...this.ctx.traffic.nodes.values()];
     const a = pick(r, nodes); const off = CITY.road / 2 + 1.3;
     return [a.x + (r() < 0.5 ? -off : off), a.z + (r() < 0.5 ? -off : off)];
   }
@@ -358,6 +360,23 @@ export class Creatures {
     const zone = { cattle: 'farm', sheep: 'farm', goat: 'barren', water_buffalo: null, markhor: 'cliff', chital: 'forest' }[id];
     return this.sample(zone, [a.x, a.z, range]);
   }
+  // ---------- collisions: called once the world is built ----------
+  setCollision(C, crowd) {
+    this.col = C; this.crowd = crowd; this.walkers = [];
+    for (const id in this.species) {
+      const S = this.species[id], rig = S.def.rig;
+      for (const a of S.agents) {
+        if (rig === 'bird') continue;
+        a.rad = rig === 'frog' ? 0.05 : id === 'human' ? 0.28 * a.size : Math.min(1.1, Math.max(0.2, 0.35 * (S.def.L || 1) * a.size));
+        a.side = this.r() < 0.5 ? -1 : 1;
+        // anyone who started inside a wall or under a tree steps out to the nearest open spot
+        const p = C.nearestFree(a.x, a.z, a.rad); a.x = p[0]; a.z = p[1]; a.y = this.W.h(a.x, a.z);
+        if (a.home) { const h = C.nearestFree(a.home[0], a.home[1], a.rad, 12); a.home = h; }
+        if (rig !== 'frog') this.walkers.push(a);
+      }
+    }
+  }
+  freeTarget(a, t) { return this.col ? this.col.nearestFree(t[0], t[1], a.rad || 0.3, 10) : t; }
   // ---------- update ----------
   update(dt, app) {
     const E = this.env(app);
@@ -373,6 +392,8 @@ export class Creatures {
       }
       this.render(S);
     }
+    // keep walkers from standing inside one another (every other frame is enough)
+    if (this.crowd && (this.frameN = (this.frameN || 0) + 1) % 2 === 0) this.crowd.separate(this.walkers, this.col);
   }
   updateGround(S, a, dt, bdt, E) {
     const r = this.r, W = this.W, id = S.id, isH = id === 'human';
@@ -380,7 +401,7 @@ export class Creatures {
     if (a.timer <= 0) {
       const [st, dur] = this.decide(S, a, E);
       a.state = st; a.timer = dur; a.micro = 0;
-      const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1];
+      const t = this.freeTarget(a, this.targetFor(S, a, st)); a.tx = t[0]; a.tz = t[1];
     }
     // small actions within a bout: step on while grazing, turn, look up
     a.micro -= dt;
@@ -407,9 +428,27 @@ export class Creatures {
       const want = Math.atan2(dx, dz);
       let dy = ((want - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
       a.yaw += clamp(dy, -2.5 * dt, 2.5 * dt);
+      const C = this.col, rad = a.rad || 0.3;
+      const ground = (px, pz) => { const y = W.h(px, pz); return y > 0.6 || st === 'wallow' || (st === 'wade' && y > -0.6); };
       const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
-      const ny = W.h(nx, nz);
-      if (ny > 0.6 || st === 'wallow' || (st === 'wade' && ny > -0.6)) { a.x = nx; a.z = nz; } else { a.tx = a.x - dx; a.tz = a.z - dz; }
+      if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * rad, nz + Math.cos(a.yaw) * rad, rad))) { a.x = nx; a.z = nz; a.blocked = 0; }
+      else if (C && ground(nx, nz)) {
+        // something is in the way: if the goal is just behind it, stop here; otherwise steer round it,
+        // keeping to one side so the walker follows the wall instead of dithering
+        if (d < 3) { a.tx = a.x; a.tz = a.z; }
+        else {
+          let ok = false;
+          for (const off of [0.45, 0.9, 1.35, 1.8, 2.4]) {
+            for (const sgn of [a.side, -a.side]) {
+              const yy = a.yaw + off * sgn, px = a.x + Math.sin(yy) * v * dt, pz = a.z + Math.cos(yy) * v * dt;
+              if (ground(px, pz) && C.free(px + Math.sin(yy) * rad, pz + Math.cos(yy) * rad, rad)) { a.x = px; a.z = pz; a.yaw += clamp(off * sgn, -5 * dt, 5 * dt); a.side = sgn; ok = true; break; }
+            }
+            if (ok) break;
+          }
+          a.blocked = (a.blocked || 0) + (ok ? 0 : dt);
+          if (a.blocked > 1.5) { a.blocked = 0; a.side = -a.side; const t = this.freeTarget(a, [a.x - dx, a.z - dz]); a.tx = t[0]; a.tz = t[1]; }
+        }
+      } else { a.tx = a.x - dx; a.tz = a.z - dz; }
     }
     a.speed += (v - a.speed) * Math.min(1, dt * 4);
     a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
@@ -447,7 +486,7 @@ export class Creatures {
       const ang = Math.atan2(base[0] + (r() - 0.5) * range * 2 - a.x, base[1] + (r() - 0.5) * range * 2 - a.z);
       a.yaw = ang; a.hop = 1; a.hopD = (S.data?.speeds?.hop_distance_m || 0.5) * rnd(r, 0.6, 1.2);
     }
-    if (a.hop > 0) { a.hop -= dt * (toad ? 3 : 2.2); const s = a.hopD * dt * (toad ? 3 : 2.2); a.x += Math.sin(a.yaw) * s; a.z += Math.cos(a.yaw) * s; if (a.hop < 0) a.hop = 0; }
+    if (a.hop > 0) { a.hop -= dt * (toad ? 3 : 2.2); const s = a.hopD * dt * (toad ? 3 : 2.2); const hx = a.x + Math.sin(a.yaw) * s, hz = a.z + Math.cos(a.yaw) * s; if (!this.col || this.col.free(hx, hz, 0.08)) { a.x = hx; a.z = hz; } else { a.yaw += Math.PI; a.hop = 0; } if (a.hop < 0) a.hop = 0; }
     a.y = this.W.h(a.x, a.z) + Math.sin(Math.max(0, a.hop) * Math.PI) * (a.hopD || 0.5) * 0.4;
     a.sac = st === 'chorus' ? Math.max(0, Math.sin(this.app.G.uTime.value * 6 + a.seed * 20)) : 0;
   }
@@ -505,6 +544,7 @@ export class Creatures {
     } else if (perched) { a.vx *= 0.8; a.vy *= 0.8; a.vz *= 0.8; }
     a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
     const g = this.W.h(a.x, a.z); if (a.y < Math.max(g, -0.1) + 0.05) { a.y = Math.max(g, -0.1) + 0.05; a.vy = Math.max(0, a.vy); }
+    if (this.col) { const top = this.col.at(a.x, a.z); if (top && a.y < g + top + 0.4) { a.y = g + top + 0.4; a.vy = Math.max(a.vy, 1.5); } }
     const hs = Math.hypot(a.vx, a.vz);
     if (hs > 0.3) a.yaw = Math.atan2(a.vx, a.vz);
     a.pitch = Math.atan2(-a.vy, Math.max(hs, 0.1)) * 0.6;

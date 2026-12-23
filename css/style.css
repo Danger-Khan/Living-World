@@ -14,8 +14,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; col
 .left { top: 84px; left: 10px; width: 250px; } .right { top: 84px; right: 10px; width: 270px; max-height: calc(100vh - 100px); overflow: auto; }
 .ph { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); } .ph b { flex: 1; }
 .pb { padding: 8px 12px 12px; } .closed .pb { display: none; }
-.fx { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; cursor: pointer; opacity: .5; user-select: none; }
-.fx.on { opacity: 1; } .fx:hover { background: rgba(255,255,255,.05); } .fx input { display: none; }
+.fx { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; cursor: pointer; opacity: .45; user-select: none; text-decoration: line-through; }
+.fx.on { opacity: 1; color: #f2f4f8; text-decoration: none; } .fx:hover { background: rgba(255,255,255,.05); } .fx input { display: none; }
 .fx .n { font: 600 12px ui-monospace, monospace; color: var(--acc); width: 20px; }
 label { display: block; margin: 6px 0; color: var(--dim); font-size: 12px; } label select, label input[type=range] { width: 100%; margin-top: 3px; }
 select, button { background: rgba(255,255,255,.07); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
@@ -45,3 +45,7 @@ button:hover { border-color: var(--blue); } .mini { padding: 2px 8px; font-size:
 #tbtns button { height: 46px; font-size: 18px; border-radius: 12px; background: rgba(10,16,28,.45); touch-action: none; }
 #tbtns .wide { grid-column: 2; }
 .keys { color: var(--dim); font-size: 11px; margin-top: 8px; }
+
+#osmcredit { position: fixed; left: 8px; bottom: 6px; font: 11px system-ui, sans-serif; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; z-index: 5; pointer-events: auto; }
+#osmcredit a { color: inherit; }
+.clean #osmcredit { display: block; }
