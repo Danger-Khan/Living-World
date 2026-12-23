@@ -1,0 +1,901 @@
+{
+  "generated": "2026-12-23",
+  "species": [
+    {
+      "id": "human",
+      "common_name": "Human pedestrian",
+      "scientific_name": "Homo sapiens",
+      "world_zone": "city sidewalks, village paths",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": "about 07:00-23:00",
+        "wake_time_derived": "about 07:00 (core body temperature minimum is about 05:00, about 2 h before habitual wake)",
+        "sleep_onset": "about 23:00",
+        "melatonin_onset": "about 21:00",
+        "estimate": true,
+        "source": "https://en.wikipedia.org/wiki/Circadian_rhythm"
+      },
+      "group": {
+        "type": "solitary or small groups (pairs, families)",
+        "typical_size": [
+          1,
+          4
+        ],
+        "estimate": true,
+        "source": null
+      },
+      "speeds": {
+        "walk_ms": 1.4,
+        "walk_range_ms": [
+          1.1,
+          1.65
+        ],
+        "walk_city_design_ms": 1.33,
+        "walk_elderly_ms": null,
+        "walk_to_run_transition_ms": 2.0,
+        "run_ms": 3.0,
+        "estimated_fields": [
+          "run_ms"
+        ],
+        "step_rate_per_min": 100,
+        "source": "https://en.wikipedia.org/wiki/Preferred_walking_speed"
+      },
+      "actions": [
+        {
+          "name": "walk",
+          "share_of_day": null,
+          "when": "daytime commuting; urban walking is faster than rural",
+          "source": "https://en.wikipedia.org/wiki/Preferred_walking_speed"
+        },
+        {
+          "name": "sleep",
+          "share_of_day": 0.33,
+          "when": "about 23:00-07:00",
+          "estimate": true,
+          "source": "https://en.wikipedia.org/wiki/Circadian_rhythm"
+        }
+      ],
+      "notes": [
+        "Preferred walking speed 1.10-1.65 m/s; design guides use 1.4 m/s; Transport for London uses 1.33 m/s.",
+        "Humans switch from walking to running at about 2.0 m/s.",
+        "Pedometer step rate in the target range is about 100 steps per minute.",
+        "Older people walk more slowly; city walkers walk faster than rural walkers (no figures given).",
+        "Run speed 3.0 m/s is an estimate: no source page gave a jogging speed.",
+        "Sleep onset and active-hour window are estimates built around the cited 05:00 temperature minimum and 21:00 melatonin onset."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Preferred_walking_speed",
+        "https://en.wikipedia.org/wiki/Circadian_rhythm",
+        "https://en.wikipedia.org/wiki/Transition_from_walking_to_running"
+      ]
+    },
+    {
+      "id": "cattle",
+      "common_name": "Cattle (taurine and zebu)",
+      "scientific_name": "Bos taurus (incl. zebu, Bos indicus)",
+      "world_zone": "farmland",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": "eats most feed in daylight; lies down to rest and ruminate at night",
+        "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-cattle"
+      },
+      "group": {
+        "type": "herd; gregarious with dominance hierarchy; matrilineal, bachelor and cow-calf groups",
+        "typical_size": null,
+        "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-cattle"
+      },
+      "speeds": {
+        "walk_ms": 1.0,
+        "run_ms": 6.0,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "graze",
+          "share_of_day": 0.33,
+          "hours_per_day": [
+            6,
+            10
+          ],
+          "when": "mostly daylight",
+          "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-cattle"
+        },
+        {
+          "name": "lie_rest_ruminate",
+          "share_of_day": 0.42,
+          "hours_per_day": [
+            8,
+            12
+          ],
+          "when": "mostly at night",
+          "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-cattle"
+        },
+        {
+          "name": "sleep",
+          "share_of_day": 0.17,
+          "hours_per_day": 4,
+          "when": "lying down (never standing); part of lying time",
+          "source": "https://en.wikipedia.org/wiki/Cattle"
+        },
+        {
+          "name": "calf_suckle",
+          "share_of_day": 0.03,
+          "minutes_per_day": 46,
+          "bouts_per_day": 5,
+          "when": "peaks about 06:00, 11:30, 19:00",
+          "source": "https://en.wikipedia.org/wiki/Cattle"
+        },
+        {
+          "name": "walk_idle_social",
+          "share_of_day": 0.08,
+          "estimate": true,
+          "when": "remainder of the day",
+          "source": null
+        }
+      ],
+      "notes": [
+        "Cattle lie down to sleep deeply; they do not sleep standing up. Average sleep about 4 h a day.",
+        "Graze 6-10 h/day on pasture; lie 8-12 h/day resting and ruminating.",
+        "Prefer about 70% clover and 30% grass; clover preference strongest in the morning.",
+        "Dominance kept with mock fights and licking by subordinates.",
+        "Zebu are mainly found in India and tropical Asia, America and Australia.",
+        "Walk and run speeds are estimates: neither source gave any speed. Herd size not given."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Cattle",
+        "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-cattle"
+      ]
+    },
+    {
+      "id": "sheep",
+      "common_name": "Domestic sheep",
+      "scientific_name": "Ovis aries",
+      "world_zone": "farmland (flock)",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": "feeds dawn to dusk, rests at night",
+        "source": "https://en.wikipedia.org/wiki/Sheep"
+      },
+      "group": {
+        "type": "flock; strongly gregarious; flocking shows in groups of 4 or more; follows the first individual to move",
+        "typical_size": null,
+        "min_flocking_size": 4,
+        "source": "https://en.wikipedia.org/wiki/Sheep"
+      },
+      "speeds": {
+        "walk_ms": 1.0,
+        "run_ms": 6.0,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "graze",
+          "share_of_day": 0.42,
+          "hours_per_day": [
+            8,
+            12
+          ],
+          "bout_minutes": [
+            20,
+            90
+          ],
+          "when": "dawn to dusk in bouts",
+          "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-sheep"
+        },
+        {
+          "name": "rest_ruminate",
+          "share_of_day": null,
+          "bout_minutes": [
+            45,
+            90
+          ],
+          "when": "alternates with grazing bouts by day; rest at night",
+          "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-sheep"
+        },
+        {
+          "name": "flee",
+          "share_of_day": null,
+          "when": "when flight zone is entered",
+          "source": "https://en.wikipedia.org/wiki/Sheep"
+        }
+      ],
+      "notes": [
+        "Grazing bouts last 20-90 min, alternating with resting bouts of 45-90 min.",
+        "Visual field 298-325 degrees (mean about 313); can see behind without turning the head.",
+        "When grazing they stay close, unlike goats which spread out.",
+        "Calls: bleats, grunts, rumbles, snorts.",
+        "Main defence is to flee when the flight zone is entered; flight distance not quantified.",
+        "Speeds are estimates; flock size not given in sources."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Sheep",
+        "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-sheep?media=%27"
+      ]
+    },
+    {
+      "id": "goat",
+      "common_name": "Domestic goat",
+      "scientific_name": "Capra hircus",
+      "world_zone": "barren badlands",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": null,
+        "estimate": true,
+        "note": "no page gave active hours; feral goats rest in caves at night, in rain and above 22 C",
+        "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-goats"
+      },
+      "group": {
+        "type": "social herd; less herding than sheep; spread out when feeding; group membership changes about once an hour",
+        "typical_size": [
+          1,
+          100
+        ],
+        "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-goats"
+      },
+      "speeds": {
+        "walk_ms": 1.0,
+        "run_ms": 6.0,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "browse",
+          "share_of_day": null,
+          "when": "daytime; often standing on hind legs to reach above head",
+          "source": "https://en.wikipedia.org/wiki/Goat"
+        },
+        {
+          "name": "climb_balance",
+          "share_of_day": null,
+          "when": "climbs elevated surfaces and trees to feed and rest",
+          "source": "https://en.wikipedia.org/wiki/Goat"
+        },
+        {
+          "name": "shelter_rest",
+          "share_of_day": null,
+          "when": "night, rain, and temperatures above 22 C (feral goats use caves)",
+          "source": "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-goats"
+        }
+      ],
+      "notes": [
+        "Browsers rather than grazers; taste almost anything plant-like.",
+        "The only ruminant that regularly climbs trees; balances in precarious places.",
+        "Often forage in a bipedal stance (on hind legs).",
+        "Feral group sizes range 1-100.",
+        "Kept with sheep in flocks in Africa and the Middle East; pastoral herding in arid areas.",
+        "No time budget or speeds in sources; speeds are estimates."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Goat",
+        "https://www.msdvetmanual.com/behavior/behavior-of-production-animals/behavior-of-goats"
+      ]
+    },
+    {
+      "id": "water_buffalo",
+      "common_name": "Water buffalo",
+      "scientific_name": "Bubalus bubalis",
+      "world_zone": "river banks",
+      "activity": {
+        "pattern": "cathemeral (both diurnal and nocturnal)",
+        "active_hours": "grazes morning and evening; rests, wallows or submerges in the heat of the day",
+        "source": "https://animaldiversity.org/accounts/Bubalus_bubalis"
+      },
+      "group": {
+        "type": "cohesive herd led by an old cow; bachelor groups up to 10; clans merge to rest together at night",
+        "typical_size": [
+          10,
+          20
+        ],
+        "max_observed": 100,
+        "source": "https://animaldiversity.org/accounts/Bubalus_bubalis"
+      },
+      "speeds": {
+        "walk_ms": 0.9,
+        "run_ms": 6.0,
+        "swim_ms": null,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "graze",
+          "share_of_day": null,
+          "when": "morning and evening; can graze under water on aquatic plants during floods",
+          "source": "https://animaldiversity.org/accounts/Bubalus_bubalis"
+        },
+        {
+          "name": "wallow_submerge",
+          "share_of_day": null,
+          "when": "hot midday; in mud or water with only nostrils and eyes showing",
+          "source": "https://animaldiversity.org/accounts/Bubalus_bubalis"
+        },
+        {
+          "name": "communal_night_rest",
+          "share_of_day": null,
+          "when": "night, at a shared resting area",
+          "source": "https://animaldiversity.org/accounts/Bubalus_bubalis"
+        }
+      ],
+      "notes": [
+        "Swamp buffalo make mudholes with their horns and come out coated in mud; wallowing is for cooling.",
+        "Submerge with only nostrils and eyes above water in the hottest hours.",
+        "Herds grunt and snort while travelling; bellowing is rare. Bulls snort and stamp before charging.",
+        "Children often lead or ride buffalo to wallows.",
+        "Eat water hyacinth.",
+        "No hours or speeds in sources; speeds are estimates."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Water_buffalo",
+        "https://animaldiversity.org/accounts/Bubalus_bubalis"
+      ]
+    },
+    {
+      "id": "markhor",
+      "common_name": "Markhor",
+      "scientific_name": "Capra falconeri",
+      "world_zone": "mountains, cliffs",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": "most active in early morning and late afternoon",
+        "source": "https://en.wikipedia.org/wiki/Markhor"
+      },
+      "group": {
+        "type": "female-young herds; adult males mostly solitary, join herds in winter rut",
+        "typical_size": [
+          8,
+          9
+        ],
+        "source": "https://animaldiversity.org/accounts/Capra_falconeri"
+      },
+      "speeds": {
+        "walk_ms": 1.0,
+        "run_ms": 8.0,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "forage",
+          "share_of_day": 0.54,
+          "hours_per_day": [
+            12,
+            14
+          ],
+          "when": "day, peaks early morning and late afternoon; includes rest to chew cud",
+          "source": "https://animaldiversity.org/accounts/Capra_falconeri"
+        },
+        {
+          "name": "browse_on_hind_legs",
+          "share_of_day": null,
+          "when": "winter browsing of high branches",
+          "source": "https://en.wikipedia.org/wiki/Markhor"
+        },
+        {
+          "name": "rut_horn_lock",
+          "share_of_day": null,
+          "when": "winter; males lunge, lock horns and push",
+          "source": "https://en.wikipedia.org/wiki/Markhor"
+        },
+        {
+          "name": "flee_sprint",
+          "share_of_day": null,
+          "when": "on spotting predators or humans in exposed areas",
+          "source": "https://animaldiversity.org/accounts/Capra_falconeri"
+        }
+      ],
+      "notes": [
+        "Lives at 600-3,600 m in mountain shrub forest (oak, pine, juniper).",
+        "Grazes in spring and summer, browses in winter, sometimes on hind legs.",
+        "Summer: males stay in forest, females climb to the highest rocky ridges. Spring: females keep near cliffs with young.",
+        "Most descend to lower elevations in winter.",
+        "Alarm call sounds like a domestic goat bleat.",
+        "Predators: lynx, snow leopard, wolf, brown bear; golden eagles take young.",
+        "Speeds are estimates; no source gave any."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Markhor",
+        "https://animaldiversity.org/accounts/Capra_falconeri"
+      ]
+    },
+    {
+      "id": "chital",
+      "common_name": "Chital (spotted deer)",
+      "scientific_name": "Axis axis",
+      "world_zone": "forest",
+      "activity": {
+        "pattern": "active throughout the day, crepuscular peaks",
+        "active_hours": "cool months: forage from before sunrise, peak early morning; rest at midday; forage again late afternoon until midnight; sleep a few hours before sunrise. Summer: rest in shade, most active near dusk",
+        "source": "https://en.wikipedia.org/wiki/Chital"
+      },
+      "group": {
+        "type": "matriarchal herds (female with offspring); also bachelor and nursery herds",
+        "typical_size": [
+          2,
+          40
+        ],
+        "max_observed": 100,
+        "source": "https://en.wikipedia.org/wiki/Chital"
+      },
+      "speeds": {
+        "walk_ms": 1.2,
+        "run_ms": 12.0,
+        "jump_height_m": 1.5,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "run_ms"
+        ],
+        "source": "https://en.wikipedia.org/wiki/Chital"
+      },
+      "actions": [
+        {
+          "name": "graze_browse",
+          "share_of_day": null,
+          "when": "early morning and late afternoon to midnight",
+          "source": "https://en.wikipedia.org/wiki/Chital"
+        },
+        {
+          "name": "midday_rest",
+          "share_of_day": null,
+          "when": "midday",
+          "source": "https://en.wikipedia.org/wiki/Chital"
+        },
+        {
+          "name": "drink",
+          "share_of_day": null,
+          "when": "visits water holes nearly twice a day",
+          "source": "https://en.wikipedia.org/wiki/Chital"
+        },
+        {
+          "name": "sleep",
+          "share_of_day": null,
+          "when": "a few hours before sunrise, in forest",
+          "source": "https://en.wikipedia.org/wiki/Chital"
+        },
+        {
+          "name": "alarm_bark",
+          "share_of_day": null,
+          "when": "females and juveniles bark persistently on seeing a predator",
+          "source": "https://en.wikipedia.org/wiki/Chital"
+        }
+      ],
+      "notes": [
+        "Stays within 300 m of cover.",
+        "Travels in single file on fixed tracks, spaced 2-3 body widths apart.",
+        "Can clear 1.5 m fences but prefers to go under.",
+        "Feeds under langur troops: eats dropped fruit and responds to langur and myna alarm calls.",
+        "Mainly grass all year; browse becomes major Oct-Jan.",
+        "Herd sizes: Texas up to 15, Nallamala Hills up to 40 in monsoon; aggregations up to 100. Lower bound 2 is an estimate.",
+        "Home range: core 32 ha; females 140 ha, males 195 ha.",
+        "Run speed is an estimate; no source gave one."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Chital",
+        "https://animaldiversity.org/accounts/Axis_axis/"
+      ]
+    },
+    {
+      "id": "starling",
+      "common_name": "Common starling",
+      "scientific_name": "Sturnus vulgaris",
+      "world_zone": "farmland (dusk murmurations)",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": "feeds by day in grassland; murmurations just before sunset; returns to/leaves roost at dawn (model)",
+        "source": "https://en.wikipedia.org/wiki/Common_starling"
+      },
+      "group": {
+        "type": "flock; murmuration over roost at dusk; each bird tracks at most 7 nearest (topological) neighbours",
+        "typical_size": [
+          5000,
+          50000
+        ],
+        "max_observed": 1500000,
+        "source": "https://en.wikipedia.org/wiki/Common_starling"
+      },
+      "speeds": {
+        "flight_ms": 19.4,
+        "flight_range_ms": [
+          16.7,
+          22.2
+        ],
+        "flight_note": "60-80 km/h on migration",
+        "murmuration_ms": 12.0,
+        "walk_ms": 0.5,
+        "estimated_fields": [
+          "murmuration_ms",
+          "walk_ms"
+        ],
+        "source": "https://en.wikipedia.org/wiki/Common_starling"
+      },
+      "actions": [
+        {
+          "name": "ground_forage_probe",
+          "share_of_day": null,
+          "when": "day, short grass, often near grazing animals",
+          "source": "https://en.wikipedia.org/wiki/Common_starling"
+        },
+        {
+          "name": "roller_feed",
+          "share_of_day": null,
+          "when": "large flocks: rear birds fly over to the front",
+          "source": "https://en.wikipedia.org/wiki/Common_starling"
+        },
+        {
+          "name": "murmuration",
+          "share_of_day": null,
+          "when": "just before sundown, mainly winter",
+          "source": "https://en.wikipedia.org/wiki/Common_starling"
+        },
+        {
+          "name": "roost",
+          "share_of_day": null,
+          "when": "night, in reedbeds, trees, city buildings",
+          "source": "https://en.wikipedia.org/wiki/Common_starling"
+        }
+      ],
+      "notes": [
+        "Walks or runs with a waddling gait; does not hop.",
+        "Probes bill into soil and opens it to widen the hole.",
+        "Sometimes perches on grazing animals and follows farm machinery.",
+        "Murmuration rules: separation, alignment, cohesion with 7 neighbours; cohesion stronger to the sides.",
+        "Synchronised wingbeats make a whoosh audible hundreds of metres away; noisy chatter at roosts.",
+        "Murmuration cruise and walk speeds are estimates; only migration speed is sourced."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Common_starling",
+        "https://en.wikipedia.org/wiki/Flocking",
+        "https://www.biokids.umich.edu/critters/Sturnus_vulgaris/"
+      ]
+    },
+    {
+      "id": "gull",
+      "common_name": "Black-headed gull",
+      "scientific_name": "Chroicocephalus ridibundus",
+      "world_zone": "coast and sea",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": null,
+        "estimate": true,
+        "note": "roosts in evening groups; no hours given",
+        "source": "https://en.wikipedia.org/wiki/Black-headed_gull"
+      },
+      "group": {
+        "type": "colonial breeder; highly gregarious in winter; evening roosting groups",
+        "typical_size": [
+          11,
+          100
+        ],
+        "size_unit": "breeding pairs per colony (ADW)",
+        "max_observed": 10000,
+        "source": "https://animaldiversity.org/accounts/Larus_ridibundus"
+      },
+      "speeds": {
+        "flight_ms": 10.0,
+        "walk_ms": 0.5,
+        "estimate": true,
+        "estimated_fields": [
+          "flight_ms",
+          "walk_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "surface_snatch",
+          "share_of_day": null,
+          "when": "over calm shallow water",
+          "source": "https://animaldiversity.org/accounts/Larus_ridibundus"
+        },
+        {
+          "name": "head_bob_walk_forage",
+          "share_of_day": null,
+          "when": "seeking prey in shallow water",
+          "source": "https://en.wikipedia.org/wiki/Black-headed_gull"
+        },
+        {
+          "name": "follow_plough_or_boat",
+          "share_of_day": null,
+          "when": "feeds on ploughed fields; gulls follow ferries",
+          "source": "https://en.wikipedia.org/wiki/Gull"
+        },
+        {
+          "name": "hover_plunge",
+          "share_of_day": null,
+          "when": "gulls can hover and plunge-dive",
+          "source": "https://en.wikipedia.org/wiki/Gull"
+        },
+        {
+          "name": "evening_roost",
+          "share_of_day": null,
+          "when": "evening, in groups",
+          "source": "https://en.wikipedia.org/wiki/Black-headed_gull"
+        }
+      ],
+      "notes": [
+        "Length 34-39 cm, wingspan 100-110 cm, mass 166-400 g.",
+        "Not a pelagic species; seldom far out at sea; uses coasts, estuaries, lakes, towns.",
+        "Two walking styles: head-bobbing while searching, non-bobbing while waiting.",
+        "Gulls walk better than most seabirds, foot-paddle in shallows, drop shellfish on hard ground.",
+        "Seabirds use dynamic soaring over waves (Bird flight page).",
+        "Noisy 'kree-ar' call; steals food from other birds.",
+        "Flight and walk speeds are estimates; no source gave any."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Black-headed_gull",
+        "https://en.wikipedia.org/wiki/Gull",
+        "https://en.wikipedia.org/wiki/Bird_flight",
+        "https://animaldiversity.org/accounts/Larus_ridibundus"
+      ]
+    },
+    {
+      "id": "black_kite",
+      "common_name": "Black kite",
+      "scientific_name": "Milvus migrans",
+      "world_zone": "city sky",
+      "activity": {
+        "pattern": "diurnal",
+        "active_hours": null,
+        "note": "spends much of the day gliding on thermals",
+        "source": "https://animaldiversity.org/accounts/Milvus_migrans/"
+      },
+      "group": {
+        "type": "social; large communal winter roosts, circling before settling; solitary or small groups when breeding",
+        "typical_size": null,
+        "density_note": "New Delhi 1967: about 2200 pairs, about 15 per km2",
+        "source": "https://en.wikipedia.org/wiki/Black_kite"
+      },
+      "speeds": {
+        "soar_ms": 9.0,
+        "estimate": true,
+        "estimated_fields": [
+          "soar_ms"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "soar_thermals",
+          "share_of_day": null,
+          "when": "day, buoyant gliding with easy direction changes",
+          "source": "https://en.wikipedia.org/wiki/Black_kite"
+        },
+        {
+          "name": "swoop_snatch",
+          "share_of_day": null,
+          "when": "drops with legs lowered to grab prey, refuse, carrion, or food from people",
+          "source": "https://en.wikipedia.org/wiki/Black_kite"
+        },
+        {
+          "name": "communal_roost",
+          "share_of_day": null,
+          "when": "winter evenings",
+          "source": "https://en.wikipedia.org/wiki/Black_kite"
+        }
+      ],
+      "notes": [
+        "Wingspan about 150 cm (ADW 140-150 cm); angled wings and shallow forked tail.",
+        "Indian populations live in dense cities; 2013 survey about 150 pairs per 10 km2.",
+        "Can hover briefly (kites, per Bird flight page); hovers over fires for insects.",
+        "Call: shrill whistle then rapid whinnying.",
+        "Indian govinda numbers peak July-October.",
+        "Soaring speed is an estimate; no source gave any."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Black_kite",
+        "https://en.wikipedia.org/wiki/Bird_flight",
+        "https://animaldiversity.org/accounts/Milvus_migrans/"
+      ]
+    },
+    {
+      "id": "flying_fox",
+      "common_name": "Indian flying fox",
+      "scientific_name": "Pteropus medius",
+      "world_zone": "night sky, roost trees",
+      "activity": {
+        "pattern": "nocturnal",
+        "active_hours": "leaves roost one by one 20-30 min after sunset; returns after several hours; roosts by day",
+        "source": "https://en.wikipedia.org/wiki/Indian_flying_fox"
+      },
+      "group": {
+        "type": "colonial tree-top roosts (camps)",
+        "typical_size": [
+          500,
+          3000
+        ],
+        "source": "https://en.wikipedia.org/wiki/Indian_flying_fox"
+      },
+      "speeds": {
+        "flight_ms": 8.0,
+        "estimate": true,
+        "estimated_fields": [
+          "flight_ms"
+        ],
+        "foraging_range_km": 15,
+        "max_travel_km": 150,
+        "source": "https://animaldiversity.org/accounts/Pteropus_giganteus"
+      },
+      "actions": [
+        {
+          "name": "day_roost_hang",
+          "share_of_day": null,
+          "when": "daytime, upside down, wings wrapped",
+          "source": "https://animaldiversity.org/accounts/Pteropus_giganteus"
+        },
+        {
+          "name": "wing_fan_and_call",
+          "share_of_day": null,
+          "when": "sunny hours at the roost; silent and wrapped when cloudy",
+          "source": "https://en.wikipedia.org/wiki/Indian_flying_fox"
+        },
+        {
+          "name": "dusk_departure",
+          "share_of_day": null,
+          "when": "20-30 min after sunset, one by one",
+          "source": "https://en.wikipedia.org/wiki/Indian_flying_fox"
+        },
+        {
+          "name": "forage_fruit_nectar",
+          "share_of_day": null,
+          "when": "night; guava, mango, figs, nectar",
+          "source": "https://en.wikipedia.org/wiki/Indian_flying_fox"
+        }
+      ],
+      "notes": [
+        "Wingspan 1.2-1.5 m.",
+        "Roosts hold several hundred to thousands of bats; quarrel and chatter often. Size range 500-3000 is an estimate from 'hundreds' and 'thousands'.",
+        "Travels up to 15 km for food (ADW); individuals can travel 150 km.",
+        "Infrequent contact calls in flight.",
+        "Flight speed is an estimate; no source gave any. Return time before dawn not stated."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Indian_flying_fox",
+        "https://animaldiversity.org/accounts/Pteropus_giganteus"
+      ]
+    },
+    {
+      "id": "indian_bullfrog",
+      "common_name": "Indian bullfrog",
+      "scientific_name": "Hoplobatrachus tigerinus",
+      "world_zone": "river banks, wetlands",
+      "activity": {
+        "pattern": "nocturnal",
+        "active_hours": null,
+        "source": "https://animaldiversity.org/accounts/Hoplobatrachus_tigerinus"
+      },
+      "group": {
+        "type": "solitary most of the year; males gather in shallow water in monsoon",
+        "typical_size": [
+          1,
+          1
+        ],
+        "source": "https://animaldiversity.org/accounts/Hoplobatrachus_tigerinus"
+      },
+      "speeds": {
+        "hop_distance_m": 1.0,
+        "estimate": true,
+        "estimated_fields": [
+          "hop_distance_m"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "hide_in_cover",
+          "share_of_day": null,
+          "when": "in holes or dense vegetation near permanent water; short spells in water",
+          "source": "https://animaldiversity.org/accounts/Hoplobatrachus_tigerinus"
+        },
+        {
+          "name": "forage",
+          "share_of_day": null,
+          "when": "night; eats invertebrates, small mammals, birds",
+          "source": "https://en.wikipedia.org/wiki/Hoplobatrachus_tigerinus"
+        },
+        {
+          "name": "chorus_call",
+          "share_of_day": null,
+          "when": "monsoon; loud shrill call repeated several times from shallows",
+          "source": "https://animaldiversity.org/accounts/Hoplobatrachus_tigerinus"
+        }
+      ],
+      "notes": [
+        "Length up to 170 mm (ADW average 167.6 mm); 0.27-0.77 kg.",
+        "Breeding males turn yellow and show two blue vocal sacs at the throat sides.",
+        "Normally olive or brownish green with dark spots.",
+        "Males fight when climbing on mating pairs.",
+        "Main predator: Asiatic water snake.",
+        "Hop distance is an estimate; no source gave one."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Hoplobatrachus_tigerinus",
+        "https://animaldiversity.org/accounts/Hoplobatrachus_tigerinus"
+      ]
+    },
+    {
+      "id": "asian_common_toad",
+      "common_name": "Asian common toad",
+      "scientific_name": "Duttaphrynus melanostictus",
+      "world_zone": "village and farm ground at night",
+      "activity": {
+        "pattern": "nocturnal",
+        "active_hours": null,
+        "note": "shelters by day; seen at night under street lamps",
+        "source": "https://animaldiversity.org/accounts/Duttaphrynus_melanostictus/"
+      },
+      "group": {
+        "type": "solitary; males gather at breeding sites; toadlets appear in large numbers after monsoon",
+        "typical_size": [
+          1,
+          1
+        ],
+        "source": "https://animaldiversity.org/accounts/Duttaphrynus_melanostictus/"
+      },
+      "speeds": {
+        "walk_ms": 0.05,
+        "hop_distance_m": 0.15,
+        "estimate": true,
+        "estimated_fields": [
+          "walk_ms",
+          "hop_distance_m"
+        ],
+        "source": null
+      },
+      "actions": [
+        {
+          "name": "day_shelter",
+          "share_of_day": null,
+          "when": "day, under rocks, logs, leaf litter, drains, houses",
+          "source": "https://animaldiversity.org/accounts/Duttaphrynus_melanostictus/"
+        },
+        {
+          "name": "forage_under_lights",
+          "share_of_day": null,
+          "when": "night, under street lamps when termites swarm",
+          "source": "https://en.wikipedia.org/wiki/Duttaphrynus_melanostictus"
+        },
+        {
+          "name": "call",
+          "share_of_day": null,
+          "when": "breeding season, start of monsoon",
+          "source": "https://animaldiversity.org/accounts/Duttaphrynus_melanostictus/"
+        }
+      ],
+      "notes": [
+        "Slow-moving and timid.",
+        "Snout-vent length 57-85 mm (ADW); Wikipedia says up to about 20 cm.",
+        "Eats ants, termites, beetles, wasps, scorpions, mosquitoes.",
+        "Call: 'creo-o,o; cro-ro-ro-ro-ro-ro-ro'. Several males cling to one female.",
+        "Common in farmland and towns; uncommon in closed forest; 0-2000 m.",
+        "Walk speed and hop distance are estimates; no source gave any."
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Duttaphrynus_melanostictus",
+        "https://animaldiversity.org/accounts/Duttaphrynus_melanostictus/"
+      ]
+    }
+  ]
+}

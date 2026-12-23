@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Living World · Peshawar — a real-time shader world</title>
+<meta name="description" content="A procedural 3D world in the browser: city, village, farms, forest, mountains, river, sea and badlands, with real Peshawar time, seasons and weather, researched animal behaviour and 12 switchable shader effects.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labelsLayer"></div>
+<div id="loading"><div class="spin"></div><p id="loadmsg">Growing the world…</p></div>
+
+<header class="panel top" id="hud">
+  <div class="brand"><b>Living World</b><span>Peshawar · KPK</span></div>
+  <div class="time"><span id="clock">--:--</span><span id="date"></span></div>
+  <div class="meta"><span id="wx"></span><span id="wxsrc" class="dim"></span><span id="sun" class="dim"></span></div>
+  <span id="fps" class="dim"></span>
+</header>
+
+<section class="panel left" id="fxPanel">
+  <div class="ph"><b>12 shader effects</b><button id="fxAll" class="mini">All on/off</button><button class="collapse mini" aria-label="Hide">–</button></div>
+  <div class="pb"><div id="fx"></div></div>
+</section>
+
+<section class="panel right" id="ctrl">
+  <div class="ph"><b>World controls</b><button class="collapse mini" aria-label="Hide">–</button></div>
+  <div class="pb">
+    <label>Time
+      <select id="timeMode"><option value="live">Live Peshawar time</option><option value="play">Fast forward</option><option value="custom">Pick a time</option></select></label>
+    <div class="only-custom"><label>Hour <input type="range" id="hour" min="0" max="23.99" step="0.05" value="12"></label>
+      <label>Day of year <input type="range" id="day" min="1" max="365" step="1" value="172"></label></div>
+    <div class="only-play"><label>Speed <select id="speed"><option value="60">1 min per second</option><option value="600">10 min per second</option><option value="3600">1 hour per second</option><option value="86400">1 day per second</option></select></label></div>
+    <label>Weather
+      <select id="weather"><option value="live">Live Peshawar weather</option><option value="clear">Clear</option><option value="cloudy">Overcast</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option><option value="fog">Fog</option><option value="dust">Dust storm</option></select></label>
+    <div class="row"><label class="chk"><input type="checkbox" id="labels" checked> Labels</label><label class="chk"><input type="checkbox" id="creatures" checked> Creatures</label><label class="chk"><input type="checkbox" id="orbit" checked> Orbit</label></div>
+    <b class="sub">Fly to</b>
+    <div id="tour" class="btns"></div>
+    <b class="sub">Follow a creature</b>
+    <div class="row"><select id="species"></select><button id="follow">Follow</button><button id="next">Next</button></div>
+  </div>
+</section>
+
+<section id="followCard" class="panel card" hidden>
+  <b id="fcName"></b> <i id="fcSci"></i>
+  <p id="fcState"></p>
+  <a id="fcSrc" target="_blank" rel="noopener"></a> <button id="unfollow" class="mini">Stop</button>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

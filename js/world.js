@@ -1,0 +1,329 @@
+import * as THREE from 'three';
+import { makeNoise, smoothstep, clamp, lerp } from './noise.js';
+import { G } from './globals.js';
+import { NOISE } from './glsl.js';
+
+// World layout (metres). North is -z, east is +x.
+// Mountains in the north and west, forest in the west, badlands in the south-west,
+// farmland and a village in the middle, the city and port in the south-east, sea south and east.
+export const SIZE = 800, HALF = 400;
+export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx: 5, nz: 7 };
+export const VILLAGE = { x: -50, z: 30, r: 58 };
+
+function boxMask(x, z, x0, x1, z0, z1, f) {
+  return smoothstep(-f, f, Math.min(x - x0, x1 - x, z - z0, z1 - z));
+}
+
+export function createWorld(seed) {
+  const N = makeNoise(seed);
+  const W = { seed, N };
+
+  // River: polyline from the mountains to the sea, with water level along it.
+  const RP = [[-30, -410], [-55, -300], [-28, -190], [10, -95], [32, -10], [62, 70], [58, 150], [80, 250], [92, 330]];
+  const LV = [[0, 64], [0.18, 34], [0.32, 13], [0.44, 4.2], [0.55, 3.0], [0.7, 2.3], [0.85, 0.9], [0.93, 0.05], [1, 0]];
+  const pts = [];
+  for (let i = 0; i < RP.length - 1; i++) {
+    for (let k = 0; k < 20; k++) {
+      const t = k / 20, a = RP[Math.max(0, i - 1)], b = RP[i], c = RP[i + 1], d = RP[Math.min(RP.length - 1, i + 2)];
+      // Catmull-Rom
+      const t2 = t * t, t3 = t2 * t;
+      const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+      pts.push([f(a[0], b[0], c[0], d[0]) + N.noise(i + t * 3, 5) * 6, f(a[1], b[1], c[1], d[1])]);
+    }
+  }
+  pts.push(RP[RP.length - 1]);
+  let acc = 0; const cum = [0];
+  for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); cum.push(acc); }
+  const total = acc;
+  function levelAt(t) {
+    for (let i = 0; i < LV.length - 1; i++) if (t <= LV[i + 1][0]) {
+      const u = (t - LV[i][0]) / (LV[i + 1][0] - LV[i][0]); const s = u * u * (3 - 2 * u);
+      return lerp(LV[i][1], LV[i + 1][1], s);
+    }
+    return 0;
+  }
+  const widthAt = (t) => 5 + 13 * smoothstep(0.1, 0.8, t) + 3 * N.noise(t * 9, 1.7);
+  W.river = { pts, cum, total, levelAt, widthAt };
+  function riverInfo(x, z) {
+    let best = 1e9, bt = 0, bi = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      let u = ((x - ax) * dx + (z - az) * dz) / l2; u = clamp(u, 0, 1);
+      const px = ax + dx * u - x, pz = az + dz * u - z, d = px * px + pz * pz;
+      if (d < best) { best = d; bi = i; bt = u; }
+    }
+    const t = (cum[bi] + bt * (cum[bi + 1] - cum[bi])) / total;
+    return { d: Math.sqrt(best), t, level: levelAt(t), width: widthAt(t) };
+  }
+  W.riverInfo = riverInfo;
+
+  const coastZ = (x) => 232 + 22 * N.noise(x * 0.008, 3.1) + 8 * N.noise(x * 0.03, 7.7);
+  const eastX = (z) => 348 + 18 * N.noise(z * 0.01, 11.3);
+  W.land = (x, z) => Math.min(coastZ(x) - z, eastX(z) - x);
+
+  W.masks = (x, z) => {
+    const wx = x + 14 * N.noise(x * 0.01, z * 0.01), wz = z + 14 * N.noise(z * 0.01 + 4, x * 0.01);
+    const city = boxMask(x, z, CITY.x0, CITY.x1, CITY.z0, CITY.z1 + 40, 6);
+    const vd = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
+    const village = (1 - city) * smoothstep(VILLAGE.r + 12, VILLAGE.r - 12, vd + 10 * N.noise(x * 0.03, z * 0.03));
+    const farm0 = Math.max(boxMask(wx, wz, -210, 95, 40, 225, 12), smoothstep(VILLAGE.r + 70, VILLAGE.r + 20, vd));
+    const farm = farm0 * (1 - city) * (1 - village);
+    const barren = boxMask(wx, wz, -400, -205, 75, 300, 18) * (1 - city);
+    const forest = Math.max(boxMask(wx, wz, -420, -120, -260, 60, 24), 0.0) * (1 - barren) * (1 - city) * (1 - farm);
+    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z));
+    return { city, village, farm, barren, forest, mtn };
+  };
+
+  W.height = (x, z) => {
+    const m = W.masks(x, z);
+    let h = 5 + 5 * N.fbm(x * 0.004, z * 0.004, 4);
+    const r = N.ridged(x * 0.0055 + 13, z * 0.0055 - 7, 5);
+    h += m.mtn * (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3)));
+    h += m.forest * 22 * (N.fbm(x * 0.008 + 3, z * 0.008, 4) + 0.6);
+    // badlands: terraced mesas and gullies
+    if (m.barren > 0.001) {
+      const mesa = N.fbm(x * 0.012 + 9, z * 0.012 - 2, 4);
+      let hb = 6 + 34 * smoothstep(0.0, 0.25, mesa);
+      hb = Math.floor(hb / 6) * 6 + smoothstep(0, 1, (hb % 6) / 6) * 6;
+      hb += 2 * N.noise(x * 0.08, z * 0.08);
+      h = lerp(h, hb, m.barren);
+    }
+    h = lerp(h, 4.5 + 1.2 * N.fbm(x * 0.01, z * 0.01, 3), m.farm * 0.92);
+    h = lerp(h, 5.2 + 0.8 * N.fbm(x * 0.02, z * 0.02, 3), m.village * 0.95);
+    h = lerp(h, 4.0, m.city);
+    // coast and sea floor
+    const L = W.land(x, z);
+    const beach = 1.4 + 0.02 * L;
+    h = lerp(h, Math.min(h, beach), smoothstep(45, 5, L) * (1 - m.city));
+    const sea = -2.5 + L * 0.12 - 3 * Math.abs(N.noise(x * 0.01, z * 0.01));
+    const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
+    h = lerp(Math.max(sea, -30), h, seaBlend);
+    // river valley
+    const ri = riverInfo(x, z);
+    const half = ri.width * 0.5;
+    const bed = ri.level - 1.6 - 1.4 * (1 - clamp(ri.d / half, 0, 1));
+    const carve = smoothstep(half + 12 + ri.level * 0.15, half * 0.8, ri.d);
+    if (carve > 0) {
+      const bank = Math.max(ri.level + 0.8, Math.min(h, ri.level + 0.8 + (ri.d - half) * 0.5));
+      const target = ri.d < half ? bed : bank;
+      h = lerp(h, Math.min(h, target), carve);
+    }
+    return h;
+  };
+
+  W.slopeAt = (x, z) => {
+    const e = 2;
+    return Math.hypot(W.height(x + e, z) - W.height(x - e, z), W.height(x, z + e) - W.height(x, z - e)) / (2 * e);
+  };
+  return W;
+}
+
+// Height grid for fast lookups (creatures, placement) and a GPU texture for water depth.
+export function buildTerrain(W, seg) {
+  const n = seg + 1, step = SIZE / seg;
+  const H = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = W.height(-HALF + i * step, -HALF + j * step);
+  W.grid = { H, n, step };
+  W.h = (x, z) => {
+    const fx = clamp((x + HALF) / step, 0, n - 1.001), fz = clamp((z + HALF) / step, 0, n - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
+    return lerp(lerp(a, b, u), lerp(c, d, u), v);
+  };
+
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const biome = new Float32Array(pos.count * 4), extra = new Float32Array(pos.count * 4);
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k), z = pos.getZ(k);
+    const i = Math.round((x + HALF) / step), j = Math.round((z + HALF) / step);
+    const y = H[j * n + i];
+    pos.setY(k, y);
+    const m = W.masks(x, z);
+    biome.set([m.city, m.farm, m.barren, m.forest], k * 4);
+    // 04 ambient occlusion baked from the terrain horizon
+    let occ = 0;
+    for (let a = 0; a < 8; a++) {
+      const ang = a / 8 * Math.PI * 2;
+      for (const r of [6, 16, 36]) {
+        const hh = W.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r);
+        occ += clamp((hh - y) / r, 0, 1);
+      }
+    }
+    const ao = clamp(1 - occ / 24 * 1.6, 0.25, 1);
+    const ri = W.riverInfo(x, z);
+    const wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d);
+    const waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
+    extra.set([m.village, ao, wet, waterY], k * 4);
+  }
+  geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4));
+  geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 4));
+  geo.computeVertexNormals();
+
+  // height texture for the water shader (shore foam, depth colour)
+  const tn = 256, data = new Uint16Array(tn * tn * 4);
+  for (let j = 0; j < tn; j++) for (let i = 0; i < tn; i++) {
+    const x = -HALF + (i + 0.5) / tn * SIZE, z = -HALF + (j + 0.5) / tn * SIZE;
+    const hv = W.h(x, z);
+    const o = (j * tn + i) * 4;
+    data[o] = THREE.DataUtils.toHalfFloat(hv); data[o + 1] = 0; data[o + 2] = 0; data[o + 3] = THREE.DataUtils.toHalfFloat(1);
+  }
+  const htex = new THREE.DataTexture(data, tn, tn, THREE.RGBAFormat, THREE.HalfFloatType);
+  htex.magFilter = htex.minFilter = THREE.LinearFilter; htex.needsUpdate = true;
+  W.heightTex = htex;
+
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  terrainShader(mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true; mesh.castShadow = true;
+  mesh.name = 'terrain';
+  return mesh;
+}
+
+export const lampUniform = { value: [] };
+export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
+
+function terrainShader(mat) {
+  mat.onBeforeCompile = (sh) => {
+    for (const k of ['uTime','uSunColor','uSunI','uSnowLine','uGrass','uFoliage','uAutumn','uCrop','uWet','uDust','uFxNoise','uFxNormal','uFxRough','uFxAO','uFxCaustics','uLampGlow','uNight'])
+      sh.uniforms[k] = G[k];
+    sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec4 aBiome; attribute vec4 aExtra; varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vBiome=aBiome; vExtra=aExtra; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=normalize(mat3(modelMatrix)*objectNormal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+${NOISE}
+uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal, uFxRough, uFxAO, uFxCaustics, uLampGlow, uNight;
+uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;
+uniform vec3 uLamps[48]; uniform vec2 uParks[6];
+varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;
+float roadMask(vec2 p, out float side, out float mark){
+  vec2 q = (p - vec2(${CITY.x0.toFixed(1)}, ${CITY.z0.toFixed(1)})) / ${CITY.cell.toFixed(1)};
+  vec2 f = abs(fract(q) - 0.0); f = min(f, 1.0 - f) * ${CITY.cell.toFixed(1)};
+  float r = ${(CITY.road / 2).toFixed(1)};
+  float m = 1.0 - smoothstep(r - 0.2, r + 0.2, min(f.x, f.y));
+  side = (1.0 - smoothstep(r + 2.2, r + 2.6, min(f.x, f.y))) * (1.0 - m);
+  float along = f.x < f.y ? p.y : p.x;
+  float ctr = min(f.x, f.y);
+  mark = (1.0 - smoothstep(0.12, 0.2, ctr)) * step(0.5, fract(along / 6.0)) * m;
+  return m;
+}
+float farmField(vec2 p, out vec3 col, out float rough){
+  float a = 0.21; vec2 r = vec2(cos(a)*p.x - sin(a)*p.y, sin(a)*p.x + cos(a)*p.y);
+  vec2 sz = vec2(28.0, 19.0); vec2 cell = floor(r / sz); vec2 f = fract(r / sz);
+  float h = hash12(cell);
+  float edge = min(min(f.x, 1.0-f.x)*sz.x, min(f.y, 1.0-f.y)*sz.y);
+  float rows = 0.5 + 0.5*sin((h > 0.5 ? r.x : r.y) * 2.4);
+  vec3 wheatG = vec3(0.20,0.42,0.10), wheatY = vec3(0.78,0.62,0.22), stub = vec3(0.55,0.45,0.25);
+  vec3 c;
+  rough = 0.85;
+  if (h < 0.4) { c = mix(wheatG, wheatY, uCrop.x); c = mix(c, stub, uCrop.w); }          // wheat
+  else if (h < 0.55) { c = mix(vec3(0.30,0.45,0.12), vec3(0.95,0.80,0.10), uCrop.y); }    // mustard
+  else if (h < 0.72) { c = mix(vec3(0.18,0.35,0.10), vec3(0.20,0.30,0.30), uCrop.z); rough = mix(0.85, 0.15, uCrop.z); } // rice / paddy
+  else if (h < 0.86) { c = vec3(0.16,0.38,0.12); }                                            // sugarcane / fodder
+  else { c = vec3(0.40,0.30,0.20); }                                                          // ploughed
+  c *= 0.75 + 0.35*rows;
+  c *= 0.85 + 0.3*hash12(cell+3.1);
+  float border = 1.0 - smoothstep(0.6, 1.3, edge);
+  c = mix(c, vec3(0.30,0.26,0.18), border);
+  col = c; return rows;
+}
+`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 wp = vW; float nz = uFxNoise;
+  float n1 = fbm2l(wp.xz*0.035)*nz, n2 = snoise(wp.xz*0.4)*nz, n3 = fbm2l(wp.xz*0.006)*nz;
+  float slope = 1.0 - clamp(vNW.y, 0.0, 1.0);
+  float city = vBiome.x, farm = vBiome.y, barren = vBiome.z, forest = vBiome.w, village = vExtra.x;
+  vec3 grass = uGrass * (0.85 + 0.25*n1 + 0.07*n2) * (0.9+0.2*n3);
+  vec3 col = grass;
+  float rgh = 0.9;
+  // forest floor
+  col = mix(col, mix(vec3(0.10,0.14,0.05), vec3(0.24,0.16,0.08), 0.5+0.5*n1) * (0.9 + 0.2*n2), forest);
+  // farmland
+  if (farm > 0.01) { vec3 fc; float fr; farmField(wp.xz, fc, fr); col = mix(col, fc * (0.95 + 0.1*n2), farm); rgh = mix(rgh, fr, farm); }
+  // badlands: red strata bands and cracked earth
+  if (barren > 0.01) {
+    float band = sin(wp.y*1.1 + n1*2.5);
+    vec3 bc = mix(vec3(0.55,0.30,0.16), vec3(0.78,0.58,0.38), 0.5+0.5*band);
+    float cr = voronoiEdge(wp.xz*0.35);
+    bc *= mix(0.55, 1.0, smoothstep(0.0, 0.06, cr) * nz + (1.0 - nz));
+    col = mix(col, bc * (0.9+0.2*n2), barren);
+  }
+  // village lanes
+  if (village > 0.01) {
+    float lane = smoothstep(0.35, 0.0, abs(snoise(wp.xz*0.025))) ;
+    col = mix(col, mix(col, vec3(0.50,0.42,0.30)*(0.9+0.2*n2), lane*0.85), village);
+  }
+  // city: asphalt, sidewalks, concrete
+  float roadSide = 0.0, roadMark = 0.0, road = 0.0;
+  if (city > 0.01) {
+    road = roadMask(wp.xz, roadSide, roadMark);
+    vec2 blk = floor((wp.xz-vec2(${CITY.x0.toFixed(1)},${CITY.z0.toFixed(1)}))/${CITY.cell.toFixed(1)});
+    float park = 0.0; for (int i = 0; i < 6; i++) park = max(park, 1.0 - step(0.5, distance(blk, uParks[i])));
+    vec3 block = mix(vec3(0.42,0.41,0.39), uGrass*(0.9+0.2*n1), park);
+    vec3 c = block * (0.9 + 0.15*n2);
+    c = mix(c, vec3(0.55,0.54,0.50)*(0.95+0.1*n2), roadSide);
+    c = mix(c, vec3(0.05,0.05,0.055)*(0.9+0.2*n2), road);
+    c = mix(c, vec3(0.85,0.75,0.25), roadMark);
+    col = mix(col, c, city); rgh = mix(rgh, mix(0.8, 0.55, road), city);
+  }
+  // rock on steep slopes, snow above the snow line
+  vec3 rock = mix(vec3(0.30,0.28,0.26), vec3(0.45,0.42,0.38), 0.5+0.5*n1) * (0.85+0.3*n2);
+  float rockF = smoothstep(0.32, 0.55, slope + n1*0.05) * (1.0 - city);
+  col = mix(col, rock, rockF);
+  float snow = smoothstep(uSnowLine - 6.0, uSnowLine + 6.0, wp.y + n1*14.0) * (1.0 - smoothstep(0.55, 0.8, slope));
+  col = mix(col, vec3(0.92,0.94,0.98) * (0.94 + 0.06*n1), snow);
+  // beaches
+  float beach = smoothstep(2.6, 1.2, wp.y + n2*0.3) * (1.0 - city) * (1.0 - smoothstep(0.1, 0.5, vExtra.z));
+  col = mix(col, vec3(0.76,0.68,0.50)*(0.9+0.15*n2), beach);
+  rgh = mix(rgh, 0.95, beach);
+  // wet river banks and wet ground in rain
+  float wet = max(vExtra.z, beach * smoothstep(1.4, 0.5, wp.y));
+  col *= 1.0 - 0.35*wet; rgh = mix(rgh, 0.25, wet);
+  col *= 1.0 - 0.25*uWet*(1.0-snow); rgh = mix(rgh, 0.18, uWet*(0.6+0.4*road));
+  // under water: colour absorbed with depth
+  float wY = max(vExtra.w, 0.0);
+  float depth = wY - wp.y;
+  if (depth > 0.0) col *= mix(vec3(1.0), vec3(0.35,0.55,0.55), clamp(depth/6.0, 0.0, 1.0));
+  col = mix(col, col*vec3(1.05,0.92,0.75), uDust*0.4);
+  diffuseColor.rgb = col;
+  float tRough = mix(0.85, rgh, uFxRough);
+  float tAO = mix(1.0, vExtra.y, uFxAO);
+  `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = tRough;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (uFxNormal > 0.5) {
+    // 02 normal mapping: bend the surface normal from a procedural height field
+    float e = 0.15;
+    vec2 p = vW.xz;
+    float amp = 0.08 + 0.35*barren + 0.3*rockF + 0.05*road;
+    float hC = snoise(p*1.6) + 0.5*snoise(p*4.3);
+    float hX = snoise((p+vec2(e,0.0))*1.6) + 0.5*snoise((p+vec2(e,0.0))*4.3);
+    float hZ = snoise((p+vec2(0.0,e))*1.6) + 0.5*snoise((p+vec2(0.0,e))*4.3);
+    vec3 nW = normalize(vNW - amp*vec3((hX-hC)/e, 0.0, (hZ-hC)/e)*0.35);
+    normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  }`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.4);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  {
+    float wY2 = max(vExtra.w, 0.0); float d2 = wY2 - vW.y;
+    if (uFxCaustics > 0.5 && d2 > 0.0) {
+      float c = caustic(mod(vW.xz*0.12, 6.2831), uTime*0.6);
+      totalEmissiveRadiance += diffuseColor.rgb * c * uSunColor * uSunI * 0.35 * exp(-d2*0.22) * smoothstep(0.0, 0.4, d2);
+    }
+    // warm pools of light from street lamps and lanterns at night
+    if (uLampGlow > 0.01) {
+      vec3 g = vec3(0.0);
+      for (int i = 0; i < 48; i++) { vec3 L = uLamps[i]; if (L.y < -50.0) continue; float d = distance(vW.xz, L.xz); g += vec3(1.0,0.62,0.30) * exp(-d*d/(2.0*L.y*L.y)); }
+      totalEmissiveRadiance += diffuseColor.rgb * g * uLampGlow * 2.2;
+    }
+  }`);
+  };
+}
