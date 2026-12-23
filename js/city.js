@@ -332,6 +332,14 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     places.markets.push(...osmCity.places.markets); places.residential.push(...osmCity.places.residential);
     places.offices.push(...osmCity.places.offices); places.schools.push(...osmCity.places.schools);
   }
+  // the waterfront row follows Gwadar Port: its mapped sheds, yards and port roads
+  if (osm && opt.gwadar) {
+    const P0 = places.port, R = { x0: CITY.x0 + CITY.cell + CITY.road / 2, x1: CITY.x0 + CITY.cell * CITY.nx - CITY.road / 2, z0: CITY.z0 + CITY.cell * 6 + CITY.road / 2, z1: CITY.z0 + CITY.cell * 7 + 30 };
+    const gw = buildOSMCity(opt.gwadar, { G0, R, keep: P0 ? [[P0.cx, P0.cz, 22]] : [], r, facadeMats, kitStyle: () => 'office', fill: false, scale: 0.35, onLand: (x, z) => W.land(x, z) > 4, label: 'Gwadar Port (OpenStreetMap, one third scale)' });
+    group.add(gw.group);
+    footprints.push(...gw.footprints); labels.push(...gw.labels);
+    if (osmCity) { osmCity.polys.push(...gw.polys); osmCity.drive.push(...gw.drive); osmCity.walk.push(...gw.walk); osmCity.gwadar = gw.mapped; }
+  }
 
   // ---- street lamps at every crossing, street trees along sidewalks ----
   const lampPole = [], lampHead = [];

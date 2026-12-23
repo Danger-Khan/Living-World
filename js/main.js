@@ -98,10 +98,12 @@ app.sun = sun; app.hemi = hemi;
 // a real piece of Peshawar from OpenStreetMap (data/real, fetched by the repo's Fetch map data action);
 // ?procedural uses the made-up street grid instead
 const osmPeshawar = params.has('procedural') ? null : await fetch('data/real/osm_peshawar.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const city = buildCity(W, Q, seed, app, { osm: osmPeshawar });
+const osmGwadar = osmPeshawar ? await fetch('data/real/osm_gwadar.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+const city = buildCity(W, Q, seed, app, { osm: osmPeshawar, gwadar: osmGwadar });
 if (osmPeshawar) { const el = document.getElementById('osmcredit'); if (el) el.innerHTML = 'Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'; }
 scene.add(city.group);
-const village = buildVillage(W, Q, seed, app);
+const osmJhagra = params.has('procedural') ? null : await fetch('data/real/osm_jhagra.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const village = buildVillage(W, Q, seed, app, osmJhagra);
 scene.add(village.group);
 // Blender-made buildings load in the background; the simple ones show until then
 loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p); app.kitTris = city.useKit(k); })

@@ -11,22 +11,53 @@ function colored(geo, c) {
 }
 // A KP village: flat-roofed mud and brick houses with courtyard walls, a mosque,
 // a hujra (guest house), small shops, lanterns, haystacks and a tube-well.
-export function buildVillage(W, Q, seed, app) {
+export function buildVillage(W, Q, seed, app, osm = null) {
   const r = mulberry32(seed * 31 + 9);
   const group = new THREE.Group(); group.name = 'village';
   const solid = [], glow = [], footprints = [], lamps = [], labels = [], houses = [];
   const C = (h) => new THREE.Color(h);
   const box = (w, h, d, x, y, z, c, ry = 0, list = solid) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); g.rotateY(ry); g.translate(x, y, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
   const mud = ['#b08a62', '#c29a6d', '#a47b55', '#d2b48c', '#9c7a5a', '#c8a27a', '#b5704f'];
-  let tries = 0;
+  // Jhagra (Tehsil Chamkani, Peshawar) from OpenStreetMap: its real lanes, at half scale, with the
+  // houses built along them facing the lane. OpenStreetMap has no buildings mapped there yet.
+  const cands = [], laneGeo = [];
+  if (osm && osm.roads.length) {
+    const segs = []; for (const rd of osm.roads) for (let i = 1; i < rd.p.length; i++) segs.push([rd.p[i - 1], rd.p[i]]);
+    let best = null;
+    for (let cx = -300; cx <= 300; cx += 10) for (let cz = -300; cz <= 300; cz += 10) {
+      let L = 0; for (const [a, b] of segs) if (Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cz) < 110) L += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!best || L > best.L) best = { L, cx, cz };
+    }
+    const T = (p) => [VILLAGE.x + (p[0] - best.cx) * 0.5, VILLAGE.z + (p[1] - best.cz) * 0.5];
+    for (const rd of osm.roads) {
+      const pts = rd.p.map(T);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 2);
+        for (let k = 0; k < n; k++) {
+          const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
+          if (Math.hypot(x0 - VILLAGE.x, z0 - VILLAGE.z) > VILLAGE.r - 2) continue;
+          const ri = W.riverInfo(x0, z0); if (ri.d < ri.width * 0.5 + 2) continue;
+          const sl = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / sl, uz = (z1 - z0) / sl;
+          const g = new THREE.PlaneGeometry(3.2, sl + 0.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(ux, uz)); g.translate((x0 + x1) / 2, Math.max(W.h(x0, z0), W.h(x1, z1)) + 0.3, (z0 + z1) / 2);
+          laneGeo.push(colored(g, C(0x9a7c58)));
+          if (k % 5 === 2) for (const side of [1, -1]) { const nx = uz * side, nz = -ux * side, off = 1.6 + 1.5 + 4.5; cands.push([x0 + nx * off, z0 + nz * off, Math.atan2(-nx, -nz)]); }
+        }
+      }
+    }
+    for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
+  }
+  let tries = 0, ci = 0;
   while (houses.length < 34 && tries++ < 900) {
-    const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10);
-    const x = VILLAGE.x + Math.cos(ang) * rad, z = VILLAGE.z + Math.sin(ang) * rad;
+    let x, z, ryLane = null;
+    if (ci < cands.length) { [x, z, ryLane] = cands[ci++]; }
+    else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; }
+    if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r) continue;
     const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 10) continue;
     const w = 6 + r() * 5, d = 6 + r() * 4;
-    if (houses.some((h) => Math.abs(h.x - x) < (h.w + w) / 2 + 5 && Math.abs(h.z - z) < (h.d + d) / 2 + 5)) continue;
+    const gap = ryLane !== null ? 2.5 : 5;
+    if (houses.some((h) => Math.abs(h.x - x) < (h.w + w) / 2 + gap && Math.abs(h.z - z) < (h.d + d) / 2 + gap)) continue;
     const y = Math.min(W.h(x - w / 2, z - d / 2), W.h(x + w / 2, z + d / 2), W.h(x, z)) - 0.3;
-    const ry = Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
+    const ry = ryLane ?? Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
     const c = C(mud[Math.floor(r() * mud.length)]).multiplyScalar(0.85 + r() * 0.3);
     const storeys = r() < 0.25 ? 2 : 1, hh = 3.2 * storeys;
     box(w, hh + 0.6, d, x, y, z, c, ry);
@@ -49,7 +80,8 @@ export function buildVillage(W, Q, seed, app) {
   const mc = new THREE.ConeGeometry(0.9, 2.2, 10); mc.translate(mx + 6.5, my + 17.1, mz - 5); solid.push(colored(mc, C(0x2c7a4b)));
   const mg = new THREE.SphereGeometry(0.4, 8, 6); mg.translate(mx + 6.5, my + 15.3, mz - 5); glow.push(colored(mg, C(0x7dffb0)));
   footprints.push([mx, mz, 8, 7]);
-  labels.push({ name: 'Village', x: VILLAGE.x, y: 26, z: VILLAGE.z, kind: 'district' });
+  labels.push({ name: osm ? 'Jhagra village' : 'Village', x: VILLAGE.x, y: 26, z: VILLAGE.z, kind: 'district' });
+  if (laneGeo.length) { const lm = new THREE.Mesh(mergeGeometries(laneGeo), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wet: 1 })); lm.receiveShadow = true; group.add(lm); }
   // hujra (guest house) with a veranda
   const hx = VILLAGE.x - 20, hz = VILLAGE.z + 14, hy = W.h(hx, hz) - 0.3;
   box(14, 3.6, 7, hx, hy, hz, C(0xc9a27a)); box(14, 0.4, 4, hx, hy + 3.4, hz + 5.5, C(0x7a5a3a));

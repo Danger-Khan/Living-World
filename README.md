@@ -69,6 +69,11 @@ The data comes from the **Fetch map data** action (Actions tab > Fetch map data 
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 
+## Jhagra village and Gwadar Port
+
+- **Jhagra (Tehsil Chamkani, Peshawar):** OpenStreetMap has Jhagra's lanes but no buildings mapped yet, so the village takes the densest 220 m of its real lane network at half scale, draws the lanes as dirt tracks and builds the mud-brick houses along them, each facing its lane.
+- **Gwadar Port:** the waterfront row takes Gwadar Port's mapped sheds, yards and port roads from OpenStreetMap at about one third scale (its sheds are too long to fit at full size), beside the container quay.
+
 ## Real mountains, desert and forest
 
 - **Mountains:** the northern range is shaped by the real Kalam valley (Swat) and the western range by the Kumrat valley (Upper Dir), from Copernicus GLO-30 elevation: an 8 km square of each is fitted onto the map (1 m here is about 10 m there) with heights scaled the same way, then snow, rock and grass follow height and slope.

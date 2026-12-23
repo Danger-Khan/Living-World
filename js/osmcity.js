@@ -45,9 +45,11 @@ function bestWindow(osm, w, h) {
 
 export function buildOSMCity(osm, o) {
   const { G0, R, keep, r, facadeMats, kitStyle } = o;
+  const onLand = o.onLand || (() => true), denseFill = o.fill !== false;
   const w = R.x1 - R.x0, h = R.z1 - R.z0;
-  const win = bestWindow(osm, w, h);
-  const T = (p) => [R.x0 + (p[0] - win.ox), R.z0 + (p[1] - win.oz)];
+  const sc = o.scale || 1; // 1 = real size; a port's long sheds need a smaller scale to fit the waterfront
+  const win = bestWindow(osm, w / sc, h / sc);
+  const T = (p) => [R.x0 + (p[0] - win.ox) * sc, R.z0 + (p[1] - win.oz) * sc];
   const inKeep = (x, z, pad = 0) => keep.some((k) => Math.abs(x - k[0]) < k[2] + pad && Math.abs(z - k[1]) < k[2] + pad);
   const group = new THREE.Group(); group.name = 'osmCity';
   const C = new THREE.Color();
@@ -65,6 +67,7 @@ export function buildOSMCity(osm, o) {
   for (const a of osm.areas) {
     if (!LAND_COL[a.type] || a.p.length < 3) continue;
     let P = clipPoly(a.p.map(T), R); if (P.length < 3) continue;
+    if (!onLand(P.reduce((s2, p) => s2 + p[0], 0) / P.length, P.reduce((s2, p) => s2 + p[1], 0) / P.length)) continue;
     if (area(P) < 0) P = P.reverse();
     const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
     const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2); g.translate(0, G0 + 0.015 + (GREEN.has(a.type) ? 0.01 : 0), 0);
@@ -87,7 +90,7 @@ export function buildOSMCity(osm, o) {
     // clip the line to the window, split where it leaves or crosses a kept block
     const pts = rd.p.map(T), parts = []; let cur = [];
     for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], ok = inRect(p, R) && !inKeep(p[0], p[1], 2);
+      const p = pts[i], ok = inRect(p, R) && !inKeep(p[0], p[1], 2) && onLand(p[0], p[1]);
       if (ok) cur.push(p); else { if (cur.length > 1) parts.push(cur); cur = []; }
     }
     if (cur.length > 1) parts.push(cur);
@@ -121,7 +124,7 @@ export function buildOSMCity(osm, o) {
   for (const b of osm.buildings) {
     if (b.type === 'no' || b.p.length < 4) continue;
     let P = b.p.map(T); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P = P.slice(0, -1);
-    if (!P.every((p) => inRect(p, R)) || P.some((p) => inKeep(p[0], p[1], 1))) continue;
+    if (!P.every((p) => inRect(p, R) && onLand(p[0], p[1])) || P.some((p) => inKeep(p[0], p[1], 1))) continue;
     if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < 12) continue;
     const range = H_BY[b.type] || H_BY.yes, floors = b.levels || (range[0] + Math.floor(r() * (range[1] - range[0] + 1)));
     const fh = b.type === 'house' ? 3.1 : 3.4, ht = b.height ? parseFloat(b.height) || floors * fh : floors * fh;
@@ -169,7 +172,7 @@ export function buildOSMCity(osm, o) {
     return true;
   };
   segs.sort((a, b) => b.w - a.w);
-  for (const S of segs) {
+  if (denseFill) for (const S of segs) {
     const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
     const ux = dx / L, uz = dz / L;
     for (const side of [1, -1]) {
@@ -188,7 +191,7 @@ export function buildOSMCity(osm, o) {
   // the old city is packed tight: fill what is left between the streets too, each building lined up
   // with the nearest street, leaving narrow lanes between them
   const nearestDir = (x, z) => { let best = 1e9, ang = 0; for (const S of segs) { const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - S.a[0]) * dx + (z - S.a[1]) * dz) / L2)); const d = Math.hypot(S.a[0] + dx * t - x, S.a[1] + dz * t - z); if (d < best) { best = d; ang = Math.atan2(dx, dz); } } return [ang, best]; };
-  for (let z = R.z0 + 4; z < R.z1 - 4; z += 4) for (let x = R.x0 + 4; x < R.x1 - 4; x += 4) {
+  if (denseFill) for (let z = R.z0 + 4; z < R.z1 - 4; z += 4) for (let x = R.x0 + 4; x < R.x1 - 4; x += 4) {
     if (isOcc(x, z)) continue;
     const [ang] = nearestDir(x, z), fw = 6 + r() * 5, fd = 6 + r() * 5;
     if (!fits(x, z, ang, fw + 0.8, fd + 0.8)) continue;
@@ -205,6 +208,6 @@ export function buildOSMCity(osm, o) {
   if (marks.length) { const m = new THREE.Mesh(mergeGeometries(marks), flat); group.add(m); }
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
-  labels.push({ name: 'Qissa Khwani, Peshawar (OpenStreetMap)', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
+  labels.push({ name: o.label || 'Qissa Khwani, Peshawar (OpenStreetMap)', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
   return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win };
 }
