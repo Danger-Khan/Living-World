@@ -37,3 +37,11 @@ button:hover { border-color: var(--blue); } .mini { padding: 2px 8px; font-size:
 }
 .clean .panel, .clean #labelsLayer { display: none !important; }
 @media (max-width: 460px) { .top { width: calc(100vw - 20px); justify-content: space-between; } .meta { white-space: normal; max-width: 120px; font-size: 11px; } .brand span { display: none; } }
+
+#touchUI { position: fixed; inset: auto 0 0 0; height: 0; z-index: 12; }
+#joy { position: fixed; left: 18px; bottom: 120px; width: 110px; height: 110px; border-radius: 50%; background: rgba(10,16,28,.35); border: 1px solid var(--line); touch-action: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,181,71,.55); }
+#tbtns { position: fixed; right: 18px; bottom: 120px; display: grid; grid-template-columns: repeat(3, 46px); gap: 8px; }
+#tbtns button { height: 46px; font-size: 18px; border-radius: 12px; background: rgba(10,16,28,.45); touch-action: none; }
+#tbtns .wide { grid-column: 2; }
+.keys { color: var(--dim); font-size: 11px; margin-top: 8px; }

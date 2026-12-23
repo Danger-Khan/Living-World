@@ -82,8 +82,8 @@ function waterUniforms(extra) {
 }
 
 export function buildWater(W, scale) {
-  const w = Math.max(64, Math.floor(innerWidth * devicePixelRatio * scale));
-  const h = Math.max(64, Math.floor(innerHeight * devicePixelRatio * scale));
+  const w = Math.max(64, Math.floor(innerWidth * Math.min(devicePixelRatio, 1.5) * scale));
+  const h = Math.max(64, Math.floor(innerHeight * Math.min(devicePixelRatio, 1.5) * scale));
   const geo = new THREE.PlaneGeometry(6000, 6000, 1, 1);
   geo.setAttribute('aRiv', new THREE.BufferAttribute(new Float32Array(8), 2));
   geo.setAttribute('aSlope', new THREE.BufferAttribute(new Float32Array(4), 1));
@@ -99,6 +99,9 @@ export function buildWater(W, scale) {
   sea.material = new THREE.ShaderMaterial({ uniforms: su, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: true });
   sea.frustumCulled = false; sea.renderOrder = 1; sea.name = 'sea';
   sea.camera.layers.set(0); // the mirror camera skips layer 1 (creatures, rain, cars)
+  // redraw the mirror image only on some frames; the water shader keeps using the last one
+  const full = sea.onBeforeRender;
+  sea.onBeforeRender = function (renderer, scene, camera) { if (this.userData.skip) return; full.call(this, renderer, scene, camera); };
 
   // River ribbon following the path, its own flow direction and slope
   const R = W.river, segs = R.pts.length;
@@ -125,5 +128,5 @@ export function buildWater(W, scale) {
   ru.tDiffuse = sea.material.uniforms.tDiffuse; ru.textureMatrix = sea.material.uniforms.textureMatrix; ru.uHeight.value = W.heightTex;
   const river = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: ru, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, side: THREE.DoubleSide }));
   river.renderOrder = 2; river.name = 'river'; river.layers.set(1); // not drawn into its own reflection
-  return { sea, river, riverUniforms: ru };
+  return { sea, river, riverUniforms: ru, toSea: TOSEA.value };
 }

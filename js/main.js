@@ -16,22 +16,29 @@ import { buildVegetation } from './vegetation.js';
 import { buildCity } from './city.js';
 import { buildVillage } from './village.js';
 import { buildBeach } from './beach.js';
+import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
 import { Rain } from './rain.js';
 import { setupUI } from './ui.js';
+import { setupMovement } from './controls.js';
+import { buildSigns } from './signs.js';
 
 const params = new URLSearchParams(location.search);
 const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 600;
-const QUALITY = { low: { dpr: 0.75, seg: 160, refl: 0.25, shadow: 1024, fogSteps: 8, trees: 0.45, crowd: 0.5 },
-  medium: { dpr: 1, seg: 224, refl: 0.4, shadow: 2048, fogSteps: 10, trees: 0.75, crowd: 0.8 },
-  high: { dpr: 1.5, seg: 256, refl: 0.5, shadow: 2048, fogSteps: 14, trees: 1, crowd: 1 } };
-const qName = params.get('q') || (isMobile ? 'low' : 'medium');
+// world density by quality; render resolution adapts on its own in auto mode
+const QUALITY = { low: { dpr: 0.6, seg: 160, refl: 0.22, shadow: 1024, fogSteps: 7, trees: 0.45, crowd: 0.5, reflEvery: 2 },
+  medium: { dpr: 0.85, seg: 224, refl: 0.3, shadow: 1536, fogSteps: 9, trees: 0.75, crowd: 0.8, reflEvery: 2 },
+  high: { dpr: 1.25, seg: 256, refl: 0.45, shadow: 2048, fogSteps: 12, trees: 1, crowd: 1, reflEvery: 1 } };
+const qParam = params.get('q') || 'auto';
+const qName = qParam === 'auto' ? (isMobile ? 'low' : 'medium') : qParam;
 const Q = { ...(QUALITY[qName] || QUALITY.medium) };
-if (params.has('dpr')) Q.dpr = +params.get('dpr');
+Q.auto = qParam === 'auto';
+if (params.has('dpr')) { Q.dpr = +params.get('dpr'); Q.auto = false; }
+Q.maxScale = Math.min(devicePixelRatio, isMobile ? 1.25 : 1.5);
 const seed = parseInt(params.get('seed') || '1984', 10);
 
-const app = { G, Q, qName, seed, state: { timeMode: 'live', hour: 12, doy: 172, speed: 60, weatherMode: 'live', labels: true, creatures: true, simUtc: Date.now() } };
+const app = { G, Q, qName: qParam, seed, state: { timeMode: 'live', hour: 12, doy: 172, speed: 60, weatherMode: 'live', labels: true, creatures: true, simUtc: Date.now() } };
 window.__app = app;
 
 // ---------- renderer ----------
@@ -39,7 +46,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.dpr));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false; // shadows are redrawn every second frame
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 document.getElementById('stage').appendChild(renderer.domElement);
@@ -55,7 +63,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(60, 10, 60);
 controls.enableDamping = true; controls.dampingFactor = 0.06;
 controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 4; controls.maxDistance = 1100;
-controls.autoRotate = !params.has('still'); controls.autoRotateSpeed = 0.25;
+controls.autoRotate = false; controls.autoRotateSpeed = 0.25; // the camera only moves by itself when following a creature
 app.controls = controls;
 
 // ---------- world ----------
@@ -75,7 +83,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 const sc = sun.shadow.camera; sc.left = -170; sc.right = 170; sc.top = 170; sc.bottom = -170; sc.near = 1; sc.far = 1200;
-sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; sun.shadow.radius = 3;
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
 app.sun = sun; app.hemi = hemi;
 
@@ -83,6 +91,9 @@ const city = buildCity(W, Q, seed, app);
 scene.add(city.group);
 const village = buildVillage(W, Q, seed, app);
 scene.add(village.group);
+// Blender-made buildings load in the background; the simple ones show until then
+loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p); app.kitTris = city.useKit(k); })
+  .catch((e) => console.warn('City kit not loaded, keeping simple buildings:', e.message));
 const beach = buildBeach(W, Q, seed);
 scene.add(beach.group);
 const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...beach.footprints], parks: city.parks, streetTrees: city.streetTrees, sand: beach.sand });
@@ -97,27 +108,57 @@ const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, tr
 scene.add(creatures.group);
 const rain = new Rain();
 scene.add(rain.mesh);
-app.city = city; app.village = village; app.beach = beach; app.creatures = creatures; app.traffic = traffic;
+app.city = city; app.village = village; app.beach = beach;
+// place names on signboards in the world
+const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
+  { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
+  { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Badlands', x: -230, y: 0, z: 130, kind: 'nature' }],
+  [...city.footprints, ...village.footprints, ...beach.footprints]);
+scene.add(signs.group); app.signs = signs; app.creatures = creatures; app.traffic = traffic;
 
-// ---------- post-processing: scene -> fog -> bloom -> ACES output ----------
-const dpr = renderer.getPixelRatio();
-const sceneRT = new THREE.WebGLRenderTarget(innerWidth * dpr, innerHeight * dpr, { type: THREE.HalfFloatType });
-sceneRT.depthTexture = new THREE.DepthTexture(innerWidth * dpr, innerHeight * dpr);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * dpr, innerHeight * dpr, { type: THREE.HalfFloatType }));
-const fogPass = new ShaderPass(FogShader);
-fogPass.uniforms.tColor.value = sceneRT.texture; fogPass.uniforms.tDepth.value = sceneRT.depthTexture;
-fogPass.uniforms.uSteps.value = Q.fogSteps;
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.55, 0.92);
+// ---------- post-processing: scene -> half-res volumetric fog -> bloom -> ACES output ----------
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { FogComposite } from './fog.js';
+const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+sceneRT.depthTexture = new THREE.DepthTexture(4, 4);
+const fogRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+const fogMat = new THREE.ShaderMaterial(FogShader); fogMat.uniforms = FogShader.uniforms;
+const fogQuad = new FullScreenQuad(fogMat);
+const fu = FogShader.uniforms;
+fu.tColor.value = sceneRT.texture; fu.tDepth.value = sceneRT.depthTexture; fu.uSteps.value = Q.fogSteps;
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
+const fogPass = new ShaderPass(FogComposite);
+fogPass.uniforms.tColor.value = sceneRT.texture; fogPass.uniforms.tFog.value = fogRT.texture;
+fogPass.uniforms.uEnabled = fu.uEnabled; // the switch lives on the march shader
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.55, 0.92);
 const output = new OutputPass();
 composer.addPass(fogPass); composer.addPass(bloom); composer.addPass(output);
-app.fogPass = fogPass; app.bloom = bloom;
-
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+app.fogPass = { uniforms: fu }; app.bloom = bloom;
+let scale = Q.dpr;
+function applySize() {
+  renderer.setPixelRatio(scale);
   renderer.setSize(innerWidth, innerHeight);
-  const d = renderer.getPixelRatio();
-  sceneRT.setSize(innerWidth * d, innerHeight * d); composer.setSize(innerWidth, innerHeight);
-});
+  const w = Math.max(2, Math.floor(innerWidth * scale)), h = Math.max(2, Math.floor(innerHeight * scale));
+  sceneRT.setSize(w, h); fogRT.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+  composer.setPixelRatio(scale); composer.setSize(innerWidth, innerHeight);
+  bloom.resolution.set(w / 3, h / 3);
+  app.renderScale = scale;
+}
+applySize();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applySize(); });
+// auto quality: lower the render resolution when frames are slow, raise it again when there is room
+let autoT = 0, autoFrames = 0;
+function autoQuality(dt) {
+  if (!Q.auto) return;
+  autoT += dt; autoFrames++;
+  if (autoT < 1.5) return;
+  const fps = autoFrames / autoT; autoT = 0; autoFrames = 0;
+  let next = scale;
+  if (fps < 40) next = Math.max(0.5, scale - (fps < 25 ? 0.15 : 0.08));
+  else if (fps > 57) next = Math.min(Q.maxScale, scale + 0.05);
+  if (Math.abs(next - scale) > 0.01) { scale = next; applySize(); }
+}
+app.setScale = (v) => { scale = v; applySize(); };
 
 // ---------- effects switches ----------
 app.fx = { noise: 1, normal: 1, rough: 1, ao: 1, shadows: 1, sss: 1, reflect: 1, caustics: 1, rim: 1, fog: 1, bloom: 1, aces: 1 };
@@ -127,9 +168,9 @@ app.setFx = (k, on) => {
   ({ noise: () => G.uFxNoise.value = v, normal: () => { G.uFxNormal.value = v; city.setMaps(app.fx); },
      rough: () => { G.uFxRough.value = v; city.setMaps(app.fx); }, ao: () => G.uFxAO.value = v,
      sss: () => G.uFxSSS.value = v, reflect: () => G.uFxReflect.value = v, caustics: () => G.uFxCaustics.value = v,
-     rim: () => G.uFxRim.value = v, fog: () => fogPass.uniforms.uEnabled.value = v, bloom: () => bloom.enabled = on,
+     rim: () => G.uFxRim.value = v, fog: () => fu.uEnabled.value = v, bloom: () => bloom.enabled = on,
      aces: () => { renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; },
-     shadows: () => { renderer.shadowMap.type = on ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => m.needsUpdate = true); }); },
+     shadows: () => { renderer.shadowMap.type = on ? THREE.PCFShadowMap : THREE.BasicShadowMap; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => m.needsUpdate = true); }); },
   })[k]();
 };
 
@@ -194,7 +235,7 @@ function updateEnvironment(dt) {
   const wr = THREE.MathUtils.degToRad(wx.windDir + 180); // wind blows toward
   G.uWind.value.set(Math.sin(wr), -Math.cos(wr), THREE.MathUtils.clamp(0.15 + wx.wind / 14, 0.1, 1.3));
   // fog: haze in clean air, thick for fog, dust and rain
-  const fu = fogPass.uniforms;
+  const fu = FogShader.uniforms;
   fu.uDensity.value = 0.0011 + wx.fog * 0.009 + wx.dust * 0.008 + wx.rain * 0.003 + wx.cloud * 0.0006;
   fu.uFalloff.value = 0.02 + (1 - wx.fog) * 0.02;
   const fogCol = new THREE.Color(0.55, 0.62, 0.72).multiplyScalar(0.03 + 0.55 * day * cloudDim + 0.02);
@@ -205,7 +246,7 @@ function updateEnvironment(dt) {
   // night lights
   const nightF = 1 - THREE.MathUtils.smoothstep(sd.y, -0.06, 0.08);
   G.uLampGlow.value = nightF * (1 + 0.4 * wx.fog);
-  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF);
+  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF); signs.setNight(nightF);
   // lightning
   if (wx.thunder) { flashT -= dt; if (flashT < 0) { flash = 1; flashT = 3 + Math.random() * 9; } }
   flash = Math.max(0, flash - dt * 4);
@@ -218,29 +259,52 @@ function updateEnvironment(dt) {
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
-let fpsAcc = 0, fpsN = 0; app.fps = 0;
+let fpsAcc = 0, fpsN = 0, frameN = 0; app.fps = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   G.uTime.value += dt;
+  const P = app.prof || (app.prof = { env: 0, sim: 0, render: 0, post: 0, n: 0 });
+  let t0 = performance.now();
   updateEnvironment(dt);
+  movement(dt);
+  // the world wraps around: fly far past one edge and you come back in from the other side
+  const WRAP = 2600;
+  for (const ax of ['x', 'z']) {
+    const p = camera.position[ax];
+    if (p > WRAP / 2 || p < -WRAP / 2) { const d = p > 0 ? -WRAP : WRAP; camera.position[ax] += d; controls.target[ax] += d; }
+  }
+  // the sea follows the camera, so it never ends
+  water.sea.position.set(Math.round(camera.position.x / 50) * 50, 0, Math.round(camera.position.z / 50) * 50);
+  water.sea.updateMatrixWorld(); water.toSea.copy(water.sea.matrixWorld).invert();
   controls.update(dt);
   if (app.follow) app.follow(dt);
   vegetation.update?.(dt);
-  city.update(dt, app);
+  city.update(dt, app); city.lod(camera);
   traffic.update(dt, app);
+  P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
   app.ui?.update(dt);
-  // render scene to HDR target with depth, then fog, bloom and ACES output
+  P.sim += (performance.now() - t0); t0 = performance.now();
+  // shadows and the mirror image are redrawn every other frame (sun and water move slowly)
+  frameN++;
+  renderer.shadowMap.needsUpdate = frameN % 2 === 0;
+  water.sea.userData.skip = (frameN % Q.reflEvery) !== 0;
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  const fu = fogPass.uniforms;
+  app.calls = renderer.info.render.calls; app.tris = renderer.info.render.triangles;
+  P.render += (performance.now() - t0); t0 = performance.now();
   fu.uProjInv.value.copy(camera.projectionMatrixInverse); fu.uViewInv.value.copy(camera.matrixWorld); fu.uCam.value.copy(camera.position);
+  if (fu.uEnabled.value > 0.5) { renderer.setRenderTarget(fogRT); fogQuad.render(renderer); }
+  else { renderer.setRenderTarget(fogRT); renderer.setClearColor(0x000000, 1); renderer.clear(); }
+  renderer.setRenderTarget(null);
   composer.render(dt);
+  autoQuality(dt);
+  P.post += (performance.now() - t0); P.n++;
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { app.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   requestAnimationFrame(frame);
 }
 setupUI(app);
+const movement = setupMovement(app);
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');
 requestAnimationFrame(frame);

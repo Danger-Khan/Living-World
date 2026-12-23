@@ -61,7 +61,7 @@ function buildRig(sp, def, n, group) {
   const mat = (c, o = {}) => patchStandard(new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.85, side: o.side ?? THREE.FrontSide }), { rim: 1, sss: o.sss ?? 0.15 });
   const parts = {};
   const multOf = (name) => name === 'leg' ? (def.rig === 'quad' ? 4 : 2) : (name === 'arm' || name === 'horn') ? 2 : 1;
-  const add = (name, geo, m, color) => { const k = multOf(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = n < 400; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
+  const add = (name, geo, m, color) => { const k = multOf(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = def.rig === 'quad' || def.rig === 'biped'; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
   if (def.rig === 'quad') {
     add('body', def.wool ? ellipsoid(def.Wd, def.H, def.L, 2) : ellipsoid(def.Wd, def.H, def.L, 1), mat(0xffffff), true);
     add('head', ellipsoid(...def.head, 1), mat(0xffffff), true);

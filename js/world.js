@@ -237,7 +237,7 @@ float farmField(vec2 p, out vec3 col, out float rough){
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 wp = vW; float nz = uFxNoise;
-  float n1 = fbm2l(wp.xz*0.035)*nz, n2 = snoise(wp.xz*0.4)*nz, n3 = fbm2l(wp.xz*0.006)*nz;
+  float n1 = fbm2l(wp.xz*0.035)*nz, n2 = snoise(wp.xz*0.4)*nz, n3 = snoise(wp.xz*0.006)*nz;
   float slope = 1.0 - clamp(vNW.y, 0.0, 1.0);
   float city = vBiome.x, farm = vBiome.y, barren = vBiome.z, forest = vBiome.w, village = vExtra.x;
   vec3 grass = uGrass * (0.85 + 0.25*n1 + 0.07*n2) * (0.9+0.2*n3);
@@ -304,9 +304,9 @@ float farmField(vec2 p, out vec3 col, out float rough){
     float e = 0.15;
     vec2 p = vW.xz;
     float amp = 0.08 + 0.35*barren + 0.3*rockF + 0.05*road;
-    float hC = snoise(p*1.6) + 0.5*snoise(p*4.3);
-    float hX = snoise((p+vec2(e,0.0))*1.6) + 0.5*snoise((p+vec2(e,0.0))*4.3);
-    float hZ = snoise((p+vec2(0.0,e))*1.6) + 0.5*snoise((p+vec2(0.0,e))*4.3);
+    float hC = snoise(p*2.2);
+    float hX = snoise((p+vec2(e,0.0))*2.2);
+    float hZ = snoise((p+vec2(0.0,e))*2.2);
     vec3 nW = normalize(vNW - amp*vec3((hX-hC)/e, 0.0, (hZ-hC)/e)*0.35);
     normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
   }`)
@@ -320,9 +320,9 @@ float farmField(vec2 p, out vec3 col, out float rough){
       totalEmissiveRadiance += diffuseColor.rgb * c * uSunColor * uSunI * 0.35 * exp(-d2*0.22) * smoothstep(0.0, 0.4, d2);
     }
     // warm pools of light from street lamps and lanterns at night
-    if (uLampGlow > 0.01) {
+    if (uLampGlow > 0.01 && vW.z > -100.0 && vW.x > -270.0 && vW.y < 12.0) {
       vec3 g = vec3(0.0);
-      for (int i = 0; i < 48; i++) { vec3 L = uLamps[i]; if (L.y < -50.0) continue; float d = distance(vW.xz, L.xz); g += vec3(1.0,0.62,0.30) * exp(-d*d/(2.0*L.y*L.y)); }
+      for (int i = 0; i < 48; i++) { vec3 L = uLamps[i]; if (L.y < -50.0) break; float d = distance(vW.xz, L.xz); g += vec3(1.0,0.62,0.30) * exp(-d*d/(2.0*L.y*L.y)); }
       totalEmissiveRadiance += diffuseColor.rgb * g * uLampGlow * 2.2;
     }
   }`);

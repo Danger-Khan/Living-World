@@ -38,6 +38,7 @@ float snoise(vec3 v){
 float fbm2(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*snoise(p); p=p*2.03+vec2(17.1,9.3); a*=0.5;} return s; }
 float fbm2l(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<3;i++){ s+=a*snoise(p); p=p*2.03+vec2(17.1,9.3); a*=0.5;} return s; }
 float fbm3(vec3 p){ float a=0.5,s=0.0; for(int i=0;i<3;i++){ s+=a*snoise(p); p=p*2.02+vec3(17.1,9.3,4.7); a*=0.5;} return s; }
+float fbm3l(vec3 p){ return 0.5*snoise(p) + 0.25*snoise(p*2.02+vec3(17.1,9.3,4.7)); }
 float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 vec2 hash22(vec2 p){ vec3 p3=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973)); p3+=dot(p3,p3.yzx+33.33); return fract((p3.xx+p3.yz)*p3.zy); }
 // distance to cell border (cracked earth, cobbles)

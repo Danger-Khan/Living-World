@@ -50,7 +50,7 @@ export function setupUI(app) {
   dayIn.addEventListener('input', () => { S.timeMode = 'custom'; timeMode.value = 'custom'; S.hour = +hourIn.value; S.doy = +dayIn.value; document.body.dataset.time = 'custom'; });
   speedIn.addEventListener('change', () => { S.speed = +speedIn.value; });
   $('#weather').addEventListener('change', (e) => { S.weatherMode = e.target.value; });
-  $('#labels').addEventListener('change', (e) => { S.labels = e.target.checked; labelBox.style.display = S.labels ? '' : 'none'; });
+  $('#labels').addEventListener('change', (e) => { S.labels = e.target.checked; app.signs.group.visible = S.labels; });
   $('#creatures').addEventListener('change', (e) => { S.creatures = e.target.checked; app.creatures.group.visible = e.target.checked; });
   $('#orbit').addEventListener('change', (e) => { app.controls.autoRotate = e.target.checked; });
   document.querySelectorAll('.collapse').forEach((b) => b.addEventListener('click', () => b.closest('.panel').classList.toggle('closed')));
@@ -101,7 +101,7 @@ export function setupUI(app) {
         fly.t = Math.min(1, fly.t + dt / 2.2); const e = fly.t < 0.5 ? 2 * fly.t * fly.t : 1 - Math.pow(-2 * fly.t + 2, 2) / 2;
         app.camera.position.lerpVectors(fly.p0, fly.p1, e); app.controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) fly = null;
       }
-      if (S.labels) for (const L of labelEls) {
+      if (false) for (const L of labelEls) {
         v.copy(L.v).project(app.camera);
         const dist = app.camera.position.distanceTo(L.v);
         const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && dist < 650 && dist > 15;

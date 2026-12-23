@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
 import { CITY, parkUniform } from './world.js';
 import { patchStandard } from './globals.js';
+import { kitUniforms } from './kit.js';
 
 // ---------- facade textures drawn on canvases (colour, emissive, normal, roughness) ----------
 function facadeSet(style, seed) {
@@ -92,16 +93,20 @@ export function buildCity(W, Q, seed, app) {
       emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0 }), { rim: 0.6, wet: 1 });
   }
   const solid = [];   // plain coloured parts (vertex colours)
+  const bldgSolid = []; // roof clutter of the simple buildings, hidden once the Blender models load
+  let curList = solid;
   const glow = [];    // emissive parts (lights, signs)
   const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { rim: 0.8, wet: 1 });
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0, color: 0x222222 });
   const C = (hex) => new THREE.Color(hex);
-  const box = (w, h, d, x, y, z, c, ry = 0, list = solid) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y + h / 2, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
-  const cyl = (rt, rb, h, x, y, z, c, seg = 8, list = solid) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(x, y + h / 2, z); list.push(colored(g, C(c))); };
+  const box = (w, h, d, x, y, z, c, ry = 0, list = curList) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y + h / 2, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
+  const cyl = (rt, rb, h, x, y, z, c, seg = 8, list = curList) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(x, y + h / 2, z); list.push(colored(g, C(c))); };
   const label = (name, x, y, z, kind) => labels.push({ name, x, y, z, kind });
 
   const paint = ['#e8dcc8', '#d9c3a0', '#e3b9a0', '#cfd8c8', '#f0e6d2', '#d6a77a', '#c9cfd6', '#e7d0b0', '#b8a48c'];
+  const lots = [];
   function addBuilding(style, x, z, w, d, h) {
+    curList = bldgSolid;
     const tint = style === 'office' ? new THREE.Color().setHSL(0.55 + r() * 0.08, 0.15 + r() * 0.2, 0.55 + r() * 0.25) : new THREE.Color(paint[Math.floor(r() * paint.length)]);
     const g = buildingGeo(w, d, h, r() * 32, Math.floor(r() * 8) / 8);
     g.translate(x, G0 - 0.2, z);
@@ -114,6 +119,8 @@ export function buildCity(W, Q, seed, app) {
     if (r() < 0.6) box(1.2, 0.8, 0.8, x + (r() - 0.5) * (w - 3), G0 + h + 0.3, z + (r() - 0.5) * (d - 3), 0xb0b0b0);
     if (h > 55) { cyl(0.12, 0.12, 8, x, G0 + h, z, 0x777777, 5); const bl = new THREE.SphereGeometry(0.45, 8, 6); bl.translate(x, G0 + h + 8.2, z); glow.push(colored(bl, C(0xff2020))); anim.push({ t: 'blink', y: G0 + h + 8.2 }); }
     footprints.push([x, z, w / 2, d / 2]);
+    lots.push({ style, x, z, w, d, h, tint: tint.getHex() });
+    curList = solid;
   }
   const bx = (i) => CITY.x0 + CITY.cell * (i + 0.5), bz = (j) => CITY.z0 + CITY.cell * (j + 0.5);
   const inner = CITY.cell - CITY.road - 5.2; // usable block size
@@ -202,7 +209,9 @@ export function buildCity(W, Q, seed, app) {
     label('Taxi stand', cx, G0 + 8, cz, 'transport');
     return { x: cx, z: cz };
   }
+  let consSite = null;
   function construction(cx, cz) {
+    curList = bldgSolid; consSite = [cx, cz];
     // a huge tower under construction with a tower crane
     const floors = 34, fh = 3.6, done = 22;
     box(8, floors * fh * 0.9, 8, cx, G0, cz, 0x9a968e); // concrete core
@@ -235,6 +244,7 @@ export function buildCity(W, Q, seed, app) {
     group.add(jib);
     anim.push({ t: 'crane', jib, cable, load, tip, h: mastH });
     label('Tower under construction', cx, G0 + floors * fh + 30, cz, 'construction');
+    curList = solid;
     footprints.push([cx, cz, 14, 14]);
   }
   function mosque(cx, cz) {
@@ -438,6 +448,49 @@ export function buildCity(W, Q, seed, app) {
   // ---- merge into a few draw calls ----
   for (const k in facadeGeos) if (facadeGeos[k].length) { const m = new THREE.Mesh(mergeGeometries(facadeGeos[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (solid.length) { const m = new THREE.Mesh(mergeGeometries(solid), mat); m.castShadow = m.receiveShadow = true; group.add(m); }
+  // simple buildings: shown until the Blender models load, and as the far-away level of detail after
+  const simple = new THREE.Group(); simple.name = 'simpleBuildings'; group.add(simple);
+  if (bldgSolid.length) { const m = new THREE.Mesh(mergeGeometries(bldgSolid), mat); m.castShadow = m.receiveShadow = true; simple.add(m); }
+  for (const m of [...group.children]) if (m.isMesh && Object.values(facadeMats).includes(m.material)) simple.add(m);
+  let detailed = null;
+  // ---- Blender city kit: replace the simple buildings with modelled ones ----
+  function useKit(kit) {
+    const byCls = {};
+    for (const [name, v] of Object.entries(kit.variants)) {
+      if (!v.cls) continue; const key = (v.kind === 'shophouse' ? 'apartment' : v.kind) + '_' + v.cls;
+      (byCls[key] = byCls[key] || []).push(name);
+    }
+    for (const k in byCls) byCls[k].sort(() => r() - 0.5);
+    const used = {}, placements = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    for (const L of lots) {
+      const cls = L.w > 17 ? 'L' : L.w > 8.5 ? 'M' : 'S';
+      const key = (L.style === 'house' ? 'house' : L.style) + '_' + (L.style === 'house' ? 'S' : cls);
+      const list = byCls[key] || byCls[L.style + '_M']; if (!list) continue;
+      used[key] = (used[key] || 0) + 1; const name = list[used[key] % list.length]; const v = kit.variants[name];
+      const rot = Math.floor(r() * 4) * Math.PI / 2, swap = rot % Math.PI !== 0;
+      const sx = THREE.MathUtils.clamp(L.w / (swap ? v.D : v.W), 0.85, 1.1), sz = THREE.MathUtils.clamp(L.d / (swap ? v.W : v.D), 0.85, 1.1);
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      m4.compose(new THREE.Vector3(L.x, G0 - 0.15, L.z), q, new THREE.Vector3(swap ? sz : sx, 1, swap ? sx : sz));
+      placements.push({ name, matrix: m4.clone(), tint: L.tint });
+    }
+    if (consSite && kit.variants.construction_tower) {
+      placements.push({ name: 'construction_tower', matrix: new THREE.Matrix4().makeTranslation(consSite[0], G0, consSite[1]), tint: 0xffffff });
+      if (kit.variants.crane_mast) placements.push({ name: 'crane_mast', matrix: new THREE.Matrix4().makeTranslation(consSite[0] + 16, G0, consSite[1] - 10), tint: 0xffffff });
+    }
+    detailed = kit.bake(placements);
+    group.add(detailed);
+    simple.visible = false;
+    // the crane jib turns, so it stays its own mesh
+    const cr = anim.find((a) => a.t === 'crane');
+    if (cr && kit.variants.crane_jib) {
+      for (const c of [...cr.jib.children]) if (c !== cr.cable && c !== cr.load && c !== cr.tip) c.visible = false;
+      for (const part of kit.variants.crane_jib.parts) { const mesh = new THREE.Mesh(part.geo, kit.materials[part.mat]); mesh.castShadow = true; cr.jib.add(mesh); }
+    }
+    return detailed.userData.tris;
+  }
+  // far away, the simple buildings stand in for the modelled ones
+  const cityCentre = new THREE.Vector3((CITY.x0 + CITY.x1) / 2, 30, (CITY.z0 + CITY.z1) / 2);
+  function lod(camera) { if (!detailed) return; const far = camera.position.distanceTo(cityCentre) > 650; detailed.visible = !far; simple.visible = far; }
   const glowMesh = new THREE.Mesh(mergeGeometries(glow), glowMat); group.add(glowMesh);
 
   function setNight(n, hour) {
@@ -446,6 +499,7 @@ export function buildCity(W, Q, seed, app) {
     const off = n * (hour > 21 || hour < 6 ? 0.25 : 1.0);
     facadeMats.apartment.emissiveIntensity = res * 1.9; facadeMats.house.emissiveIntensity = res * 1.9; facadeMats.office.emissiveIntensity = off * 1.5;
     glowMat.emissiveIntensity = 0.15 + n * 5.5;
+    kitUniforms.uLit.value = n * (hour > 23 || hour < 5 ? 0.45 : 1.0);
   }
   function setMaps(fx) {
     for (const k in facadeMats) { const m = facadeMats[k]; m.normalMap = fx.normal ? sets[k].normalMap : null; m.roughnessMap = fx.rough ? sets[k].roughnessMap : null; m.roughness = fx.rough ? 1 : 0.6; m.needsUpdate = true; }
@@ -463,5 +517,5 @@ export function buildCity(W, Q, seed, app) {
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots };
 }

@@ -8,7 +8,7 @@ export const FogShader = {
   uniforms: {
     tDiffuse: { value: null }, tColor: { value: null }, tDepth: { value: null },
     uProjInv: { value: new THREE.Matrix4() }, uViewInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
-    uDensity: { value: 0.004 }, uFalloff: { value: 0.035 }, uEnabled: { value: 1 }, uSteps: { value: 12 },
+    uDensity: { value: 0.004 }, uOut: { value: 1 }, uFalloff: { value: 0.035 }, uEnabled: { value: 1 }, uSteps: { value: 12 },
     uFogColor: { value: new THREE.Color() }, uLightCol: { value: new THREE.Color() },
     uTime: G.uTime, uSunDir: G.uTrueSunDir, uLightDir: G.uSunDir, uMoonDir: G.uMoonDir, uDay: G.uDay, uCloud: G.uCloud, uDust: G.uDust, uMoonPhase: G.uMoonPhase,
     uWind: G.uWind, uFxNoise: G.uFxNoise,
@@ -16,15 +16,15 @@ export const FogShader = {
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `${NOISE}${SKY}
 uniform sampler2D tColor, tDepth; uniform mat4 uProjInv, uViewInv; uniform vec3 uCam, uFogColor, uLightCol, uLightDir, uWind;
-uniform float uDensity, uFalloff, uEnabled, uSteps, uTime, uFxNoise; varying vec2 vUv;
+uniform float uDensity, uFalloff, uEnabled, uSteps, uTime, uFxNoise, uOut; varying vec2 vUv;
 float density(vec3 p){
   float base = uDensity * exp(-max(p.y, -5.0) * uFalloff);
-  if (uFxNoise > 0.5) base *= clamp(0.35 + 1.3*(fbm3(p*0.012 + vec3(uWind.x, 0.0, uWind.y)*uTime*0.015*(0.3+uWind.z)) + 0.3), 0.0, 2.5);
+  if (uFxNoise > 0.5) base *= clamp(0.35 + 1.3*(fbm3l(p*0.012 + vec3(uWind.x, 0.0, uWind.y)*uTime*0.015*(0.3+uWind.z)) + 0.3), 0.0, 2.5);
   return base;
 }
 void main(){
-  vec3 col = texture2D(tColor, vUv).rgb;
-  if (uEnabled < 0.5) { gl_FragColor = vec4(col, 1.0); return; }
+  // runs at half resolution and outputs (in-scattered light, transmittance)
+  if (uEnabled < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float d = texture2D(tDepth, vUv).x;
   vec4 ndc = vec4(vUv*2.0-1.0, d*2.0-1.0, 1.0);
   vec4 vp = uProjInv * ndc; vp /= vp.w;
@@ -49,6 +49,14 @@ void main(){
     T *= a;
     if (T < 0.02) break;
   }
-  gl_FragColor = vec4(col * T + S, 1.0);
+  gl_FragColor = vec4(S, T);
 }`,
+};
+
+// full-resolution composite: scene colour * transmittance + in-scattered light
+export const FogComposite = {
+  uniforms: { tDiffuse: { value: null }, tColor: { value: null }, tFog: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tColor, tFog; varying vec2 vUv;
+void main(){ vec4 f = texture2D(tFog, vUv); gl_FragColor = vec4(texture2D(tColor, vUv).rgb * f.a + f.rgb, 1.0); }`,
 };
