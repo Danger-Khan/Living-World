@@ -98,12 +98,12 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   }
   const avoid = [...(ctx.footprints || [])];
   const blocked = (x, z, rad) => avoid.some((f) => Math.abs(x - f[0]) < f[2] + rad && Math.abs(z - f[1]) < f[3] + rad);
-  const place = (kind, x, z, s, tint) => {
+  const place = (kind, x, z, s, tint, force = false) => {
     const y = W.h(x, z);
     const ri = W.riverInfo(x, z);
     if (ri.d < ri.width * 0.5 + 1.5) return;
     if (y < (kind === 'palm' ? 0.5 : 1.6)) return;
-    if (blocked(x, z, 2)) return;
+    if (!force && blocked(x, z, 2)) return;
     kinds[kind].items.push({ x, y, z, s, tint, v: Math.floor(r() * kinds[kind].n), rot: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.12, sx: 0.85 + r() * 0.3, sz: 0.85 + r() * 0.3 });
   };
   const dens = Q.trees;
@@ -131,6 +131,8 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   // park trees inside the city
   for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) place(r() < 0.5 ? 'chinar' : 'broad', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1);
   for (const st of ctx.streetTrees || []) if (r() < 0.6) place('broad', st[0], st[1], 0.35 + r() * 0.12, 1);
+  // seafront green belt: palms, shade trees and chinars, each a different size
+  for (const [x, z, k] of ctx.belt || []) place(k, x, z, k === 'palm' ? 0.75 + r() * 0.35 : 0.45 + r() * 0.2, 1, true);
 
   // build instanced meshes in spatial chunks so off-screen trees are culled
   const CH = 200, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();

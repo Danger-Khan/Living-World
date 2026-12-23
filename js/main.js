@@ -16,6 +16,7 @@ import { buildVegetation } from './vegetation.js';
 import { buildCity } from './city.js';
 import { buildVillage } from './village.js';
 import { buildBeach } from './beach.js';
+import { buildSeafront } from './seafront.js';
 import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
@@ -96,7 +97,9 @@ loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p
   .catch((e) => console.warn('City kit not loaded, keeping simple buildings:', e.message));
 const beach = buildBeach(W, Q, seed);
 scene.add(beach.group);
-const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...beach.footprints], parks: city.parks, streetTrees: city.streetTrees, sand: beach.sand });
+const seafront = buildSeafront(W, Q, seed, city.G0);
+scene.add(seafront.group); app.seafront = seafront;
+const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...beach.footprints, ...seafront.footprints], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
 scene.add(vegetation.group);
 // street lamps and lanterns light the ground at night
 const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
@@ -110,7 +113,7 @@ const rain = new Rain();
 scene.add(rain.mesh);
 app.city = city; app.village = village; app.beach = beach;
 // place names on signboards in the world
-const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
+const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels, ...seafront.labels,
   { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
   { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Badlands', x: -230, y: 0, z: 130, kind: 'nature' }],
   [...city.footprints, ...village.footprints, ...beach.footprints]);
@@ -246,7 +249,7 @@ function updateEnvironment(dt) {
   // night lights
   const nightF = 1 - THREE.MathUtils.smoothstep(sd.y, -0.06, 0.08);
   G.uLampGlow.value = nightF * (1 + 0.4 * wx.fog);
-  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF); signs.setNight(nightF);
+  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF); seafront.setNight(nightF); signs.setNight(nightF);
   // lightning
   if (wx.thunder) { flashT -= dt; if (flashT < 0) { flash = 1; flashT = 3 + Math.random() * 9; } }
   flash = Math.max(0, flash - dt * 4);

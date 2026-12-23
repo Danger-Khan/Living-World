@@ -8,6 +8,9 @@ import { NOISE } from './glsl.js';
 // farmland and a village in the middle, the city and port in the south-east, sea south and east.
 export const SIZE = 800, HALF = 400;
 export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx: 5, nz: 7 };
+// The city's east seafront, from the sea inward: sea wall, green belt, walkway, then the coastal road
+// (the city's last north-south road) and the city. Widths in metres.
+export const SEAFRONT = { wallOut: 328.5, wallIn: 327.0, belt: 318.5, walk: 314.5, z0: -57, z1: 186 };
 export const VILLAGE = { x: -50, z: 30, r: 58 };
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
@@ -59,7 +62,8 @@ export function createWorld(seed) {
   W.riverInfo = riverInfo;
 
   const coastZ = (x) => 232 + 22 * N.noise(x * 0.008, 3.1) + 8 * N.noise(x * 0.03, 7.7);
-  const eastX = (z) => 348 + 18 * N.noise(z * 0.01, 11.3);
+  // beside the city the coast is an engineered straight sea wall; elsewhere it wanders
+  const eastX = (z) => { const w = smoothstep(-120, -75, z) * smoothstep(260, 215, z); return lerp(348 + 18 * N.noise(z * 0.01, 11.3), SEAFRONT.wallOut + 0.5, w); };
   W.land = (x, z) => Math.min(coastZ(x) - z, eastX(z) - x);
 
   W.masks = (x, z) => {

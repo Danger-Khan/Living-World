@@ -313,7 +313,7 @@ export function buildCity(W, Q, seed, app) {
     if (W.land(x, z) < 6) continue;
     const ox = x + CITY.road / 2 + 1.2, oz = z + CITY.road / 2 + 1.2;
     lampPole.push([ox, oz]); if ((i + j) % 2 === 0) lamps.push([ox, oz, 7]);
-    if (r() < 0.6) streetTrees.push([x + CITY.cell / 2, z + CITY.road / 2 + 1.5]);
+    if (r() < 0.6 && x + CITY.cell / 2 < 306) streetTrees.push([x + CITY.cell / 2, z + CITY.road / 2 + 1.5]);
   }
   for (const [x, z] of lampPole) { cyl(0.1, 0.14, 7, x, G0, z, 0x3a3a3a, 5); const h = new THREE.SphereGeometry(0.35, 8, 6); h.translate(x, G0 + 7, z); glow.push(colored(h, C(0xffc27a))); }
 
