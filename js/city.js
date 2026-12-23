@@ -152,6 +152,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   }
   // ---- special places ----
   function fireStation(cx, cz) {
+    curList = bldgSolid; civicSites.push({ name: 'fire_station', cx, cz }); // simple shapes until the Blender model arrives
     box(22, 9, 14, cx, G0, cz - 3, 0xa8382c);
     for (let k = 0; k < 3; k++) { box(5, 5.5, 0.3, cx - 7 + k * 7, G0, cz + 4.05, 0xeeeeee); box(5, 0.5, 0.35, cx - 7 + k * 7, G0 + 5.5, cz + 4.1, 0xcc2020); }
     box(3, 16, 3, cx + 9, G0, cz - 7, 0x8a2a22); // hose drying tower
@@ -163,6 +164,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     label('Fire station', cx, G0 + 18, cz, 'service');
   }
   function policeStation(cx, cz) {
+    curList = bldgSolid; civicSites.push({ name: 'police_station', cx, cz }); // simple shapes until the Blender model arrives
     box(20, 10, 14, cx, G0, cz - 2, 0xeeeeea); box(20.2, 1.2, 14.2, cx, G0 + 6.5, cz - 2, 0x1f3f8f);
     box(6, 3.5, 4, cx, G0, cz + 6.5, 0xdddddd); cyl(0.08, 0.08, 12, cx + 9, G0, cz + 7, 0xcccccc, 5);
     const flag = new THREE.PlaneGeometry(3, 2, 8, 1); flag.translate(cx + 10.5, G0 + 11, cz + 7);
@@ -176,6 +178,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     label('Police station', cx, G0 + 16, cz, 'service');
   }
   function gasStation(cx, cz) {
+    curList = bldgSolid; civicSites.push({ name: 'fuel_station', cx, cz }); // simple shapes until the Blender model arrives
     box(18, 0.8, 12, cx, G0 + 5.5, cz, 0xf2f2f2); box(18.2, 0.9, 0.2, cx, G0 + 5.4, cz - 6, 0x0b8a3a); box(18.2, 0.9, 0.2, cx, G0 + 5.4, cz + 6, 0x0b8a3a);
     for (const [dx, dz] of [[-7, -4], [7, -4], [-7, 4], [7, 4]]) box(0.5, 5.5, 0.5, cx + dx, G0, cz + dz, 0xdddddd);
     for (let k = 0; k < 4; k++) { box(0.9, 1.8, 0.6, cx - 4.5 + k * 3, G0, cz, 0xe8e8e8); box(0.92, 0.4, 0.62, cx - 4.5 + k * 3, G0 + 1.4, cz, 0x0b8a3a); }
@@ -186,12 +189,14 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     label('Gas station', cx, G0 + 10, cz, 'service');
   }
   function school(cx, cz) {
+    curList = bldgSolid; civicSites.push({ name: 'school', cx, cz }); // simple shapes until the Blender model arrives
     box(24, 8, 6, cx, G0, cz - 9, 0xe6c86e); box(6, 8, 14, cx - 9, G0, cz + 1, 0xe6c86e); box(6, 8, 14, cx + 9, G0, cz + 1, 0xe6c86e);
     for (let k = 0; k < 6; k++) box(2, 1.6, 0.2, cx - 10 + k * 4, G0 + 4.5, cz - 5.9, 0x30404a);
     box(10, 0.05, 8, cx, G0 + 0.05, cz + 3, 0x2f7d3a); box(0.15, 2.4, 3, cx - 5, G0, cz + 3, 0xffffff); box(0.15, 2.4, 3, cx + 5, G0, cz + 3, 0xffffff);
     label('School', cx, G0 + 12, cz, 'education');
   }
   function university(cx, cz) {
+    curList = bldgSolid; civicSites.push({ name: 'university', cx, cz }); // simple shapes until the Blender model arrives
     // red brick hall with white domes and small towers, in the old Peshawar college style
     box(26, 12, 12, cx, G0, cz - 4, 0x9c4a2e); box(8, 16, 8, cx, G0, cz - 4, 0xa65233);
     const dome = (x, y, z, rad) => { const g = new THREE.SphereGeometry(rad, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.translate(x, y, z); solid.push(colored(g, C(0xf2f0ea))); };
@@ -221,7 +226,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     label('Taxi stand', cx, G0 + 8, cz, 'transport');
     return { x: cx, z: cz };
   }
-  let consSite = null;
+  let consSite = null; const civicSites = [];
   function construction(cx, cz) {
     curList = bldgSolid; consSite = [cx, cz];
     // a huge tower under construction with a tower crane
@@ -302,6 +307,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     if (j >= 6) kind = 'port';
     if (kind !== 'port' && landHere < 18) kind = 'port';
     if (osm && j < 6) { if (!KEEP.has(kind)) continue; keep.push([cx, cz, CITY.cell / 2 - CITY.road / 2]); }
+    curList = solid;
     switch (kind) {
       case 'fire': fireStation(cx, cz); break;
       case 'police': policeStation(cx, cz); break;
@@ -318,6 +324,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       default: fillBlock(i, j, kind); if (kind === 'office') places.offices.push([cx, cz]); else places.residential.push([cx, cz]);
     }
   }
+  curList = solid;
   if (!osm) { label('Offices', bx(3), G0 + 120, bz(3), 'district'); label('Residential area', bx(1), G0 + 40, bz(0), 'district'); }
   // ---- real streets and buildings from OpenStreetMap ----
   let osmCity = null;
@@ -513,6 +520,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       placements.push({ name: 'construction_tower', matrix: new THREE.Matrix4().makeTranslation(consSite[0], G0, consSite[1]), tint: 0xffffff });
       if (kit.variants.crane_mast) placements.push({ name: 'crane_mast', matrix: new THREE.Matrix4().makeTranslation(consSite[0] + 16, G0, consSite[1] - 10), tint: 0xffffff });
     }
+    for (const c of civicSites) if (kit.variants[c.name]) placements.push({ name: c.name, matrix: new THREE.Matrix4().makeTranslation(c.cx, G0 - 0.05, c.cz), tint: 0xffffff });
     detailed = kit.bake(placements);
     group.add(detailed);
     simple.visible = false;

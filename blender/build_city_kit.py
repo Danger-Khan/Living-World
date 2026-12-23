@@ -29,6 +29,7 @@ def reset():
     mat('roof', (0.42, 0.40, 0.37)); mat('brick', (0.62, 0.36, 0.24), 0.9); mat('steel', (0.95, 0.70, 0.05), 0.5, 0.4)
     mat('net', (0.18, 0.50, 0.25), 0.9); mat('scaffold', (0.55, 0.56, 0.58), 0.5, 0.7); mat('tank', (0.08, 0.08, 0.09), 0.6)
     mat('sign', (0.85, 0.25, 0.15), 0.6)
+    mat('blue', (0.12, 0.24, 0.55), 0.6); mat('green', (0.04, 0.48, 0.22), 0.5, 0.2); mat('school', (0.90, 0.78, 0.45))
 
 class Builder:
     """Collects boxes per material into one bmesh each, then makes one object with material slots."""
@@ -238,6 +239,80 @@ def tower_crane(rnd, mast_h):
     jib = J.finish({'kind': 'crane_jib'})
     return mast, jib
 
+# ---------- civic buildings: fronts face -y in Blender (the street side, +z on the site) ----------
+def _windows_front(B, x0, x1, y, floors, fh, z0, rnd, bay=3.0):
+    for f in range(floors):
+        facade_windows(B, (x0, y, 1, 0, 0, -1), x1 - x0, z0 + f * fh, fh, 0.9, 2.2, bay, 'punched', rnd)
+def _walls(B, m, x0, x1, y0, y1, z0, z1):  # four solid walls as one box (back and sides)
+    B.box(m, x0, x1, y0, y1, z0, z1)
+def fire_station(rnd):
+    # three appliance bays 4.2 m wide x 4.6 m high (fire engines need about 4 x 4.3 m doors), offices above, hose-drying tower
+    B = Builder('fire_station')
+    B.box('brick', -11, 11, -4 + 0.3, 10, 0, 9.0)              # body behind the front
+    for k in range(3):
+        x = -7 + k * 7
+        B.box('shutter', x - 2.1, x + 2.1, -4.05, -3.95, 0, 4.6)  # roller door
+        B.box('sign', x - 2.4, x + 2.4, -4.25, -3.9, 4.6, 5.0)     # red header
+    for x in (-10.5, -3.5, 3.5, 10.5): B.box('brick', x - 0.5, x + 0.5, -4.1, -3.9, 0, 5.0)   # piers between doors
+    B.box('brick', -11, 11, -4.1, -3.9, 5.0, 5.2)
+    _windows_front(B, -11, 11, -4, 1, 3.8, 5.2, rnd)
+    B.box('trim', -11.2, 11.2, -4.3, 10.2, 9.0, 10.0)            # parapet
+    B.box('brick', 8.5, 11.5, 6.5, 9.5, 0, 16.0); B.box('trim', 8.3, 11.7, 6.3, 9.7, 16.0, 16.6)   # hose tower
+    B.box('sign', -6, 6, -4.35, -4.2, 7.6, 8.6)                   # station sign band
+    return B.finish({'kind': 'civic'})
+def police_station(rnd):
+    # two-storey block with a blue band, 2.4 m boundary wall, gate, sentry box and flagpole
+    B = Builder('police_station')
+    B.box('wall', -10, 10, -9 + 0.3, 5, 0, 7.6)
+    _windows_front(B, -10, 10, -9 + 0.3, 2, 3.4, 0.4, rnd)
+    B.box('blue', -10.1, 10.1, -9 + 0.1, 5.1, 6.6, 7.6); B.box('trim', -10.2, 10.2, -8.8, 5.2, 7.6, 8.6)
+    B.box('wall', -2.5, 2.5, -10.5, -8.7, 0, 3.4); B.box('blue', -2.7, 2.7, -10.7, -8.6, 3.4, 3.8)   # entrance porch
+    for (x0, x1, y0, y1) in ((-15, -3, -14.8, -14.5), (3, 15, -14.8, -14.5), (-15, 15, 14.5, 14.8), (-15, -14.7, -14.8, 14.8), (14.7, 15, -14.8, 14.8)):
+        B.box('wall', x0, x1, y0, y1, 0, 2.4); B.box('blue', x0, x1, y0, y1, 2.4, 2.55)
+    B.box('wall', 3.6, 5.2, -14.2, -12.6, 0, 2.6); B.box('blue', 3.5, 5.3, -14.3, -12.5, 2.6, 2.8)   # sentry box
+    B.cyl('rail', 9, -7, 0, 12, 0.08, 6)
+    return B.finish({'kind': 'civic'})
+def fuel_station(rnd):
+    # canopy 5.5 m clear height over four pump islands, green fascia, kiosk with a glass front at the back
+    B = Builder('fuel_station')
+    B.box('wall', -9, 9, -6, 6, 5.5, 6.1); B.box('green', -9.1, 9.1, -6.1, 6.1, 6.1, 6.9)
+    for (x, y) in ((-6.5, -3), (6.5, -3), (-6.5, 3), (6.5, 3)): B.box('frame', x - 0.25, x + 0.25, y - 0.25, y + 0.25, 0, 5.5)
+    for k in range(4):
+        x = -4.5 + k * 3
+        B.box('trim', x - 0.6, x + 0.6, -1.6, 1.6, 0, 0.2)        # island kerb
+        B.box('wall', x - 0.4, x + 0.4, -0.3, 0.3, 0.2, 2.0); B.box('green', x - 0.42, x + 0.42, -0.32, 0.32, 1.5, 1.9)
+    B.box('wall', -5, 5, 9, 14, 0, 3.6); B.quad('glass', (-4.5, 8.98, 0.3), (4.5, 8.98, 0.3), (4.5, 8.98, 3.0), (-4.5, 8.98, 3.0))
+    B.box('green', -5.1, 5.1, 8.9, 14.1, 3.6, 4.1)
+    B.box('frame', 10, 10.4, -8, -7.6, 0, 7); B.box('green', 9.2, 11.2, -8.1, -7.5, 7, 9.5)   # price pylon
+    return B.finish({'kind': 'civic'})
+def school(rnd):
+    # U-shaped two-storey school round a courtyard, with a verandah of columns on the courtyard side
+    B = Builder('school')
+    fh = 3.4
+    B.box('school', -12, 12, 6, 12, 0, 2 * fh + 0.6)              # back wing
+    B.box('school', -12, -6, -8, 6, 0, 2 * fh + 0.6); B.box('school', 6, 12, -8, 6, 0, 2 * fh + 0.6)   # side wings
+    _windows_front(B, -6, 6, 6, 2, fh, 0, rnd)
+    for f in range(2):
+        B.box('trim', -6, 6, 3.6, 6, f * fh + fh - 0.2, f * fh + fh)                   # corridor slab
+        for x in (-6, -3, 0, 3, 6): B.box('trim', x - 0.15, x + 0.15, 3.6, 3.9, f * fh, f * fh + fh)
+        B.box('rail', -6, 6, 3.55, 3.65, f * fh + fh, f * fh + fh + 1.0) if f == 0 else None
+    for x in (-12, 6): B.box('trim', x, x + 6, -8.2, 12.2, 2 * fh + 0.6, 2 * fh + 1.4)
+    B.box('trim', -12, 12, 5.8, 12.2, 2 * fh + 0.6, 2 * fh + 1.4)
+    return B.finish({'kind': 'civic'})
+def university(rnd):
+    # red-brick hall with a central clock tower and white domes, in the style of Peshawar's old colleges
+    B = Builder('university')
+    B.box('brick', -13, 13, -10, 2, 0, 12)
+    _windows_front(B, -13, 13, -10, 3, 3.8, 0.4, rnd, bay=3.2)
+    B.box('brick', -4, 4, -11, -3, 0, 20); B.box('trim', -4.3, 4.3, -11.3, -2.7, 20, 20.8)
+    for (x, r0) in ((0, 3.6), (-11, 2.0), (11, 2.0)):
+        base = 20.8 if x == 0 else 12
+        for k in range(6):
+            a0 = k / 6 * math.pi / 2; a1 = (k + 1) / 6 * math.pi / 2
+            B.cyl('wall', x, -7 if x == 0 else -4, base + r0 * math.sin(a0), base + r0 * math.sin(a1), r0 * math.cos(a0) * 0.98 + 0.05, 14)
+    B.box('trim', -13.3, 13.3, -10.3, 2.3, 12, 12.8)
+    return B.finish({'kind': 'civic'})
+
 def main():
     reset()
     rnd = random.Random(1984)
@@ -259,6 +334,7 @@ def main():
         o = house(f'house_S_{i:02d}', rnd.uniform(7.2, 7.9), rnd.uniform(7.2, 7.9), rnd); o['cls'] = 'S'; made.append(o)
     ct = construction_tower('construction_tower', rnd); made.append(ct)
     mast, jib = tower_crane(rnd, 34 * 3.6 + 18)
+    for f in (fire_station, police_station, fuel_station, school, university): made.append(f(rnd))
     # spread them out so the exported scene is readable in a viewer; the site places them itself
     for k, o in enumerate(made + [mast, jib]):
         o.location = ((k % 8) * 40.0, (k // 8) * 40.0, 0)

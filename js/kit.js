@@ -9,7 +9,7 @@ import { NOISE } from './glsl.js';
 //   2. texture layer - a procedural pattern for the material: plaster grain, brick courses,
 //                      concrete formwork lines, brushed metal, glass panes (projected on world space)
 //   3. noise sheet   - low-frequency noise on top for weathering, dirt and stains, so no two walls look alike
-const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6 };
+const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1 };
 export const kitUniforms = { uLit: { value: 0 } };
 
 export function kitMaterial(name, src) {
