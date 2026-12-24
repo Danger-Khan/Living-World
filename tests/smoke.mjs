@@ -81,7 +81,16 @@ if (ready) {
     const timetable = { lap, moving: RW.movingSeconds, atStop, running };
     // the city's west wall (x = 103, z -57 to about 200) keeps clear of the railway and its embankment
     let wallGap = 1e9; for (const p of a.rail.pts) if (p.z > -57 && p.z < 200) wallGap = Math.min(wallGap, Math.abs(p.x - 103));
-    return { wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // both rails stand above the ground all round the loop (away from level crossings, where the
+    // road surface meets the rail tops on purpose)
+    const R2 = a.rail; let buried = 0, samples = 0;
+    for (let i = 0; i < R2.n; i += 4) {
+      if (R2.crossings.some((c) => Math.min(Math.abs(i - c.i), R2.n - Math.abs(i - c.i)) < 46) || R2.bridge[i]) continue;
+      const p = R2.pts[i], q = R2.pts[(i + 1) % R2.n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
+      for (const o of [-2.8, 2.8]) { samples++; if (a.W.h(p.x + dz / l * o, p.z - dx / l * o) > R2.y[i] + 0.45) buried++; }
+    }
+    const xing = { n: (a.crossings && a.crossings.list.length) || 0, arms: a.crossings ? a.crossings.list.reduce((t, c) => t + c.arms.length, 0) : 0 };
+    return { buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -101,6 +110,8 @@ if (ready) {
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
+  check('both rails above the ground round the loop', s.buried === 0, `${s.samples - s.buried} of ${s.samples} rail points clear`);
+  check('level crossings with barriers where roads cross the line', s.xing.n >= 2 && s.xing.arms === s.xing.n * 4, `${s.xing.n} crossings, ${s.xing.arms} barrier arms`);
   check('city wall clear of the railway', s.wallGap > 9, `${s.wallGap.toFixed(1)} m from the line`);
   check('no people or animals on the railway', s.onLine === 0, s.onLine ? `${s.onLine}: ${s.onList.join(', ')}` : 'track and platform edges clear');
   { const T = s.timetable; check('train follows its timetable on the world clock', !T.atStop.moving && T.atStop.departsIn > 14 * 60 && T.running.moving && Math.abs(T.running.x - T.atStop.x) > 1,

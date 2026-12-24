@@ -22,6 +22,7 @@ import { buildQuayWall } from './quaywall.js';
 import { buildMinimap } from './minimap.js';
 import { planProps, loadProps } from './props.js';
 import { planRailway, buildRailway } from './railway.js';
+import { buildCrossings } from './crossings.js';
 import { buildFleet } from './fleet.js';
 import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
@@ -123,7 +124,7 @@ const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.collider
 // trees stay off the roads between the city and the village too
 const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
-const rail = planRailway(W); app.rail = rail; roadFoot.push(...rail.foot);
+const rail = planRailway(W, app.outerRoads || []); app.rail = rail; roadFoot.push(...rail.foot);
 // OpenSCAD props and the map's facilities: placed now (so collisions know them), drawn once loaded
 const modelInfo = await fetch('models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 const props = params.has('noprops') ? [] : planProps(W, seed, { village, city, sizes: modelInfo, avoid: [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot] });
@@ -135,6 +136,7 @@ propLoad.done.then((g) => {
   if (!mat) return;
   // the railway and the train, ships, boats, dolphins and helicopters, and Imaad's trees
   app.railway = buildRailway(rail, W, geos, mat); scene.add(app.railway.group);
+  app.crossings = buildCrossings(rail, app.railway); scene.add(app.crossings.group);
   app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail }); scene.add(app.fleet.group);
   if (geos.cargo_ship) for (const m of city.oldShips || []) m.visible = false;
   app.scadTrees = vegetation.useScad(geos);
@@ -388,6 +390,7 @@ function frame() {
   city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
+  if (app.crossings) app.crossings.update(dt, G.uTime.value);
   if (app.fleet) app.fleet.update(dt, app.G.uTime.value);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);

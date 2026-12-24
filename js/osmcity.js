@@ -272,6 +272,18 @@ export function buildOSMCity(osm, o) {
         g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(dx, dz)); g.translate((a[0] + b[0]) / 2, d.y, (a[1] + b[1]) / 2);
         asphaltGeos.push(g);
       }
+      // round joints at bends and round ends, so streets have no hard square corners or cut-off
+      // stubs; drawn a little below the strips so they only fill the gaps, with no lines on them
+      const F = d.fine, last = F.length - 1;
+      for (let i = 0; i <= last; i++) {
+        let need = i === 0 || i === last;
+        if (!need) { const a = F[i - 1], b = F[i], c = F[i + 1]; const a1 = Math.atan2(b[0] - a[0], b[1] - a[1]), a2 = Math.atan2(c[0] - b[0], c[1] - b[1]); let da = Math.abs(a2 - a1); if (da > Math.PI) da = 2 * Math.PI - da; need = da > 0.25; }
+        if (!need) continue;
+        const g = new THREE.CircleGeometry(d.wd / 2, 14); g.deleteAttribute('uv'); const p = g.attributes.position, ar = new Float32Array(p.count * 4);
+        for (let v = 0; v < p.count; v++) ar.set([p.getX(v), along[i], d.wd / 2, 0], v * 4);
+        g.setAttribute('aRoad', new THREE.BufferAttribute(ar, 4)); g.rotateX(-Math.PI / 2); g.translate(F[i][0], d.y - 0.004, F[i][1]);
+        asphaltGeos.push(g);
+      }
     });
   }
   // ---- meshes ----

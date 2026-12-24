@@ -129,7 +129,10 @@ export class Traffic {
         c.yaw = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else {
         const R = c.road, n = R.length - 1;
-        c.s += c.v * rainSlow * c.brake * dt / (n * 3); if (c.s > 1) { c.s = 0; c.dir = -c.dir; } // turn round at the end of the street
+        // wait at a level crossing while its barriers are down
+        const hold = app.crossings && c.pos.lengthSq() > 0 && app.crossings.stopsAt(c.pos.x, c.pos.z, Math.sin(c.yaw), Math.cos(c.yaw));
+        if (!hold) c.s += c.v * rainSlow * c.brake * dt / (n * 3);
+        if (c.s > 1) { c.s = 0; c.dir = -c.dir; } // turn round at the end of the street
         const f = (c.dir > 0 ? c.s : 1 - c.s) * n, k = Math.min(n - 1, Math.floor(f)), u = f - k;
         const a = R[k], b = R[k + 1];
         const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u;

@@ -45,7 +45,7 @@ float aLine(float d, float halfW, float px) { return 1.0 - smoothstep(halfW - px
     float dark = step(g2, 0.22) * c1 * near;                                 // dark pits
     float wear = smoothstep(0.55, 0.8, aNoise(vAW * 0.09 + 3.1));
     float patchD = smoothstep(0.72, 0.76, aNoise(vAW * 0.05 - 7.3));
-    vec3 asph = vec3(0.03, 0.03, 0.032) * (1.0 + mid * 0.5 * (g1 - 0.5));
+    vec3 asph = vec3(0.042, 0.042, 0.045) * (1.0 + mid * 0.5 * (g1 - 0.5));
     asph = mix(asph, vec3(0.15, 0.145, 0.138), min(light, 1.0) * 0.85);
     asph = mix(asph, vec3(0.012), dark * 0.7);
     asph = mix(asph, vec3(0.05, 0.049, 0.047), wear * 0.6);

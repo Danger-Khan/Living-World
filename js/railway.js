@@ -20,20 +20,33 @@ const WAY = [
 ];
 export const STATIONS = [
   { name: 'City station', x: 150, z: -80 }, { name: 'Mountain station', x: -60, z: -172 },
-  { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 86, z: 165 },
+  { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 86, z: 192 },
 ];
 
-export function planRailway(W) {
+export function planRailway(W, roads = []) {
   const curve = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
   const total = curve.getLength(), n = Math.ceil(total);
   const pts = curve.getSpacedPoints(n);                    // one point a metre
   const g = pts.map((p) => W.h(p.x, p.z));
   // the line needs a gentle grade: smooth the ground, and lift it over the river for a bridge
-  const need = pts.map((p, i) => { const ri = W.riverInfo(p.x, p.z); const wet = ri.d < ri.width * 0.5 + 7; return wet ? Math.max(g[i], ri.level + 3.2) : g[i] + 0.15; });
+  // the bed sits above the ground across its whole width (not only at the centre line), so on a
+  // hillside the ground never rises over the rails on the uphill side
+  const gw = pts.map((p, i) => { const q = pts[(i + 1) % n], o = pts[(i - 1 + n) % n], dx = q.x - o.x, dz = q.z - o.z, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
+    let m = g[i]; for (const off of [-4.2, -2.8, 2.8, 4.2]) m = Math.max(m, W.h(p.x + nx * off, p.z + nz * off)); return m; });
+  const need = pts.map((p, i) => { const ri = W.riverInfo(p.x, p.z); const wet = ri.d < ri.width * 0.5 + 7; return wet ? Math.max(gw[i], ri.level + 3.2) : gw[i] + 0.15; });
   let y = need.slice();
   const smooth = (a, R) => a.map((_, i) => { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n]; return s / (2 * R + 1); });
   for (let it = 0; it < 4; it++) { y = smooth(y, 18); y = y.map((v, i) => Math.max(v, need[i])); }
   y = smooth(y, 4);
+  // level crossings: where a road crosses the line, the track dips so the rail tops sit just above
+  // the road surface (the road then covers the sleepers), with a gentle grade either side
+  const crossings = [];
+  for (const road of roads) {
+    let best = null;
+    for (let i = 0; i < n; i++) { const p = pts[i]; for (let k = 0; k < road.length; k++) { const q = road[k], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d < 3 && (!best || d < best.d)) best = { i, d, y: q[1], x: q[0], z: q[2], k, road }; } }
+    if (best) crossings.push(best);
+  }
+  for (const c of crossings) { const yc = c.y - 0.95; for (let k = -45; k <= 45; k++) { const i = (c.i + k + n) % n, w = 1 - THREE.MathUtils.smoothstep(Math.abs(k), 8, 45); if (y[i] > yc) y[i] = y[i] + (yc - y[i]) * w; } }
   const bridge = pts.map((p) => { const ri = W.riverInfo(p.x, p.z); return ri.d < ri.width * 0.5 + 9; });
   const at = (s) => { // position and heading at distance s along the loop
     s = ((s % total) + total) % total; const f = s / total * n, i = Math.floor(f) % n, j = (i + 1) % n, u = f - Math.floor(f);
@@ -52,7 +65,7 @@ export function planRailway(W) {
     return { ...st, i, side, s: i / n * total, x: p.x, z: p.z, signX: sp.x + sdz * 8.4 * side, signZ: sp.z - sdx * 8.4 * side, signY: y[(i + 14) % n] + 1.1, signYaw: Math.atan2(-sdz * side, sdx * side) };
   });
   for (const st of stations) for (let k = -20; k <= 20; k += 5) { const p = pts[(st.i + k + n) % n]; foot.push([p.x, p.z, 11, 11]); }
-  return { curve, total, n, pts, y, g, bridge, at, foot, stations };
+  return { curve, total, n, pts, y, g, bridge, at, foot, stations, crossings: crossings.map((c) => ({ i: c.i, s: c.i / n * total, x: c.x, z: c.z, y: c.y, k: c.k, road: c.road })) };
 }
 
 // track, embankment, bridges, the station platform and the train itself
@@ -208,7 +221,7 @@ export function buildRailway(R, W, geos, mat) {
   }
   // when the train next leaves each station, for the boards on the platforms
   function departsAt(k, simSec) { let t0 = Math.floor(simSec / lap) * lap; for (let c = 0; c < 2; c++, t0 += lap) { let t = t0; for (const L of legs) { t += STOP; if (L.from === k && t > simSec) return t; t += L.run; } } return simSec; }
-  return { group, update, cars, curve: R, state, departsAt, lapSeconds: lap, movingSeconds: moving };
+  return { group, update, cars, curve: R, state, departsAt, lapSeconds: lap, movingSeconds: moving, headS: () => s };
 }
 
 function paint(g, hex) {

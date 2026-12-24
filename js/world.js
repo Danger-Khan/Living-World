@@ -256,7 +256,11 @@ uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal
 uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;
 uniform vec3 uLamps[48]; uniform vec2 uParks[6]; uniform vec4 uNoGrid;
 varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;
-float roadMask(vec2 p, out float side, out float mark){
+// the roads of the city grid outside the mapped streets (the coastal road, the road inside the
+// wall, the port roads) in the same style as the asphalt streets: yellow edge lines, white centre
+// dashes 3 m on and 3 m off, and no lines across a junction
+float roadMask(vec2 p, out float side, out float mark, out float edgeL){
+  edgeL = 0.0;
   if (p.x > uNoGrid.x && p.x < uNoGrid.y && p.y > uNoGrid.z && p.y < uNoGrid.w) { side = 0.0; mark = 0.0; return 0.0; }
   vec2 q = (p - vec2(${CITY.x0.toFixed(1)}, ${CITY.z0.toFixed(1)})) / ${CITY.cell.toFixed(1)};
   vec2 f = abs(fract(q) - 0.0); f = min(f, 1.0 - f) * ${CITY.cell.toFixed(1)};
@@ -264,8 +268,10 @@ float roadMask(vec2 p, out float side, out float mark){
   float m = 1.0 - smoothstep(r - 0.2, r + 0.2, min(f.x, f.y));
   side = (1.0 - smoothstep(r + 2.2, r + 2.6, min(f.x, f.y))) * (1.0 - m);
   float along = f.x < f.y ? p.y : p.x;
-  float ctr = min(f.x, f.y);
-  mark = (1.0 - smoothstep(0.12, 0.2, ctr)) * step(0.5, fract(along / 6.0)) * m;
+  float ctr = min(f.x, f.y), other = max(f.x, f.y);
+  float lines = smoothstep(r + 0.5, r + 2.5, other) * m;   // fade out where two roads cross
+  mark = (1.0 - smoothstep(0.06, 0.11, ctr)) * step(0.5, fract(along / 6.0)) * lines;
+  edgeL = (1.0 - smoothstep(0.06, 0.11, abs(ctr - (r - 0.45)))) * lines;
   return m;
 }
 float farmField(vec2 p, out vec3 col, out float rough){
@@ -337,16 +343,17 @@ float farmField(vec2 p, out vec3 col, out float rough){
     col = mix(col, dust, fb); rgh = mix(rgh, 0.97, fb);
   }
   // city: asphalt, sidewalks, concrete
-  float roadSide = 0.0, roadMark = 0.0, road = 0.0;
+  float roadSide = 0.0, roadMark = 0.0, road = 0.0, roadEdge = 0.0;
   if (city > 0.01) {
-    road = roadMask(wp.xz, roadSide, roadMark);
+    road = roadMask(wp.xz, roadSide, roadMark, roadEdge);
     vec2 blk = floor((wp.xz-vec2(${CITY.x0.toFixed(1)},${CITY.z0.toFixed(1)}))/${CITY.cell.toFixed(1)});
     float park = 0.0; for (int i = 0; i < 6; i++) park = max(park, 1.0 - step(0.5, distance(blk, uParks[i])));
     vec3 block = mix(vec3(0.42,0.41,0.39), uGrass*(0.9+0.2*n1), park);
     vec3 c = block * (0.9 + 0.15*n2);
     c = mix(c, vec3(0.55,0.54,0.50)*(0.95+0.1*n2), roadSide);
-    c = mix(c, vec3(0.05,0.05,0.055)*(0.9+0.2*n2), road);
-    c = mix(c, vec3(0.85,0.75,0.25), roadMark);
+    c = mix(c, vec3(0.032,0.032,0.034)*(0.85+0.3*n2), road);
+    c = mix(c, vec3(0.75,0.52,0.06), roadEdge);
+    c = mix(c, vec3(0.78,0.78,0.76), roadMark);
     col = mix(col, c, city); rgh = mix(rgh, mix(0.8, 0.55, road), city);
   }
   // rock on steep slopes, snow above the snow line

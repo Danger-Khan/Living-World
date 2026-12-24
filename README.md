@@ -193,6 +193,9 @@ does not restart it, and a faster clock in the Time menu moves it faster. A lap 
 "Departs in 12 min" while the train stands there, or "Next train 12:15". The rails are two
 continuous strips round the loop, each platform follows the track's curve, the name boards stand on
 the platforms, and the track bed and platform edges are fenced off for people and animals.
+Where the two roads cross the line there is a level crossing (`js/crossings.js`): the track dips
+so the rail tops sit just above the road, red and white barriers come down when the train is within
+90 m and coming, the lamps flash, and traffic waits until the train has cleared the road.
 
 ## Trees
 
