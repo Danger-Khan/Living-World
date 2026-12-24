@@ -183,6 +183,11 @@ asphalt with no lines, as in town. The lines fade out over the last few metres o
 streets meet, so they never cross at a junction. The grain fades with distance so it does not
 shimmer, and rain darkens the road and makes it shine.
 
+Nothing stands on a street: market stalls sit on the pavement beside the street with their
+corners clear of the kerb, filler buildings keep to their plots, the 9 m coastal road behind the
+promenade is kept clear, and a mapped building that a street runs through or brushes is left out.
+The smoke test checks every city building and stall against the streets and the coastal road.
+
 ## The whole village
 
 The village is built from the whole of the village's mapped outline in OpenStreetMap (its

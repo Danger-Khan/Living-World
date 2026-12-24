@@ -52,7 +52,14 @@ if (ready) {
       const ri = a.W.riverInfo(cx, cz); if (ri.d < ri.width * 0.5 + all) clash.river++;
       if (segD(cx, cz, rail) < all + 4.2) clash.rail++;
     }
-    return { vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // city buildings and stalls against the city's streets and the coastal road behind the promenade
+    // (footprints are boxes round each building; the test uses their short side so a rotated
+    // building is not counted twice)
+    const cseg = []; for (const d of a.city.osm ? a.city.osm.drive : []) cseg.push([d.pts.map((p) => [p[0], p[2]]), d.w / 2]);
+    for (const R of roads) cseg.push([R, 4]); cseg.push([[[310, -50], [310, 186]], 4.5]); // the coastal road, from the north city wall (where it ends) along the promenade
+    let cityClash = 0; const cityList = [];
+    for (const f of a.city.footprints) { const m = Math.min(f[2], f[3]); if (cseg.some(([P, hw]) => segD(f[0], f[1], P) < hw + m * 0.8 - 0.3)) { cityClash++; cityList.push(f.slice(0, 2).map(Math.round).join(',')); } }
+    return { cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -71,6 +78,7 @@ if (ready) {
   check('OpenSCAD trees and props loaded', s.scadTrees > 0 && s.propCount > 0, `${s.scadTrees} trees, ${s.propCount} props`);
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
+  check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

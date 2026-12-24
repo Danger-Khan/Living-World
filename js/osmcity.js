@@ -2,6 +2,7 @@ import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchStandard } from './globals.js';
+import { SEAFRONT } from './world.js';
 
 // A real piece of Peshawar from OpenStreetMap: streets, lanes and paths at their real widths and
 // places, land use, and every mapped building on its real footprint (extruded to a height that
@@ -137,10 +138,20 @@ export function buildOSMCity(osm, o) {
     const am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
     return { x: am * ux - bm * uz, z: am * uz + bm * ux, len: a1 - a0, dep: b1 - b0, ry: ang + Math.PI / 2 };
   };
+  // the coastal road (9 m, just inland of the promenade walkway) is drawn by the terrain, not by the
+  // map data, so block it here or mapped and filler buildings would stand on it
+  const COAST_X0 = SEAFRONT.walk - 9 - 1.5;
+  for (let z = R.z0; z < R.z1; z += 1) for (let x = COAST_X0; x < R.x1 + 2; x += 1) mark(x, z);
   for (const b of osm.buildings) {
     if (b.type === 'no' || b.p.length < 4) continue;
     let P = b.p.map(T); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P = P.slice(0, -1);
     if (!P.every((p) => inRect(p, R) && onLand(p[0], p[1])) || P.some((p) => inKeep(p[0], p[1], 1))) continue;
+    if (P.some((p) => p[0] > COAST_X0)) continue; // keep the 9 m coastal road behind the promenade clear
+    { // a street running through the outline (a mapped alley or driveway under an arch): leave the plot open
+      const xs0 = Math.min(...P.map((p) => p[0])), xs1 = Math.max(...P.map((p) => p[0])), zs0 = Math.min(...P.map((p) => p[1])), zs1 = Math.max(...P.map((p) => p[1]));
+      const edgeD = (x, z) => { let d = 1e9; for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dz = B[1] - A[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[1]) * dz) / L)); d = Math.min(d, Math.hypot(A[0] + dx * t - x, A[1] + dz * t - z)); } return d; };
+      if (segs.some((S) => { const m = [(S.a[0] + S.b[0]) / 2, (S.a[1] + S.b[1]) / 2], hw = S.w / 2; return [S.a, m].some((q) => q[0] > xs0 - hw && q[0] < xs1 + hw && q[1] > zs0 - hw && q[1] < zs1 + hw && (pointInPoly(q[0], q[1], P) || edgeD(q[0], q[1]) < hw - 0.3)); })) continue;
+    }
     if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < 12) continue;
     { // a tagged point inside, or the building's own type, picks a model for it
       const hit = poi.find((q) => !q.used && pointInPoly(q.x, q.z, P));

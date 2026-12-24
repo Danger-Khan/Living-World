@@ -30,12 +30,24 @@ float aLine(float d, float halfW, float px) { return 1.0 - smoothstep(halfW - px
   {
     float across = vRoad.x, along = vRoad.y, hw = vRoad.z, mark = vRoad.w;
     float px = max(fwidth(along), 0.004);              // metres per pixel here
-    float near = 1.0 - smoothstep(0.02, 0.12, px);      // grain only where it can be seen sharply
-    // dark asphalt (linear colour), coarse and fine stone grain, worn lighter patches, dark repairs
-    float g1 = aNoise(vAW * 9.0), g2 = aHash(floor(vAW * 38.0));
+    float near = 1.0 - smoothstep(0.01, 0.06, px);      // fine speckle only where it can be seen sharply
+    float mid = 1.0 - smoothstep(0.04, 0.2, px);        // coarser stones a little further out
+    // dark asphalt (linear colour) with a clear speckle of light and dark stones, worn lighter
+    // patches and dark repairs
+    float g1 = aNoise(vAW * 7.0);
+    vec2 q1 = mat2(0.8, -0.6, 0.6, 0.8) * vAW * 30.0, q2 = mat2(0.6, 0.8, -0.8, 0.6) * vAW * 11.0;
+    float g2 = aHash(floor(q1)), g3 = aHash(floor(q2) + 17.0);
+    // round stone chips, each a random size and set off-centre in its cell, so no grid shows
+    float r1 = length(fract(q1) - 0.3 - 0.4 * vec2(aHash(floor(q1) + 3.1), aHash(floor(q1) + 5.7)));
+    float r2 = length(fract(q2) - 0.3 - 0.4 * vec2(aHash(floor(q2) + 2.3), aHash(floor(q2) + 8.9)));
+    float c1 = 1.0 - smoothstep(0.18, 0.3, r1 / (0.6 + g2)), c2 = 1.0 - smoothstep(0.14, 0.24, r2 / (0.6 + g3));
+    float light = step(0.7, g2) * c1 * near + step(0.9, g3) * c2 * mid;   // pale chips of stone
+    float dark = step(g2, 0.22) * c1 * near;                                 // dark pits
     float wear = smoothstep(0.55, 0.8, aNoise(vAW * 0.09 + 3.1));
     float patchD = smoothstep(0.72, 0.76, aNoise(vAW * 0.05 - 7.3));
-    vec3 asph = vec3(0.028, 0.028, 0.03) * (1.0 + near * (0.35 * (g1 - 0.5) + 0.55 * (g2 - 0.5)));
+    vec3 asph = vec3(0.03, 0.03, 0.032) * (1.0 + mid * 0.5 * (g1 - 0.5));
+    asph = mix(asph, vec3(0.15, 0.145, 0.138), min(light, 1.0) * 0.85);
+    asph = mix(asph, vec3(0.012), dark * 0.7);
     asph = mix(asph, vec3(0.05, 0.049, 0.047), wear * 0.6);
     asph = mix(asph, vec3(0.017, 0.017, 0.019), patchD * 0.7);
     // markings: only on roads 7 m and wider, faded at road ends and junctions

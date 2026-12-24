@@ -2,7 +2,7 @@ import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
-import { CITY, parkUniform } from './world.js';
+import { CITY, parkUniform, SEAFRONT } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
@@ -355,8 +355,13 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const cloth = [0xc0392b, 0xe67e22, 0xf1c40f, 0x16a085, 0x8e44ad, 0x2980b9, 0xd35400, 0x27ae60];
     const hits = (x, z, rad) => footprints.some((f) => Math.abs(x - f[0]) < f[2] + rad && Math.abs(z - f[1]) < f[3] + rad);
     const placed = [];
+    // stalls stand on the pavement beside a street, clear of every lane: the stall's corner (2.1 m
+    // from its centre) keeps 0.3 m from the kerb of any street, so the painted lanes stay open
+    const dsegs = []; for (const d of osmCity.drive) for (let i = 1; i < d.pts.length; i++) dsegs.push([d.pts[i - 1][0], d.pts[i - 1][2], d.pts[i][0], d.pts[i][2], d.w / 2]);
+    const onStreet = (x, z) => dsegs.some((q) => { const dx = q[2] - q[0], dz = q[3] - q[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (z - q[1]) * dz) / L)); return Math.hypot(q[0] + dx * t - x, q[1] + dz * t - z) < q[4] + 2.4; });
+    const side = []; for (const d of osmCity.drive) for (let i = 1; i < d.pts.length; i++) { const a = d.pts[i - 1], b = d.pts[i], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1, off = d.w / 2 + 2.5; side.push([b[0] + dz / L * off, b[2] - dx / L * off], [b[0] - dz / L * off, b[2] + dx / L * off]); }
     for (const m of osmCity.places.markets.slice(0, 6)) {
-      const near = osmCity.walk.filter((p) => Math.hypot(p[0] - m.x, p[1] - m.z) < 35).sort((a, b) => Math.hypot(a[0] - m.x, a[1] - m.z) - Math.hypot(b[0] - m.x, b[1] - m.z));
+      const near = side.filter((p) => Math.hypot(p[0] - m.x, p[1] - m.z) < 35 && !onStreet(p[0], p[1]) && p[0] < SEAFRONT.walk - 12.5).sort((a, b) => Math.hypot(a[0] - m.x, a[1] - m.z) - Math.hypot(b[0] - m.x, b[1] - m.z));
       let n = 0;
       for (const [x, z] of near) {
         if (n >= 8) break;
