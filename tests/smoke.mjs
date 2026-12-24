@@ -342,6 +342,61 @@ if (ready) {
     // saved limit: the packed city measured 170-178 draw calls and 0.79-0.85 M triangles from this spot
     check('city: drawing cost from above stays within the saved limit', cy.tris < 1.0e6 && cy.calls < 230, `${cy.calls} draw calls, ${(cy.tris / 1e6).toFixed(2)} M triangles`);
   }
+  { // saved data: kept only after "Accept"; "No thanks" removes the service worker, caches and settings
+    const sv = await page.evaluate(async () => {
+      const app = window.__app, S = app.saved, out = { banner: !!document.getElementById('savedBanner'), open: !!document.getElementById('savedOpen') };
+      const reg = async () => ('serviceWorker' in navigator) ? (await navigator.serviceWorker.getRegistrations()).length : -1;
+      await S.decline(); out.noConsent = S.consent(); out.noWorkers = await reg(); out.noSettings = localStorage.getItem('lw-settings');
+      out.yesWorker = await S.accept(); out.yesConsent = S.consent();
+      await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 8000))]);
+      out.yesWorkers = await reg(); const kept = JSON.parse(localStorage.getItem('lw-settings') || '{}'); out.keptKeys = Object.keys(kept).length;
+      await S.decline(); out.afterWorkers = await reg(); out.afterCaches = (await caches.keys()).filter((k) => k.startsWith('living-world')).length;
+      localStorage.removeItem('lw-saved'); // leave the test browser as it was
+      return out;
+    });
+    check('saved data: a banner asks first, and nothing is kept without "Accept"', sv.banner && sv.open && sv.noConsent === 'no' && sv.noWorkers === 0 && sv.noSettings == null, JSON.stringify({ workers: sv.noWorkers }));
+    check('saved data: "Accept" keeps the site files and the settings; "No thanks" deletes them', sv.yesConsent === 'yes' && sv.yesWorkers >= 1 && sv.keptKeys > 10 && sv.afterWorkers === 0 && sv.afterCaches === 0,
+      `${sv.yesWorkers} service worker, ${sv.keptKeys} settings kept; after "No thanks": ${sv.afterWorkers} workers, ${sv.afterCaches} caches`);
+  }
+  { // the desert base: Imaad's models in place, and the drone flies down the ramp, through the floors and out
+    const bs = await page.evaluate(async () => {
+      const app = window.__app, B = app.base; if (!B) return null;
+      await Promise.race([B.ready, new Promise((r) => setTimeout(r, 30000))]);
+      const names = []; B.group.traverse((o) => { if (o.name) names.push(o.name); });
+      const L = B.levels, rp = B.ramp, sh = B.shaft, conf = app.city.underground?.confine;
+      const P = { x: rp.x0 - 4, y: L.surface + 1.5, z: rp.z }, step = (dx, dy, dz) => { const prev = { ...P }; P.x += dx; P.y += dy; P.z += dz; if (!conf(P, prev) && P.y < L.surface + 1.5) P.y = L.surface + 1.5; };
+      const toward = (tx, tz, ty, n) => { for (let i = 0; i < n; i++) { const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz); step(d > 0.3 ? dx / d * 0.3 : 0, Math.max(-0.08, Math.min(0.08, ty - P.y)), d > 0.3 ? dz / d * 0.3 : 0); } };
+      toward(rp.x1 + 6, rp.z, L.floors[0] + 1.6, 200); const top = { y: P.y - L.surface };
+      const sx = (sh.x0 + sh.x1) / 2, sz = (sh.z0 + sh.z1) / 2;
+      toward(sx, sz, L.floors[0] + 1.6, 300); toward(sx, sz, L.floors[2] + 1.4, 400); const deep = { y: P.y - L.surface };
+      toward(sx + 15, sz, L.floors[2] + 1.4, 200); const room = { y: P.y - L.surface, x: P.x - sx };
+      toward(sx, sz, L.floors[2] + 1.4, 200); toward(sx, sz, L.floors[0] + 1.6, 400); toward(rp.x1 + 3, rp.z, L.floors[0] + 1.6, 300); toward(rp.x0 - 8, rp.z, L.surface + 4, 300);
+      const out = { y: P.y - L.surface, x: P.x - rp.x0 };
+      return { names: names.filter((n) => /base/i.test(n)), top, deep, room, out, floors: L.floors.map((f) => f - L.surface) };
+    });
+    check('desert base: Imaad\'s surface, rooms, silo, tanks and turrets are in place', !!bs && ['baseSurface', 'baseRooms', 'baseSilo', 'baseTanks'].every((n) => bs.names.includes(n)), bs ? bs.names.join(', ') : 'no base');
+    check('desert base: the drone flies down the ramp, through the stairwell to the lowest floor, about it, and back out', !!bs && bs.top.y < bs.floors[0] + 2.5 && bs.top.y < -1 && bs.deep.y < bs.floors[2] + 2.5 && bs.room.x > 10 && bs.out.y > 1 && bs.out.x < -4,
+      bs ? `top floor ${bs.top.y.toFixed(1)} m, lowest ${bs.deep.y.toFixed(1)} m (floor at ${bs.floors[2].toFixed(1)}), across it ${bs.room.x.toFixed(0)} m, out at ${bs.out.y.toFixed(1)} m` : '');
+  }
+  { // Imaad's islands far out at sea
+    const il = await page.evaluate(async () => { const I = window.__app.islands; if (!I) return null; await Promise.race([I.ready, new Promise((r) => setTimeout(r, 30000))]);
+      const W = window.__app.W; return { n: I.placed.length, wet: I.placed.every((p) => W.h(p.x, p.z) < -2), far: I.placed.every((p) => Math.hypot(p.x, p.z) > 450) }; });
+    check('islands: three palm islets and the city island stand far out in the sea', !!il && il.n === 4 && il.wet && il.far, il ? JSON.stringify(il) : 'none');
+  }
+  { // passengers wait on the platforms by day and board when the train stops
+    const ps = await page.evaluate(() => {
+      const app = window.__app, Pg = app.passengers; if (!Pg) return null;
+      const st = app.railway.state, keep = { ...st }, S0 = Pg.stations[0];
+      Object.assign(st, { moving: true, station: -1 }); for (let i = 0; i < 40; i++) Pg.update(10, 12);
+      const before = S0.waiting, shownBefore = Pg.group.userData.shown;
+      Object.assign(st, { moving: false, station: 0 }); for (let i = 0; i < 12; i++) Pg.update(2, 12);
+      const during = S0.waiting, off = S0.alight.length;
+      Object.assign(st, keep);
+      return { before, during, off, shownBefore, stations: Pg.stations.length };
+    });
+    check('passengers wait on the platforms by day, board when the train stops and some get off', !!ps && ps.before >= 3 && ps.during < ps.before && ps.off >= 1 && ps.shownBefore >= ps.stations * 2,
+      ps ? `${ps.before} waiting, ${ps.during} left after the train has stood 24 s, ${ps.off} got off; ${ps.shownBefore} on ${ps.stations} platforms` : 'no passengers');
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));
@@ -350,8 +405,33 @@ if (ready) {
   const pos = () => page.evaluate(() => { const h = window.__app.fleet.heli[0]?.g.position; return [window.__app.railway.cars[0].matrix.elements[12], h ? h.x : NaN, h ? h.z : NaN]; });
   // wait for frames rather than seconds: software rendering can stall for a while
   const frames = (n) => page.evaluate((n) => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (f < n && performance.now() - t < 40000) requestAnimationFrame(tick); else res(f); }; requestAnimationFrame(tick); }), n);
+  await page.evaluate(() => { const a = window.__app; a.state.timeMode = 'custom'; a.state.hour = 12; for (const h of a.fleet.heli) if (!h.parked) { h.phase = 'loop'; h.rotor = 1; } }); // by day, in flight
+  await frames(3);
   const p1 = await pos(); const nf = await frames(20); const p2 = await pos();
   check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m over ${nf} frames`);
+  { // nobody works the crane or flies the helicopter from 20:00 to 06:00
+    const nr = await page.evaluate(async () => {
+      const a = window.__app, frames = (n) => new Promise((res) => { let f = 0; setTimeout(res, 40000); const tick = () => (++f < n ? requestAnimationFrame(tick) : res()); requestAnimationFrame(tick); });
+      const out = {}, cr = a.city.crane, h = a.fleet.heli.find((q) => !q.parked && q.pad);
+      a.state.hour = 22; if (cr) cr.rest = null; await frames(3);
+      out.craneNight = cr ? { rest: cr.rest, load: cr.load.visible, lamps: cr.lampMat.emissiveIntensity } : null;
+      a.state.hour = 12; if (cr) cr.rest = null; await frames(3);
+      out.craneDay = cr ? { rest: cr.rest, load: cr.load.visible } : null;
+      if (h) { // fly a whole evening and morning in steps of a tenth of a second
+        const keep = { phase: h.phase, rotor: h.rotor, s: h.s, p: h.g.position.toArray(), r: h.g.rotation.toArray() };
+        h.phase = 'loop'; h.rotor = 1; let t = 0, landedAt = null;
+        for (let i = 0; i < 6000 && h.phase !== 'down'; i++) { a.fleet.flyHeli(h, 0.1, t += 0.1, 21); if (h.phase === 'down' && landedAt == null) landedAt = i; }
+        const P = h.g.position; out.night = { phase: h.phase, rotor: h.rotor, off: Math.hypot(P.x - h.pad.x, P.z - h.pad.z), dy: P.y - h.pad.y, steps: landedAt };
+        for (let i = 0; i < 3000 && h.phase !== 'loop'; i++) a.fleet.flyHeli(h, 0.1, t += 0.1, 7);
+        out.morning = { phase: h.phase, y: h.g.position.y };
+        Object.assign(h, { phase: keep.phase, rotor: keep.rotor, s: keep.s }); h.g.position.fromArray(keep.p); h.g.rotation.fromArray(keep.r);
+      }
+      return out;
+    });
+    check('crane rests at night with its red lights on, and works by day', !!nr.craneNight && nr.craneNight.rest === 1 && !nr.craneNight.load && nr.craneDay.rest === 0 && nr.craneDay.load, JSON.stringify(nr.craneNight));
+    check('helicopter lands on the hospital pad for the night and flies again at 06:00', !!nr.night && nr.night.phase === 'down' && nr.night.rotor === 0 && nr.night.off < 1 && nr.night.dy < 0.3 && nr.morning.phase === 'loop',
+      nr.night ? `landed ${nr.night.off.toFixed(1)} m from the pad centre, rotor stopped; morning: ${nr.morning.phase}` : 'no helicopter with a pad');
+  }
   check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m over ${nf} frames`);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: process.env.SHOTS + '/smoke-overview.png', timeout: 240000 }); }
 }

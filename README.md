@@ -160,6 +160,47 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
   eases to its height so it never sticks. The sea's surface, which runs under the land, is hidden while
   the camera is below ground. The desert base's floors will use the same system.
 
+## Night rest, helipad and saved data
+
+- **Night rest:** nobody works the tower crane or the port gantry cranes from 20:00 to 06:00. The tower
+  crane eases to rest with the trolley in by the mast and the hook up, the load set down, and is left
+  free to turn slowly with the wind. At night red lights burn over the cab, on the trolley over the
+  hook, at the jib tip and on the counter-jib (`js/behaviours/crane.js`).
+- **Helipad:** at 20:00 the helicopter leaves its loop, flies to the pad on the hospital roof, comes
+  straight down onto it and its rotor runs down; at 06:00 the rotor runs up, it lifts straight off and
+  flies back to its loop. Green lights ring the pad at night (`js/behaviours/helicopter.js`).
+- **Saved data (`js/saved.js`, `sw.js`):** a banner asks once whether Living World may keep its files
+  and your settings on this device. With "Accept", a service worker serves the site's files from the
+  device on later visits (the page and the saved weather reading still try the network first), the
+  vehicle models are kept in the browser's cache, and the panels' settings come back next time. With
+  "No thanks", nothing is kept, and anything kept before is deleted. "Saved data" in World controls
+  asks again. Only the answer itself is remembered either way.
+
+## Military base in the desert, and passengers
+
+- **Military base (`js/base.js`):** Imaad's own desert base, mostly underground, with his turret
+  and tank. On the levelled sand stand his hangar, guard tower, tents, radar dish, entrance and
+  fence; two of his tanks are parked by the hangar (not firing) and two of his turrets stand on the
+  corners, turning slowly to watch. The world's own sand replaces the model's sand plate, so the base
+  meets the dunes without a step. Below are three floors: a ramp runs down from the surface to the
+  top floor, and an open stairwell joins the floors. The shell (floors, ceilings, walls, stairwell
+  and ramp) is built to his layout and sizes so the drone can fly down, through every floor and back
+  out, using the same underground system as the car park; the rooms' contents are his: barracks
+  bunks, command room, vehicles, the missile silo and the missile, which stands still. Nothing
+  fires. It stands inland in the desert, east of the railway, on a levelled 77 × 63 m site
+  (15 m to one unit of his model). "Military base" in Fly to goes there. His files are in `models/glb/` (light versions).
+- **Passengers (`js/passengers.js`):** people gather on each platform between trains (more by day,
+  few late at night), board one after another when the train stops, and a few get off and walk to
+  the back of the platform.
+
+## Islands far out at sea
+
+`js/islands.js` places Imaad's own models far out at sea: three palm islets and his round city
+island (beach, ring road, houses, glass towers, park, striped lighthouse, pier and boat). Each has a
+near version with every part and a far version with only the big shapes. At night the island's
+windows light by the same rule as the city's flats (the share that is on follows the hour) and the
+lighthouse lamp turns. The models' own spin and sun light from the export are not used.
+
 ## Village houses, bazaar, farmsteads and port
 
 - **Village houses** follow Imaad's photos of a KP village: reddish-brown brick or plastered walls (blue-grey or cream) on a low plinth, a concrete band at each floor, a flat roof with a low parapet and a pale coping, often a stair-head room or rebar stubs where a floor may come later, a courtyard with brick paving and a shut gate in front, or the house standing right on the lane. Every roof has solar panels on steel frames, tilted about 25 degrees and facing south, 4 to 16 a house (instanced). About one roof in five has a small round plastic water tank; the village has no big water towers. Houses go first along the real lanes, then more are built against them, side by side with their courtyards in line or back to back, so the village grows in joined clusters with shared walls and narrow paths between (about 230 houses). The ground between them is packed earth, with green only towards the fields. (They were once storybook houses with tiled gable roofs; Imaad asked for flat roofs with solar panels instead.)
@@ -450,6 +491,10 @@ js/city.js        buildings, places, bridges, flyover, port, ships
 js/village.js     village houses with solar panels, bazaar, power lines, window lights, mosque, hujra
 js/farmsteads.js  farmsteads up the river with fenced pens, channels and troughs
 js/underground.js car park ramps cut into the ground and lit decks below
+js/saved.js       saved-data banner, remembered settings (with sw.js, the service worker)
+js/base.js        military base in the desert (Imaad's base, turret and tank), flyable floors
+js/passengers.js  passengers on the station platforms
+js/islands.js     Imaad's palm islets and city island far out at sea
 js/beach.js       beach props: umbrellas, huts, lifeguard tower, boats, stall
 js/traffic.js     vehicles (left-hand traffic)
 js/creatures.js   13 species, body rigs and behaviour

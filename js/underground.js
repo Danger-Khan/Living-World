@@ -29,18 +29,26 @@ export function confine(P, prev) {
       if (P.y < r.floor(b) + EYE) P.y = r.floor(b) + EYE;
       return true;
     }
-    // inside box v: walls, floor and ceiling, except where a way leads through to the next box
+    // inside box v: walls, floor and ceiling, except where a way leads through to the next box.
+    // A way is on one side (a0, a1, b0 or b1), spans part of that side (from, to: along b for the
+    // a sides, along a for the b sides) and has a height window.
     const yIn = (w) => P.y > w.y0 + EYE - 0.2 && P.y <= w.y1 - PAD + 0.05;
-    const through = (side, along) => v.ways.some((w) => w.side === side && along > w.a0 + PAD && along < w.a1 - PAD && yIn(w));
+    const along = (side) => (side[0] === 'a' ? b : a);
+    const through = (side) => v.ways.some((w) => w.side === side && along(side) > w.a0 + PAD && along(side) < w.a1 - PAD && yIn(w));
     const walled = !v.open || P.y < v.wallTop + PAD;
     if (walled) {
-      if (a < v.a0 + PAD) a = v.a0 + PAD; if (a > v.a1 - PAD) a = v.a1 - PAD;
-      // heading for a way through but too high or low for it: ease to its height rather than stick
-      for (const w of v.ways) if (w.y1 < 1e8 && a > w.a0 + PAD && a < w.a1 - PAD && ((w.side === 'b0' && b < v.b0 + PAD + 1.5) || (w.side === 'b1' && b > v.b1 - PAD - 1.5))) {
-        if (P.y > w.y1 - PAD - 0.1) P.y = Math.max(w.y1 - PAD - 0.1, P.y - 0.25); if (P.y < w.y0 + EYE) P.y = w.y0 + EYE;
+      // heading for a way through but too high or low for it: ease to the nearest one's height rather than stick
+      const dist = { a0: a - v.a0, a1: v.a1 - a, b0: b - v.b0, b1: v.b1 - b }, was = { a0: pa - v.a0, a1: v.a1 - pa, b0: pb - v.b0, b1: v.b1 - pb };
+      let best = null;
+      for (const w of v.ways) if (w.y1 < 1e8 && dist[w.side] < PAD + 1.5 && dist[w.side] < was[w.side] - 0.005 && along(w.side) > w.a0 + PAD && along(w.side) < w.a1 - PAD) { // only while heading towards it
+        const off = P.y > w.y1 - PAD - 0.1 ? P.y - (w.y1 - PAD - 0.1) : P.y < w.y0 + EYE ? w.y0 + EYE - P.y : 0;
+        if (!best || off < best.off) best = { w, off };
       }
-      if (b < v.b0 + PAD && !through('b0', a)) b = v.b0 + PAD;
-      if (b > v.b1 - PAD && !through('b1', a)) b = v.b1 - PAD;
+      if (best) { const w = best.w; if (P.y > w.y1 - PAD - 0.1) P.y = Math.max(w.y1 - PAD - 0.1, P.y - 0.25); if (P.y < w.y0 + EYE) P.y = w.y0 + EYE; }
+      if (a < v.a0 + PAD && !through('a0')) a = v.a0 + PAD;
+      if (a > v.a1 - PAD && !through('a1')) a = v.a1 - PAD;
+      if (b < v.b0 + PAD && !through('b0')) b = v.b0 + PAD;
+      if (b > v.b1 - PAD && !through('b1')) b = v.b1 - PAD;
     }
     world(sp, a, b, P);
     const fl = v.floor(Math.min(v.b1, Math.max(v.b0, b))) + EYE; if (P.y < fl) P.y = fl;

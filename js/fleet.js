@@ -92,6 +92,7 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
   }
   // ---- helicopters ----
   const heli = [];
+  let padLights = null;
   if (geos.helicopter) {
     const [main, rest] = split(geos.helicopter, (p, i) => p.getY(i) > 3.49);
     const [tail, body] = split(rest, (p, i) => p.getX(i) > 0.4 && p.getZ(i) < -3.9);
@@ -110,13 +111,18 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
     const hm = new THREE.MeshStandardMaterial({ color: 0xf2f2ee });
     for (const [w, d, x] of [[0.6, 4, -1.2], [0.6, 4, 1.2], [2.4, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), hm); b.position.set(x, 0.09, 0); pad.add(b); }
+    // pad lights: green round the edge and a white light at the H, lit at night
+    const padLamp = new THREE.MeshStandardMaterial({ color: 0x0a200a, emissive: 0x30ff60, emissiveIntensity: 0 });
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), padLamp); l.position.set(Math.cos(a) * 6.0, 0.15, Math.sin(a) * 6.0); pad.add(l); }
+    padLights = padLamp;
     pad.add(disc, ring); pad.position.set(px, py, pz); group.add(pad);
     // the helicopter (caps.js allows one) flies a loop over the city and the coast
-    if (CAPS.helicopters > 0) { const L = HELI.SETTINGS.LOOP, flyer = make(), ln = lane(L.x, L.z, L.rx, L.rz, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: HELI.SETTINGS.SPEED_MS }); }
+    if (CAPS.helicopters > 0) { const L = HELI.SETTINGS.LOOP, flyer = make(), ln = lane(L.x, L.z, L.rx, L.rz, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: HELI.SETTINGS.SPEED_MS, pad: CAPS.helicopters > 1 ? null : { x: px, y: py, z: pz } }); } // it lands on the pad for the night
     if (CAPS.helicopters > 1) { const parked = make(); parked.g.position.set(px, py + 0.12, pz); parked.g.rotation.y = 0.6; heli.push({ ...parked, parked: true }); }
   }
   const app = { t: 0 };
-  function update(dt, t) {
+  function update(dt, t, hour = 12, night = 0) {
+    if (padLights) padLights.emissiveIntensity = night > 0.3 ? 3 : 0;
     for (const v of movers) {
       const sw = Math.sin(t * 0.9 + v.ph);
       if (v.fixed) { v.m.position.y = sw * v.bob; continue; }
@@ -136,7 +142,8 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
       });
       pod.im.instanceMatrix.needsUpdate = true;
     }
-    for (const h of heli) HELI.fly(h, dt, t, along); // js/behaviours/helicopter.js
+    for (const h of heli) HELI.fly(h, dt, t, along, hour); // js/behaviours/helicopter.js
   }
-  return { group, update, movers, heli };
+  // flyHeli: one step of the helicopter's flight, for the checks
+  return { group, update, movers, heli, flyHeli: (h, dt, t, hour) => HELI.fly(h, dt, t, along, hour) };
 }

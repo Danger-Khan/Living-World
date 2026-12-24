@@ -6,7 +6,7 @@ import { CITY, parkUniform, SEAFRONT, VILLAGE } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
-import { work as craneWork } from './behaviours/crane.js';
+import { work as craneWork, resting as craneResting } from './behaviours/crane.js';
 import { noGridUniform } from './world.js';
 import { buildUnderground } from './underground.js';
 
@@ -262,9 +262,15 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 4), new THREE.MeshStandardMaterial({ color: 0x222222 })); jib.add(cable);
     const load = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x8a5a2a })); jib.add(load);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 4), new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff2020, emissiveIntensity: 2 })); tip.position.set(48, 1, 0); jib.add(tip);
-    jib.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+    // red lights at night: over the cab (the control room), on the trolley over the hook, on the counter-jib
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2a1a, emissiveIntensity: 0 });
+    const lampGeo = new THREE.SphereGeometry(0.35, 6, 4);
+    const cabLamp = new THREE.Mesh(lampGeo, lampMat); cabLamp.position.set(0, 1.4, 0); jib.add(cabLamp);
+    const backLamp = new THREE.Mesh(lampGeo, lampMat); backLamp.position.set(-12, 1.2, 0); jib.add(backLamp);
+    const trolleyLamp = new THREE.Mesh(lampGeo, lampMat); trolleyLamp.position.set(14, 1.2, 0); jib.add(trolleyLamp);
+    jib.traverse((o) => { if (o.isMesh && o.material !== lampMat) { o.castShadow = true; } });
     group.add(jib);
-    anim.push({ t: 'crane', jib, cable, load, tip, h: mastH });
+    anim.push({ t: 'crane', jib, cable, load, tip, h: mastH, lampMat, trolleyLamp });
     label('Tower under construction', cx, G0 + floors * fh + 30, cz, 'construction');
     curList = solid;
     footprints.push([cx, cz, 14, 14]);
@@ -589,7 +595,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     // the crane jib turns, so it stays its own mesh
     const cr = anim.find((a) => a.t === 'crane');
     if (cr && kit.variants.crane_jib) {
-      for (const c of [...cr.jib.children]) if (c !== cr.cable && c !== cr.load && c !== cr.tip) c.visible = false;
+      for (const c of [...cr.jib.children]) if (c !== cr.cable && c !== cr.load && c !== cr.tip && c.material !== cr.lampMat) c.visible = false;
       for (const part of kit.variants.crane_jib.parts) { const mesh = new THREE.Mesh(part.geo, kit.materials[part.mat]); mesh.castShadow = true; cr.jib.add(mesh); }
     }
     return detailed.userData.tris;
@@ -619,14 +625,17 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   function update(dt, app) {
     const t = app.G.uTime.value;
     for (const a of anim) {
-      if (a.t === 'crane') craneWork(a, t); // js/behaviours/crane.js
+      if (a.t === 'crane') craneWork(a, t, app.hour ?? 12, app.G.uNight.value, dt); // js/behaviours/crane.js
       else if (a.t === 'bob') { a.m.position.y = Math.sin(t * 0.9 + a.ph) * a.amp; a.m.rotation.z = Math.sin(t * 0.7 + a.ph) * 0.03; }
-      else if (a.t === 'trolley') { a.m.position.z = a.z0 + (a.z1 - a.z0) * (0.5 + 0.5 * Math.sin(t * 0.15 + a.ph)); }
+      else if (a.t === 'trolley') { // port gantry cranes: parked at the quay end from 20:00 to 06:00
+        const target = craneResting(app.hour ?? 12) ? 1 : 0; if (a.rest == null) a.rest = target; a.rest += (target - a.rest) * Math.min(1, dt * 0.25);
+        a.m.position.z = (a.z0 + (a.z1 - a.z0) * (0.5 + 0.5 * Math.sin(t * 0.15 + a.ph))) * (1 - a.rest) + (a.z0 + 1) * a.rest;
+      }
       else if (a.t === 'ferry') { const ang = t * 0.012; a.m.position.set(a.cx + Math.cos(ang) * a.r, Math.sin(t) * 0.15, a.cz + Math.sin(ang) * a.r * 0.5); a.m.rotation.y = -ang + Math.PI; }
       else if (a.t === 'beam') { a.p.rotation.y = t * 0.8; a.b.material.opacity = app.G.uNight.value * 0.12; }
       else if (a.t === 'flag') { const p = a.mesh.geometry.attributes.position, b = a.mesh.userData.base; for (let i = 0; i < p.count; i++) { const dx = b[i * 3] - a.x0; p.setZ(i, b[i * 3 + 2] + Math.sin(t * 4 + dx * 1.5) * 0.12 * dx * app.G.uWind.value.z); } p.needsUpdate = true; }
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane') };
 }

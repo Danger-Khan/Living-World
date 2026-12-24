@@ -159,6 +159,11 @@ export function createWorld(seed, real = {}) {
       const target = ri.d < half ? bed : bank;
       h = lerp(h, Math.min(h, target), carve);
     }
+    for (const st of FLAT_SITES) {
+      const d = Math.hypot(x - st.x, z - st.z); if (d > st.r + st.blend || st.busy) continue;
+      if (st.h == null) { st.busy = true; st.h = W.height(st.x, st.z); st.busy = false; }
+      h = lerp(h, st.h, smoothstep(st.r + st.blend, st.r, d));
+    }
     return h;
   };
 
@@ -241,7 +246,12 @@ export const noGridUniform = { value: new THREE.Vector4(1e5, -1e5, 1e5, -1e5) };
 // half width, half length; the terrain is not drawn inside them, so what is built below shows through
 export const holeUniformA = { value: Array.from({ length: 6 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) };
 export const holeUniformB = { value: Array.from({ length: 6 }, () => new THREE.Vector2(0, 0)) };
-export function setGroundHoles(list) { list.slice(0, 6).forEach((h, i) => { holeUniformA.value[i].set(h.x, h.z, Math.cos(h.ry), Math.sin(h.ry)); holeUniformB.value[i].set(h.hw, h.hl); }); }
+const holeList = [];
+export function setGroundHoles(list) { holeList.push(...list); holeList.slice(0, 6).forEach((h, i) => { holeUniformA.value[i].set(h.x, h.z, Math.cos(h.ry), Math.sin(h.ry)); holeUniformB.value[i].set(h.hw, h.hl); }); } // adds to the openings already cut (up to 6)
+// level sites: the ground is flattened to the height at the centre within r, blending out over blend
+// metres (the desert base; later the airport)
+export const BASE = { x: -205, z: 135, r: 44, blend: 18, h: null }; // in the desert east of the railway
+export const FLAT_SITES = [BASE];
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
 function terrainShader(mat) {

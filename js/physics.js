@@ -73,6 +73,7 @@ export function buildCollision(ctx) {
   for (const f of village.footprints) if (f[4] !== -2) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
   for (const c of village.colliders || []) C.addOriented(c[0], c[1], c[2], c[3], c[4], c[5]);
   for (const c of city.underground?.colliders || []) C.addOriented(c[0], c[1], c[2], c[3], c[4], c[5]); // car park ramps
+  for (const c of ctx.base?.colliders || []) C.addBox(c[0], c[1], c[2], c[3], c[4]); // the desert base (the models' boxes are added as they load)
   for (const c of ctx.farms?.colliders || []) C.addBox(c[0], c[1], c[2], c[3], c[4]);
   for (const f of beach.footprints) C.addBox(f[0], f[1], Math.max(0.3, f[2] - 1.2), Math.max(0.3, f[3] - 1.2), 3);
   for (const f of seafront.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);

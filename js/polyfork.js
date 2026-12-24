@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { savedOk } from './saved.js';
 
 // Vehicles from the free Polyfork catalogue (https://github.com/lucas-martinic/polyfork-catalog),
 // linked from polyfork.dev, not copied into this repository (Polyfork's licence allows linking to the
@@ -12,7 +13,7 @@ const CACHE = 'living-world-models-v1';
 
 async function fetchCached(url) {
   try {
-    if ('caches' in window) {
+    if ('caches' in window && savedOk()) { // kept on the device only if the visitor accepted saved data
       const c = await caches.open(CACHE);
       const hit = await c.match(url); if (hit) return await hit.arrayBuffer();
       const res = await fetch(url, { mode: 'cors' }); if (!res.ok) throw new Error('HTTP ' + res.status);

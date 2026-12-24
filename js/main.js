@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { G } from './globals.js';
-import { createWorld, buildTerrain, lampUniform } from './world.js';
+import { createWorld, buildTerrain, lampUniform, BASE } from './world.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -29,6 +29,10 @@ import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
 import { Rain } from './rain.js';
 import { setupUI } from './ui.js';
+import { setupSaved } from './saved.js';
+import { buildBase } from './base.js';
+import { buildPassengers } from './passengers.js';
+import { buildIslands } from './islands.js';
 import { setupView } from './view.js';
 import { makeCuller } from './cull.js';
 const culler = makeCuller();
@@ -131,6 +135,9 @@ const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
 const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
 { const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
+// the military base in the desert, mostly underground (Imaad's base, turret and tank)
+const islands = buildIslands(); scene.add(islands.group); app.islands = islands; // Imaad's islands far out at sea
+const base = buildBase(W); scene.add(base.group); app.base = base; roadFoot.push([BASE.x, BASE.z, 2.6 * 15, 2.2 * 15]);
 // farmsteads up the river, with the farm animals in fenced pens
 const farms = buildFarmsteads(W, seed, [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...roadFoot]);
 scene.add(farms.group); app.farms = farms; roadFoot.push(...farms.footprints);
@@ -148,6 +155,7 @@ propLoad.done.then((g) => {
   // the railway and the train, ships, boats, dolphins and helicopters, and Imaad's trees
   app.railway = buildRailway(rail, W, geos, mat); scene.add(app.railway.group);
   app.crossings = buildCrossings(rail, app.railway); scene.add(app.crossings.group);
+  app.passengers = buildPassengers(rail, app.railway); scene.add(app.passengers.group); // people waiting on the platforms
   app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail }); scene.add(app.fleet.group);
   if (geos.cargo_ship) for (const m of city.oldShips || []) m.visible = false;
   app.scadTrees = vegetation.useScad(geos);
@@ -175,9 +183,10 @@ const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
 const tCol = performance.now();
-const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail, farms });
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail, farms, base });
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
+{ const n0 = base.colliders.length; base.ready.then(() => { for (const c of base.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the base's models block walkers once they load
 // instanced grass and crops round the camera
 const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) { scene.add(grass.group); grass.group.traverse((o) => o.layers.set(1)); } app.grass = grass; /* grass is left out of the water's mirror image (a whole second drawing of it) */ app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
 
@@ -372,6 +381,7 @@ function updateEnvironment(dt) {
   // night lights
   const nightF = 1 - THREE.MathUtils.smoothstep(sd.y, -0.06, 0.08);
   G.uLampGlow.value = nightF * (1 + 0.4 * wx.fog);
+  app.hour = loc.hour; // read by the crane and the helicopter, which rest from 20:00 to 06:00
   city.setNight(nightF, loc.hour); village.setNight(nightF, loc.hour); farms.setNight(nightF);
   if (!(app.litT > performance.now() - 2000)) { app.litT = performance.now(); try { villageLights(loc.hour); } catch (e) { /* the people are not made yet */ } } beach.setNight(nightF); seafront.setNight(nightF); signs.setNight(nightF);
   // lightning
@@ -441,12 +451,13 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value);
   water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
+  if (app.passengers) app.passengers.update(dt * (app.state.timeMode === "play" ? app.state.speed : 1), app.hour ?? 12); // in world time
   if (app.crossings) app.crossings.update(dt, G.uTime.value);
-  if (app.fleet) app.fleet.update(dt, app.G.uTime.value);
+  if (app.fleet) app.fleet.update(dt, app.G.uTime.value, app.hour ?? 12, app.G.uNight.value);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
   app.ui?.update(dt);
@@ -473,7 +484,7 @@ function frame() {
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { app.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   requestAnimationFrame(frame);
 }
-setupUI(app);
+setupUI(app); setupSaved(app); // the saved-data banner, and the settings kept from last time if accepted
 const minimap = buildMinimap(W, app, { city, village });
 const movement = setupView(app); // drone, follow and through-their-eyes views
 if (params.has('clean')) document.body.classList.add('clean');

@@ -20,7 +20,7 @@ const TOUR = {
   Overview: [[260, 180, 430], [40, 10, 40]], City: [[330, 90, 260], [220, 20, 90]], Port: [[300, 40, 330], [230, 6, 225]],
   Construction: [[290, 120, 170], [210, 60, 90]], Bazaar: [[245, 22, 150], [210, 5, 125]], Flyover: [[150, 18, 140], [190, 8, 110]],
   Village: [[-10, 40, 100], [-50, 5, 30]], Farms: [[-40, 45, 230], [-90, 5, 140]], River: [[90, 30, -40], [30, 5, -10]],
-  Forest: [[-160, 60, 80], [-240, 20, -60]], Mountains: [[-60, 150, -120], [-120, 80, -300]], Desert: [[-180, 60, 270], [-290, 20, 170]], Sea: [[60, 25, 330], [200, 2, 300]], Seafront: [[365, 18, 40], [318, 5, 95]],
+  Forest: [[-160, 60, 80], [-240, 20, -60]], Mountains: [[-60, 150, -120], [-120, 80, -300]], Desert: [[-180, 60, 270], [-290, 20, 170]], 'Military base': [[-150, 45, 200], [-205, 4, 135]], Sea: [[60, 25, 330], [200, 2, 300]], Seafront: [[365, 18, 40], [318, 5, 95]],
 };
 const SPECIES_UI = [['human', 'People'], ['cattle', 'Cattle'], ['sheep', 'Sheep'], ['goat', 'Goats'], ['water_buffalo', 'Water buffalo'], ['markhor', 'Markhor'], ['chital', 'Chital deer'],
   ['starling', 'Starlings'], ['gull', 'Gulls'], ['black_kite', 'Black kites'], ['flying_fox', 'Fruit bats'], ['indian_bullfrog', 'Indian bullfrogs'], ['asian_common_toad', 'Asian toads']];
@@ -37,7 +37,7 @@ export function setupUI(app) {
   const fxBox = $('#fx');
   FX.forEach(([k, name, tip], i) => {
     const el = document.createElement('label'); el.className = 'fx on'; el.title = tip;
-    el.innerHTML = `<input type="checkbox" checked data-k="${k}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span>${name}</span>`;
+    el.innerHTML = `<input type="checkbox" checked data-k="${k}" id="fx_${k}"><span class="n">${String(i + 1).padStart(2, '0')}</span><span>${name}</span>`;
     el.querySelector('input').addEventListener('change', (ev) => { app.setFx(k, ev.target.checked); el.classList.toggle('on', ev.target.checked); });
     fxBox.appendChild(el);
   });
