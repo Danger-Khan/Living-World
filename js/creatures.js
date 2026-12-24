@@ -49,6 +49,10 @@ const SPECIES = {
   indian_bullfrog: { rig: 'frog', len: 0.16, colors: [0x6b7a2a, 0x7a8a30, 0x5a6a26], size: [0.8, 1.2] },
   asian_common_toad: { rig: 'frog', len: 0.08, colors: [0x6a5038, 0x7a5a3e, 0x5a4432], toad: true, size: [0.8, 1.15] },
 };
+// how far away each kind of creature is still drawn (m), inside the haze; beyond FAR_UPDATE they are
+// updated four times less often
+const DRAW_DIST = { biped: 380, quad: 520, bird: 700, frog: 70 };
+const FAR_UPDATE = 220;
 const STATE_TEXT = {
   graze: 'grazing', walk: 'walking', run: 'running', lie: 'lying down, chewing the cud', stand: 'standing and watching', suckle: 'calf suckling its mother',
   wallow: 'wallowing in the river with only eyes and nostrils above water', browse: 'browsing leaves', rear: 'standing on hind legs to reach leaves', climb: 'climbing up rocks',
@@ -253,13 +257,27 @@ export class Creatures {
     const E = this.env(app);
     const bdt = dt * (app.state.timeMode === 'play' ? app.state.speed : 1);
     this.E = E;
+    // what the camera can see: creatures out of view or far away are not drawn, and those far from
+    // the camera think and move four times less often (with four times the time step), so the
+    // world carries on everywhere at a quarter of the cost where nobody is looking
+    const cam = app.camera, cp = cam.position, fr = this.frustum || (this.frustum = new THREE.Frustum()), sph = this.sph || (this.sph = new THREE.Sphere());
+    cam.updateMatrixWorld(); fr.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const fn = this.lodFrame = (this.lodFrame || 0) + 1;
     for (const id in this.species) {
       const S = this.species[id];
-      const rig = S.def.rig;
+      const rig = S.def.rig, drawDist = DRAW_DIST[rig] || 400;
       for (const a of S.agents) {
-        if (rig === 'bird') this.updateBird(S, a, dt, bdt, E);
-        else if (rig === 'frog') this.updateFrog(S, a, dt, bdt, E);
-        else this.updateGround(S, a, dt, bdt, E);
+        const dx = a.x - cp.x, dy = a.y - cp.y, dz = a.z - cp.z, d2 = dx * dx + dy * dy + dz * dz;
+        a._acc = (a._acc || 0) + dt; a._bacc = (a._bacc || 0) + bdt;
+        if (d2 > FAR_UPDATE * FAR_UPDATE && (fn + a.i) % 4 !== 0 && a !== this.hideAgent && a !== app.followAgent) { a._skip = true; }
+        else {
+          const sdt = Math.min(0.5, a._acc), sbdt = a._bacc * (sdt / a._acc); a._acc = 0; a._bacc = 0; a._skip = false;
+          if (rig === 'bird') this.updateBird(S, a, sdt, sbdt, E);
+          else if (rig === 'frog') this.updateFrog(S, a, sdt, sbdt, E);
+          else this.updateGround(S, a, sdt, sbdt, E);
+        }
+        sph.center.set(a.x, a.y, a.z); sph.radius = 4 * a.size + 2;
+        a._show = a.hidden <= 0.97 && a !== this.hideAgent && d2 < drawDist * drawDist && fr.intersectsSphere(sph);
       }
       this.render(S);
     }
@@ -269,7 +287,15 @@ export class Creatures {
   render(S) {
     const { m, m2, q, q2, e, v, s } = this; const P = S.parts, def = S.def;
     const t = this.app.G.uTime.value;
-    S.agents.forEach((a, i) => {
+    // only the creatures in view are drawn: they take the first instance slots, each slot keeps
+    // the colours of the creature in it, and the meshes draw just that many
+    const shown = S.agents.filter((a) => a._show), slots = S.slots || (S.slots = []);
+    let recolor = false;
+    shown.forEach((a, j) => { if (slots[j] !== a) { slots[j] = a; this.colorAgent(S, a, j); recolor = true; } });
+    slots.length = shown.length;
+    for (const k in P) { const im = P[k]; im.count = shown.length * im.userData.multi; im.visible = shown.length > 0; }
+    this.drawn = (this.drawn || 0) + shown.length;
+    shown.forEach((a, i) => {
       const hide = a.hidden > 0.97;
       const sc = a.size * (1 - a.hidden * 0.97);
       if (hide) { for (const k in P) for (let j = 0; j < P[k].userData.multi; j++) P[k].setMatrixAt(i * P[k].userData.multi + j, this.zero); return; }
@@ -369,7 +395,7 @@ export class Creatures {
         L('sac', 0, len * 0.18, len * 0.58, 0, 0, 0, 0, 0, 0, a.sac * 1.4 + 0.01, a.sac * 1.2 + 0.01, a.sac * 1.2 + 0.01);
       }
     });
-    for (const k in P) { P[k].instanceMatrix.needsUpdate = true; if (P[k].instanceColor) P[k].instanceColor.needsUpdate = true; }
+    for (const k in P) { P[k].instanceMatrix.needsUpdate = true; if (recolor && P[k].instanceColor) P[k].instanceColor.needsUpdate = true; }
   }
   setPart(P, name, mat, i, idx) {
     const im = P[name]; if (!im) return; // legs, arms and horns are stored several per animal

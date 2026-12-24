@@ -303,15 +303,17 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     lodT = -1; return n;
   }
   // near and far versions: every 0.4 s each tree goes to the near or the far copy of its chunk
-  const LOD2 = 90 * 90; let lodT = -1; const stats = { near: 0, far: 0 };
+  // trees beyond FAR_MAX (more from high up) are lost in the haze and not drawn at all
+  const LOD2 = 90 * 90, FAR_MAX = 650; let lodT = -1; const stats = { near: 0, far: 0, hidden: 0 };
   function update(cam, t) {
-    if (t - lodT < 0.4 && lodT >= 0) return; lodT = t; stats.near = 0; stats.far = 0;
-    const cx = cam.position.x, cz = cam.position.z;
+    if (t - lodT < 0.4 && lodT >= 0) return; lodT = t; stats.near = 0; stats.far = 0; stats.hidden = 0;
+    const cx = cam.position.x, cz = cam.position.z, fm = FAR_MAX + Math.max(0, cam.position.y) * 1.2, FAR2 = fm * fm;
     for (const L of lodSets) {
       const A = L.im.instanceMatrix.array, B = L.imFar.instanceMatrix.array, CA = L.im.instanceColor.array; let nN = 0, nF = 0;
       const CB = L.imFar.instanceColor ? L.imFar.instanceColor.array : (L.imFar.setColorAt(0, col), L.imFar.instanceColor.array);
       for (let i = 0; i < L.xz.length; i++) {
-        const dx = L.xz[i][0] - cx, dz = L.xz[i][1] - cz, near = dx * dx + dz * dz < LOD2;
+        const dx = L.xz[i][0] - cx, dz = L.xz[i][1] - cz, d2 = dx * dx + dz * dz, near = d2 < LOD2;
+        if (d2 > FAR2) { stats.hidden++; continue; }
         const m = L.mats.subarray(i * 16, i * 16 + 16), c = L.cols.subarray(i * 3, i * 3 + 3);
         if (near) { A.set(m, nN * 16); CA.set(c, nN * 3); nN++; } else { B.set(m, nF * 16); CB.set(c, nF * 3); nF++; }
       }

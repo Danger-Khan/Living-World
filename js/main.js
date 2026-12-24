@@ -29,7 +29,9 @@ import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
 import { Rain } from './rain.js';
 import { setupUI } from './ui.js';
-import { setupMovement } from './controls.js';
+import { setupView } from './view.js';
+import { makeCuller } from './cull.js';
+const culler = makeCuller();
 import { buildSigns } from './signs.js';
 import { buildCollision, Crowd } from './physics.js';
 import { buildGrass } from './grass.js';
@@ -49,7 +51,7 @@ Q.maxScale = Math.min(devicePixelRatio, isMobile ? 1.25 : 1.5);
 const seed = parseInt(params.get('seed') || '1984', 10);
 
 const app = { G, Q, qName: qParam, seed, state: { timeMode: 'live', hour: 12, doy: 172, speed: 60, weatherMode: 'live', labels: true, creatures: true, simUtc: Date.now() } };
-window.__app = app;
+window.__app = app; app.THREE = THREE; // for tests and the console
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -88,7 +90,7 @@ const W = createWorld(seed, realDem);
 app.W = W;
 const terrain = buildTerrain(W, Q.seg);
 scene.add(terrain);
-scene.add(buildSky());
+const skyMesh = buildSky(); scene.add(skyMesh);
 const water = buildWater(W, Q.refl);
 scene.add(water.sea, water.river);
 for (let i = 0; i < 48; i++) lampUniform.value.push(new THREE.Vector3(0, -100, 0));
@@ -133,6 +135,8 @@ const propFoot = props.filter((p) => !p.osm).map((p) => [p.x, p.z, Math.max(p.hw
 const propLoad = loadProps(props, W, city.G0); scene.add(propLoad.group);
 propLoad.done.then((g) => {
   app.propTris = g.userData.tris; app.propCount = props.length;
+  for (const im of g.children) culler.add(im, 420); // props: only the copies in view and within reach are drawn
+  setTimeout(() => app.retakeMap(), 1500); // the minimap's picture, once the models are in
   const geos = g.userData.geos || {}, mat = g.userData.mat;
   if (!mat) return;
   // the railway and the train, ships, boats, dolphins and helicopters, and Imaad's trees
@@ -357,8 +361,31 @@ function updateEnvironment(dt) {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let fpsAcc = 0, fpsN = 0, frameN = 0; app.fps = 0;
+// The minimap's picture: the world itself seen from straight above at midday, in clear weather,
+// without the sky, rain or creatures, drawn once the models are in (and again when asked)
+let mapShot = 0;
+app.retakeMap = () => { mapShot = 1; };
+function captureMap() {
+  const s = app.state, keep = { timeMode: s.timeMode, doy: s.doy, hour: s.hour, simUtc: s.simUtc, weatherMode: s.weatherMode };
+  Object.assign(s, { timeMode: 'custom', doy: 172, hour: 12, weatherMode: 'clear' }); updateEnvironment(0);
+  // the sea and river are left out (their mirror would show the sky) and painted in flat instead
+  const hide = [skyMesh, rain.mesh, creatures.group].filter(Boolean), was = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; });
+  const wet = [water.sea, scene.getObjectByName('river')].filter(Boolean), wetMat = wet.map((o) => o.material);
+  const flat = new THREE.MeshBasicMaterial({ color: 0x2c86ad }); wet.forEach((o) => { o.material = flat; });
+  const clear = renderer.getClearColor(new THREE.Color()), clearA = renderer.getClearAlpha(); renderer.setClearColor(0x2c86ad, 1);
+  const skip = water.sea.userData.skip; water.sea.userData.skip = true;
+  const R = minimap.range, cam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 3000); cam.position.set(0, 1500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.layers.enableAll();
+  const size = Math.min(512, renderer.domElement.width, renderer.domElement.height), pr = renderer.getPixelRatio();
+  renderer.setRenderTarget(null); renderer.setViewport(0, 0, size / pr, size / pr); renderer.setScissorTest(false);
+  renderer.render(scene, cam);
+  minimap.setPicture(renderer.domElement, 0, renderer.domElement.height - size, size, size);
+  renderer.setViewport(0, 0, renderer.domElement.width / pr, renderer.domElement.height / pr);
+  hide.forEach((o, i) => { o.visible = was[i]; }); water.sea.userData.skip = skip; renderer.setClearColor(clear, clearA); wet.forEach((o, i) => { o.material = wetMat[i]; }); flat.dispose();
+  Object.assign(s, keep); updateEnvironment(0);
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (mapShot === 1) { mapShot = 2; try { captureMap(); } catch (e) { console.warn('minimap picture', e); } }
   G.uTime.value += dt;
   const P = app.prof || (app.prof = { env: 0, sim: 0, render: 0, post: 0, n: 0 });
   let t0 = performance.now(); const tFrame = t0;
@@ -373,9 +400,9 @@ function frame() {
   // the sea follows the camera, so it never ends
   water.sea.position.set(Math.round(camera.position.x / 50) * 50, 0, Math.round(camera.position.z / 50) * 50);
   water.sea.updateMatrixWorld(); water.toSea.copy(water.sea.matrixWorld).invert();
-  controls.update(dt);
-  // the camera can't pass through buildings, walls or the ground: slide back along the wall it hit
-  {
+  if (app.view.mode === 'follow') controls.update(dt);
+  // the outside follow view can't pass through buildings, walls or the ground (the drone keeps itself out)
+  if (app.view.mode === 'follow') {
     const P = camera.position, g = W.h(P.x, P.z);
     if (P.y < g + 1.2) P.y = g + 1.2;
     const inside = (x, z, y) => { const t = collision.at(x, z); return t && y < W.h(x, z) + t + 0.8; };
@@ -386,8 +413,8 @@ function frame() {
     }
     camLast.copy(P);
   }
-  if (app.follow) app.follow(dt);
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
+  culler.update(camera); app.culled = culler.stats;
   city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
@@ -421,7 +448,7 @@ function frame() {
 }
 setupUI(app);
 const minimap = buildMinimap(W, app, { city, village });
-const movement = setupMovement(app);
+const movement = setupView(app); // drone, follow and through-their-eyes views
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');
 requestAnimationFrame(frame);

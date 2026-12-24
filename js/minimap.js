@@ -5,15 +5,15 @@
 import { CITY } from './world.js';
 
 export function buildMinimap(W, app, { city, village }) {
-  const S = 192, R = 420, el = document.createElement('div');
+  const S = 192, R = 420, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens
   el.id = 'minimap'; el.className = 'panel';
-  el.innerHTML = '<canvas width="' + S + '" height="' + S + '"></canvas><span class="mmN">N</span>';
+  el.innerHTML = '<canvas width="' + S * K + '" height="' + S * K + '"></canvas><span class="mmN">N</span>';
   document.body.appendChild(el);
-  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'); ctx.scale(K, K);
   const toPx = (x, z) => [(x + R) / (2 * R) * S, (z + R) / (2 * R) * S];
   // ---- the base map, drawn once ----
-  const base = document.createElement('canvas'); base.width = base.height = S;
-  const b = base.getContext('2d'), img = b.createImageData(S, S);
+  const base = document.createElement('canvas'); base.width = base.height = S * K;
+  const b = base.getContext('2d'), img = b.createImageData(S, S); const plain = document.createElement('canvas'); plain.width = plain.height = S;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const x = -R + (i + 0.5) / S * 2 * R, z = -R + (j + 0.5) / S * 2 * R, land = W.land(x, z), k = (j * S + i) * 4;
     let c;
@@ -31,7 +31,7 @@ export function buildMinimap(W, app, { city, village }) {
     }
     img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
   }
-  b.putImageData(img, 0, 0);
+  plain.getContext('2d').putImageData(img, 0, 0); b.imageSmoothingEnabled = true; b.drawImage(plain, 0, 0, S * K, S * K); b.scale(K, K);
   const line = (pts, color, w) => { b.strokeStyle = color; b.lineWidth = w; b.beginPath(); pts.forEach(([x, z], i) => { const [u, v] = toPx(x, z); i ? b.lineTo(u, v) : b.moveTo(u, v); }); b.stroke(); };
   // river
   line(W.river.pts, '#3a8fb0', 2);
@@ -50,7 +50,7 @@ export function buildMinimap(W, app, { city, village }) {
   let n = 0;
   function update() {
     if (++n % 3) return; // about 20 times a second is plenty
-    ctx.drawImage(base, 0, 0);
+    ctx.drawImage(base, 0, 0, S, S);
     let x = cam.position.x, z = cam.position.z;
     const off = Math.abs(x) > R || Math.abs(z) > R;
     x = Math.max(-R, Math.min(R, x)); z = Math.max(-R, Math.min(R, z));
@@ -64,14 +64,23 @@ export function buildMinimap(W, app, { city, village }) {
     ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(4.5, -4.5); ctx.lineTo(0, -2); ctx.lineTo(-4.5, -4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-  // tap or click to fly there, keeping the same view
+  // tap or click to send the drone there, still facing the same way
   cv.addEventListener('pointerdown', (ev) => {
     const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 * R - R, z = (ev.clientY - r.top) / r.height * 2 * R - R;
-    const dx = x - tgt.x, dz = z - tgt.z;
-    tgt.x += dx; tgt.z += dz; cam.position.x += dx; cam.position.z += dz;
-    const g = W.h(cam.position.x, cam.position.z); if (cam.position.y < g + 8) cam.position.y = g + 8;
-    app.follow = null; const fc = document.getElementById('followCard'); if (fc) fc.hidden = true;
+    const fx = tgt.x - cam.position.x, fz = tgt.z - cam.position.z, l = Math.hypot(fx, fz) || 1, g = W.h(x, z);
+    const back = 70, hgt = Math.max(g, 0) + 45;
+    app.view.flyTo([x - fx / l * back, hgt, z - fz / l * back], [x, Math.max(g, 0), z]);
+    const fc = document.getElementById('followCard'); if (fc) fc.hidden = true;
     ev.preventDefault(); ev.stopPropagation();
   });
-  return { update, el };
+  // the real picture of the world from above (made by main.js), softened: a little blur, calmer
+  // colours, a touch lighter, so the arrow stays easy to read. It replaces the drawn map.
+  function setPicture(src, sx, sy, sw, sh) {
+    b.save(); b.setTransform(1, 0, 0, 1, 0, 0);
+    b.filter = 'blur(0.8px) saturate(0.9) brightness(0.9) contrast(1.1)';
+    b.drawImage(src, sx, sy, sw, sh, 0, 0, S * K, S * K);
+    b.filter = 'none'; b.restore();
+    app.minimapPicture = true; n = 2;
+  }
+  return { update, el, setPicture, range: R };
 }

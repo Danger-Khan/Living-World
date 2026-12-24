@@ -12,6 +12,7 @@
 <div id="stage"></div>
 <div id="labelsLayer" hidden></div>
 <div id="osmcredit"></div>
+<div id="gpuHint" class="panel hint" hidden><span>This browser is drawing with the computer's built-in graphics chip. If the computer also has a separate graphics card, choose it for the browser in Windows Settings &gt; System &gt; Display &gt; Graphics (High performance), then reopen the page.</span> <button id="gpuHintX" class="mini">OK</button></div>
 <div id="loading"><div class="spin"></div><p id="loadmsg">Growing the world…</p></div>
 
 <header class="panel top" id="hud">
@@ -39,16 +40,21 @@
     <div class="row"><label class="chk"><input type="checkbox" id="labels" checked> Signboards</label><label class="chk"><input type="checkbox" id="creatures" checked> Creatures</label><label class="chk"><input type="checkbox" id="orbit"> Orbit</label></div>
     <b class="sub">Fly to</b>
     <div id="tour" class="btns"></div>
-    <p class="keys">Move: W A S D · Turn: Q E · Up: Space · Down: Ctrl · Faster: Shift · Zoom: + − or wheel or pinch · Drag to look</p>
-    <b class="sub">Follow a creature</b>
-    <div class="row"><select id="species"></select><button id="follow">Follow</button><button id="next">Next</button></div>
+    <b class="sub">Drone</b>
+    <div class="row"><label class="grow">Speed <input id="droneSpeed" type="range" min="1" max="5" step="1" value="3"></label></div>
+    <p class="keys">Fly: W A S D · Turn: Q E · Up: Space · Down: Ctrl · Faster: Shift · Speed: + − · Wheel: forward or back · Drag to look</p>
+    <b class="sub">See through their eyes, or follow</b>
+    <div class="row"><select id="species"></select></div>
+    <div class="row"><button id="eyes">Their eyes</button><button id="follow">Follow</button><button id="prev" title="Previous">‹</button><button id="next" title="Next">›</button></div>
   </div>
 </section>
 
 <section id="followCard" class="panel card" hidden>
   <b id="fcName"></b> <i id="fcSci"></i>
   <p id="fcState"></p>
-  <a id="fcSrc" target="_blank" rel="noopener"></a> <button id="unfollow" class="mini">Stop</button>
+  <p id="fcGone" class="dim" hidden></p>
+  <a id="fcSrc" target="_blank" rel="noopener"></a>
+  <div class="row fcBtns"><button id="fcPrev" class="mini">‹ Previous</button><button id="fcSwap" class="mini">Their eyes</button><button id="fcNext" class="mini">Next ›</button><button id="unfollow" class="mini">Back to drone</button></div>
 </section>
 
 <script type="module" src="js/main.js"></script>

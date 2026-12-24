@@ -23,12 +23,27 @@ Opening `index.html` straight from the file system will not work, because browse
 
 URL options: `?q=auto|low|medium|high` (default `auto`: render resolution adjusts itself to keep the frame rate up; phones get lighter world density), `?seed=1234` (a different world), `?clean` (hide the panels for screenshots), `?dpr=1` (fix the render scale).
 
-## Controls
+## Views and controls
 
-- **Keyboard:** W A S D move, Q and E turn, Space up, Ctrl down, Shift to go faster, + and - (or numpad + and -) zoom. Drag with the mouse to look around, scroll to zoom.
-- **Touch:** a joystick (bottom left) moves you, the buttons (bottom right) turn and go up or down, and dragging with one finger looks around.
-- The camera never moves by itself, except when you press **Follow** on a creature. Tick **Orbit** if you want a slow automatic turn.
+There are three views. The page opens in the **drone** view.
+
+- **Drone:** fly freely like a camera drone. It keeps some momentum, leans into turns, slides along walls instead of entering them, stays above the ground and never goes much higher than the mountain tops (about 70 m above the highest peak).
+- **Follow:** pick a creature or a vehicle in the list and press **Follow** to watch it from behind. **Previous** and **Next** jump to another of the same kind; any key or **Back to drone** returns to the drone.
+- **Through their eyes:** press **Eyes** to see from a person's, an animal's or a bird's eyes, or from a driver's seat, the train's cab or the helicopter. Drag to look around while it moves.
+
+Drone keys:
+
+- **Keyboard:** W A S D move, Q and E turn, Space up, Ctrl down, + and - change the speed (five steps, 4 to 72 m/s, also on the slider), Shift for a burst. Drag with the mouse to look around; the wheel pushes the drone forward or back.
+- **Touch:** a stick (bottom left) moves the drone, the buttons (bottom right) turn and go up or down, and dragging with one finger looks around.
+- The camera never moves by itself, except in Follow and Eyes. Tick **Orbit** if you want a slow automatic turn.
 - The world wraps around: fly far enough past one edge and you come back in from the other side, over an endless sea.
+- The minimap (top left) is a real picture of the world taken from straight above at midday when the page starts, softened a little. Click it to fly there.
+
+### Drawing only what is in view
+
+The views also keep the drawing cost down. People and animals, small props (stalls, posts, crates and the like) and far trees are only drawn when they are in front of the camera and within reach (props 420 m, people 380 m, animals 520 m, birds 700 m, frogs 70 m). Creatures far from the camera are moved every fourth frame instead of every frame. The ground and the buildings are still all built when the page starts; what changes is what is drawn each frame. Measured at fixed spots (medium quality): a village lane went from 158 draw calls and 1.28 M triangles to 123 calls and 0.52 M; a station platform from 93 calls and 0.81 M to 59 calls and 0.36 M. The smoke test checks these limits at fixed spots, so a change that makes the drawing heavier shows up as a failure.
+
+If the page sees the computer's built-in graphics chip in use (Intel HD, UHD or Iris), it shows a short hint on choosing the separate graphics card for the browser, once.
 
 ## The 11 shader effects
 
@@ -410,7 +425,8 @@ js/astro.js       Peshawar sun and moon positions, local time
 js/season.js      seasons and climate averages
 js/weather.js     live Open-Meteo weather and fallback
 js/ui.js          panels, fly-to, follow camera
-js/controls.js    WASD, Q/E, Space/Ctrl and touch movement
+js/view.js        drone, follow and through-their-eyes views; WASD, Q/E, Space/Ctrl and touch
+js/cull.js        draws only the props in view and within reach
 js/signs.js       place-name signboards (one texture atlas)
 js/seafront.js    sea wall, green belt, walkway and rock armour
 js/osmcity.js     builds streets, land use and buildings from OpenStreetMap data

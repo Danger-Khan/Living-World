@@ -22,7 +22,8 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/ERR_TUNNEL|net::|Failed to load resource|open-meteo|polyfork/i.test(m.text())) errors.push(m.text()); });
 
 const results = [];
-const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); };
+const T0 = Date.now();
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (process.env.PROGRESS) console.error(`[${((Date.now() - T0) / 1000).toFixed(0)}s] ${ok ? 'ok' : 'FAIL'} ${name}${ok ? '' : '  (' + detail + ')'}`); };
 const t0 = Date.now();
 await page.goto(url, { waitUntil: 'load', timeout: 120000 });
 const ready = await page.waitForFunction(() => document.body.classList.contains('ready') && window.__app, null, { timeout: 180000 }).then(() => true, () => false);
@@ -204,6 +205,47 @@ if (ready) {
     check('no rain unless rain is measured', wt.codeNoMm.rain === 0 && wt.codeNoMm.kind !== 'Rain' && wt.drizzle.rain > 0 && wt.drizzle.rain <= 0.3 && wt.obsDry.rain === 0 && wt.realRain.rain > 0.5 && wt.typicalWet === 0,
       `rain code with 0 mm: ${wt.codeNoMm.kind}; drizzle 0.3 mm: ${wt.drizzle.rain.toFixed(2)}; airport says dry: ${wt.obsDry.rain}; 2 mm: ${wt.realRain.rain.toFixed(2)}; typical climate rainy days: ${wt.typicalWet}`);
   }
+  { // views: drone by default, through their eyes, follow; the drone keeps out of buildings and under its ceiling
+    const vw = await page.evaluate(async () => {
+      const app = window.__app, V = app.view, W = app.W, C = app.collision, cam = app.camera, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const frames = (n) => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (f < n && performance.now() - t < 30000) requestAnimationFrame(tick); else res(f); }; requestAnimationFrame(tick); });
+      const out = { start: V.mode };
+      const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+      // through a person's eyes
+      document.querySelector('#species').value = 'human'; document.querySelector('#eyes').click(); await frames(6);
+      const a = V.subject.agent; out.eyes = { mode: V.mode, dist: Math.hypot(cam.position.x - a.x, cam.position.z - a.z), above: cam.position.y - W.h(cam.position.x, cam.position.z) };
+      document.querySelector('#species').value = 'train'; document.querySelector('#follow').click(); await frames(4); out.follow = { mode: V.mode, kind: V.kind };
+      document.querySelector('#unfollow').click(); await frames(2); out.back = V.mode;
+      // fly at a building at street level for a while: never inside it, never under the ground
+      const L = app.city.lots.find((l) => l.h > 8) || app.city.lots[0];
+      V.set([L.x + L.w / 2 + 12, W.h(L.x + L.w / 2 + 12, L.z) + 2, L.z], [L.x, W.h(L.x, L.z) + 2, L.z]);
+      let inside = 0, under = 0; key('KeyW', true);
+      for (let k = 0; k < 20; k++) { await frames(2); const P = cam.position, t = C.at(P.x, P.z), g = W.h(P.x, P.z); if (t && P.y < g + t) inside++; if (P.y < Math.max(g, 0) + 1) under++; }
+      key('KeyW', false); out.wall = { inside, under };
+      // climb for a long time: stays near the ceiling
+      key('Space', true); V.setLevel(4); for (let k = 0; k < 15; k++) { V.vel.y = 300; await frames(2); } key('Space', false); V.setLevel(2);
+      out.ceiling = { y: cam.position.y, max: V.ceiling + 25 };
+      // what is drawn at a village lane: creatures and props only in view, far trees left out
+      const lp = app.village.lanePts[Math.floor(app.village.lanePts.length / 3)], y = W.h(lp[0], lp[1]);
+      V.set([lp[0], y + 1.7, lp[1]], [lp[0] - 30, y + 1.5, lp[1] - 20]); await wait(1500); await frames(6);
+      let creatures = 0; for (const id in app.creatures.species) creatures += app.creatures.species[id].agents.length;
+      out.lane = { calls: app.calls, tris: app.tris, crDrawn: Object.values(app.creatures.species).reduce((n, S) => n + (S.slots?.length || 0), 0), creatures, props: app.culled, treesHidden: app.vegetation?.lodStats?.hidden };
+      V.set([0, 420, 320], [0, 0, 0]); await wait(1500); await frames(6); out.top = { calls: app.calls, tris: app.tris };
+      out.map = !!app.minimapPicture;
+      return out;
+    });
+    check('opens in the drone view', vw.start === 'drone', vw.start);
+    check('through their eyes: at a person\'s eye height', vw.eyes.mode === 'eyes' && vw.eyes.dist < 2 && vw.eyes.above > 0.8 && vw.eyes.above < 2.5, `${vw.eyes.dist.toFixed(2)} m from them, ${vw.eyes.above.toFixed(2)} m up`);
+    check('follow a vehicle from outside, then back to the drone', vw.follow.mode === 'follow' && vw.follow.kind === 'train' && vw.back === 'drone', `${vw.follow.mode} ${vw.follow.kind}, then ${vw.back}`);
+    check('the drone never enters a building or the ground', vw.wall.inside === 0 && vw.wall.under === 0, `${vw.wall.inside} times inside, ${vw.wall.under} under the ground`);
+    check('the drone stays under its ceiling', vw.ceiling.y <= vw.ceiling.max + 0.5, `${vw.ceiling.y.toFixed(0)} m, ceiling ${vw.ceiling.max.toFixed(0)} m`);
+    check('only what is in view is drawn', vw.lane.crDrawn < vw.lane.creatures && vw.lane.props && vw.lane.props.shown < vw.lane.props.total,
+      `creatures ${vw.lane.crDrawn} of ${vw.lane.creatures}, props ${vw.lane.props?.shown} of ${vw.lane.props?.total}, trees past 650 m left out ${vw.lane.treesHidden} (none that far from here)`);
+    // steady speed limits at fixed spots (draw calls and triangles don't depend on how fast this machine is)
+    check('drawing cost at a village lane within limits', vw.lane.calls <= 160 && vw.lane.tris <= 750000, `${vw.lane.calls} draw calls (limit 160), ${(vw.lane.tris / 1e6).toFixed(2)} M triangles (limit 0.75 M)`);
+    check('drawing cost from the drone ceiling within limits', vw.top.calls <= 320 && vw.top.tris <= 1600000, `${vw.top.calls} draw calls (limit 320), ${(vw.top.tris / 1e6).toFixed(2)} M triangles (limit 1.6 M)`);
+    check('minimap shows the picture of the world from above', vw.map);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));
@@ -216,6 +258,24 @@ if (ready) {
   check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m over ${nf} frames`);
   check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m over ${nf} frames`);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: process.env.SHOTS + '/smoke-overview.png', timeout: 240000 }); }
+}
+{ // phone: the move stick appears and moves the drone (main page closed first, so one world runs at a time)
+  await page.close();
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, hasTouch: true, isMobile: true });
+  const ph = await ctx.newPage(); ph.on('pageerror', (e) => errors.push('phone: ' + e.message));
+  await ph.goto(url, { waitUntil: 'load', timeout: 120000 });
+  const ok = await ph.waitForFunction(() => document.body.classList.contains('ready') && window.__app, null, { timeout: 180000 }).then(() => true, () => false);
+  const r = ok ? await ph.evaluate(async () => {
+    const joy = document.querySelector('#joy'); if (!joy) return { stick: false };
+    const app = window.__app, p0 = app.camera.position.clone(), b = joy.getBoundingClientRect();
+    const t = (x, y) => new Touch({ identifier: 7, target: joy, clientX: x, clientY: y });
+    joy.dispatchEvent(new TouchEvent('touchstart', { touches: [t(b.x + b.width / 2, b.y + 5)], changedTouches: [t(b.x + b.width / 2, b.y + 5)], bubbles: true, cancelable: true }));
+    await new Promise((res) => { let f = 0; setTimeout(res, 40000); const tick = () => (++f < 12 ? requestAnimationFrame(tick) : res()); requestAnimationFrame(tick); });
+    joy.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t(b.x + b.width / 2, b.y + 5)], bubbles: true }));
+    return { stick: true, moved: app.camera.position.distanceTo(p0) };
+  }) : { stick: false };
+  check('phone: the move stick flies the drone', r.stick && r.moved > 0.2, r.stick ? `moved ${r.moved.toFixed(1)} m` : 'no stick');
+  await ctx.close();
 }
 check('no errors in the page', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();

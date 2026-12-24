@@ -24,7 +24,8 @@ const TOUR = {
 };
 const SPECIES_UI = [['human', 'People'], ['cattle', 'Cattle'], ['sheep', 'Sheep'], ['goat', 'Goats'], ['water_buffalo', 'Water buffalo'], ['markhor', 'Markhor'], ['chital', 'Chital deer'],
   ['starling', 'Starlings'], ['gull', 'Gulls'], ['black_kite', 'Black kites'], ['flying_fox', 'Fruit bats'], ['indian_bullfrog', 'Indian bullfrogs'], ['asian_common_toad', 'Asian toads']];
-const FOLLOW_DIST = { human: 6, cattle: 9, sheep: 6, goat: 6, water_buffalo: 10, markhor: 8, chital: 8, starling: 14, gull: 8, black_kite: 14, flying_fox: 6, indian_bullfrog: 1.4, asian_common_toad: 1 };
+const VEHICLES_UI = [['car', 'Cars'], ['taxi', 'Taxis'], ['rickshaw', 'Rickshaws'], ['bus', 'Buses'], ['truck', 'Trucks'], ['train', 'The train'], ['boat', 'Fishing boats'], ['ship', 'The cargo ship'], ['helicopter', 'The helicopter']];
+const KIND_NAME = Object.fromEntries(VEHICLES_UI.map(([k, n]) => [k, { car: 'Car', taxi: 'Taxi', rickshaw: 'Auto-rickshaw', bus: 'Bus', truck: 'Truck', train: 'Train', boat: 'Fishing boat', ship: 'Cargo ship', helicopter: 'Helicopter' }[k]]));
 
 export function setupUI(app) {
   const $ = (s) => document.querySelector(s);
@@ -60,8 +61,7 @@ export function setupUI(app) {
   document.querySelectorAll('.collapse').forEach((b) => b.addEventListener('click', () => b.closest('.panel').classList.toggle('closed')));
   // tour
   const tourBox = $('#tour');
-  let fly = null;
-  const flyTo = (pos, tgt) => { app.follow = null; $('#followCard').hidden = true; fly = { t: 0, p0: app.camera.position.clone(), t0: app.controls.target.clone(), p1: new THREE.Vector3(...pos), t1: new THREE.Vector3(...tgt) }; };
+  const flyTo = (pos, tgt) => { $('#followCard').hidden = true; app.view.flyTo(pos, tgt); };
   const P = app.city.places;
   if (P.port) TOUR.Port = [[P.port.cx - 45, 32, P.port.cz + 75], [P.port.cx, 6, P.port.cz + 10]];
   if (P.markets[0]) TOUR.Bazaar = [[P.markets[0].x + 28, 30, P.markets[0].z + 34], [P.markets[0].x, 4, P.markets[0].z]];
@@ -73,27 +73,21 @@ export function setupUI(app) {
   app.flyTo = flyTo;
   // follow a creature
   const sel = $('#species');
-  SPECIES_UI.forEach(([id, name]) => { const o = document.createElement('option'); o.value = id; o.textContent = name; sel.appendChild(o); });
-  let followIdx = 0;
-  const startFollow = (step = 0) => {
-    const list = app.creatures.agentsOf(sel.value); if (!list.length) return;
-    // prefer one that is out and about right now
-    let tries = 0; followIdx = (followIdx + step + list.length) % list.length;
-    while (tries++ < list.length && list[followIdx].hidden > 0.5) followIdx = (followIdx + 1) % list.length;
-    const a = list[followIdx]; const dist = FOLLOW_DIST[sel.value] || 8;
-    fly = null; $('#followCard').hidden = false;
-    const off = new THREE.Vector3(dist, dist * 0.6, dist);
-    app.camera.position.set(a.x, a.y, a.z).add(off); app.controls.target.set(a.x, a.y + 0.5, a.z);
-    app.follow = () => {
-      const t = new THREE.Vector3(a.x, a.y + Math.min(1, dist * 0.08), a.z);
-      const delta = t.clone().sub(app.controls.target); app.controls.target.add(delta); app.camera.position.add(delta);
-    };
-    app.followAgent = a;
+  const grp = (label, list) => { const g = document.createElement('optgroup'); g.label = label; list.forEach(([id, name]) => { const o = document.createElement('option'); o.value = id; o.textContent = name; g.appendChild(o); }); sel.appendChild(g); };
+  grp('Creatures', SPECIES_UI); grp('Vehicles', VEHICLES_UI);
+  // through their eyes, or from outside; previous and next jump between them
+  const watch = (mode, step = 0) => {
+    const V = app.view; if (!V.watch(sel.value, mode || (V.mode === 'drone' ? 'follow' : V.mode), step)) return;
+    $('#followCard').hidden = false; $('#fcSwap').textContent = V.mode === 'eyes' ? 'From outside' : 'Their eyes'; infoT = 0; // show the new one's card at once
   };
-  $('#follow').onclick = () => startFollow(0);
-  $('#next').onclick = () => startFollow(1);
-  $('#unfollow').onclick = () => { app.follow = null; app.followAgent = null; $('#followCard').hidden = true; };
-  sel.onchange = () => { followIdx = 0; if (app.follow) startFollow(0); };
+  $('#eyes').onclick = () => watch('eyes');
+  $('#follow').onclick = () => watch('follow');
+  $('#next').onclick = () => watch(null, 1); $('#prev').onclick = () => watch(null, -1);
+  $('#fcNext').onclick = () => watch(null, 1); $('#fcPrev').onclick = () => watch(null, -1);
+  $('#fcSwap').onclick = () => { app.view.setMode(app.view.mode === 'eyes' ? 'follow' : 'eyes'); $('#fcSwap').textContent = app.view.mode === 'eyes' ? 'From outside' : 'Their eyes'; };
+  $('#unfollow').onclick = () => { app.view.drone(); $('#followCard').hidden = true; };
+  sel.onchange = () => { if (app.view.mode !== 'drone') watch(app.view.mode); };
+  $('#droneSpeed').oninput = (e) => app.view.setLevel(+e.target.value - 1);
   // place labels
   const labelBox = $('#labelsLayer');
   const all = [...app.city.labels, ...app.village.labels, ...(app.beach?.labels || []), { name: 'River', x: 30, y: 12, z: -20, kind: 'nature' }, { name: 'Forest', x: -250, y: 50, z: -60, kind: 'nature' },
@@ -103,10 +97,6 @@ export function setupUI(app) {
   let infoT = 0;
   app.ui = {
     update(dt) {
-      if (fly) {
-        fly.t = Math.min(1, fly.t + dt / 2.2); const e = fly.t < 0.5 ? 2 * fly.t * fly.t : 1 - Math.pow(-2 * fly.t + 2, 2) / 2;
-        app.camera.position.lerpVectors(fly.p0, fly.p1, e); app.controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.t >= 1) fly = null;
-      }
       if (false) for (const L of labelEls) {
         v.copy(L.v).project(app.camera);
         const dist = app.camera.position.distanceTo(L.v);
@@ -130,13 +120,26 @@ export function setupUI(app) {
       setText('#fps', `${Math.round(app.fps)} fps`); const stOn = app.showStats; setText('#gpu', stOn
         ? `CPU ${Math.round(app.cpuMs || 0)} ms · frame ${Math.round(app.frameMs || 0)} ms · ${app.calls} draws · ${((app.tris || 0) / 1e6).toFixed(2)} M tris · scale ${(app.renderScale || 1).toFixed(2)}${app.qStep ? ' · step ' + app.qStep + ': ' + app.qStepName : ''} · ${app.gpu || ''}`
         : `${app.gpu || ''}${app.qStep ? ' · saving speed: ' + app.qStepName : ''}`);
-      if (app.followAgent) {
-        const d = app.creatures.describe(app.followAgent);
-        $('#fcName').textContent = d.name; $('#fcSci').textContent = d.sci; $('#fcState').textContent = d.state;
-        const a = $('#fcSrc'); a.href = d.source; a.textContent = d.source ? 'Behaviour source' : '';
+      const V = app.view;
+      if (V && V.mode !== 'drone' && V.subject) {
+        if (app.followAgent) {
+          const d = app.creatures.describe(app.followAgent);
+          $('#fcName').textContent = d.name; $('#fcSci').textContent = d.sci; $('#fcState').textContent = d.state;
+          const a = $('#fcSrc'); a.href = d.source; a.textContent = d.source ? 'Behaviour source' : '';
+        } else {
+          const sp = V.subject.speed ? V.subject.speed() : 0;
+          $('#fcName').textContent = KIND_NAME[V.kind] || V.kind; $('#fcSci').textContent = ''; $('#fcState').textContent = sp > 0.01 ? 'under way' : 'standing still'; $('#fcSrc').textContent = '';
+        }
+        // gone indoors, asleep or hiding: say so, and offer the next one
+        const g = $('#fcGone'); g.hidden = !V.gone;
+        if (V.gone) g.textContent = V.kind === 'human' ? 'Gone indoors for now. Press Next for someone who is out.' : 'Out of sight for now (hiding or resting). Press Next for another.';
       }
     },
   };
+  // a short hint when the browser draws on a built-in graphics chip (Intel HD, UHD, Iris...)
+  if (/Intel|Iris|UHD|HD Graphics/i.test(app.gpu || '') && !localStorage.getItem('gpuHintSeen')) {
+    $('#gpuHint').hidden = false; $('#gpuHintX').onclick = () => { $('#gpuHint').hidden = true; try { localStorage.setItem('gpuHintSeen', '1'); } catch (e) {} };
+  }
   document.body.dataset.time = S.timeMode;
   if (innerWidth < 760) document.querySelectorAll('#fxPanel, #ctrl').forEach((p) => p.classList.add('closed'));
 }
