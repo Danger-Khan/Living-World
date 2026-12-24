@@ -55,6 +55,29 @@ start to move. The machines' routes and models stay in `js/traffic.js`, `js/flee
 - Every animal also has its own small timing shift (up to about half an hour) and its own bout
   length factor, so no two act exactly alike.
 
+## What the creature files can read
+
+Each decide function gets `E`, the world's clock and weather this moment:
+
+- `E.h`: hour of the day (0 to 24). `E.rise`, `E.set`: sunrise and sunset hours today.
+- `E.sinceRise`: hours since sunrise (negative before it). `E.toSet`: hours until sunset
+  (negative after it). `E.sinceSet`: hours since sunset. `E.day`: true while the sun is up.
+- `E.month`: 1 = January ... 12 = December. `E.monsoon`: June to September. `E.winter`:
+  November to March. `E.friday`: true on Fridays.
+- `E.temp`: °C. `E.rain`: 0 (dry) to 1 (heavy).
+
+## People's moods and energy
+
+Every person has energy (0 to 1), a mood (calm, lively, tired, irritable, focused), how much they
+like company (`sociability`), how easily heat, rain and crowds upset them (`temper`), and women a
+liking for staying in (`homebody`). In `updateMood()` in the two human files, the energy changes
+are for `ENERGY_HOURS` hours of an activity (1 hour as set): work drains it, sitting, praying and
+time at home restore it, and a night at home fills it up. Below 0.28 to 0.3 a person is tired.
+`STREAK_CAP` breaks up long runs of the same activity.
+
+When someone goes `home`, they walk to the door of the nearest building to where they spend the
+day (a village house's own door, or a city building's wall) and fade out there.
+
 ## How many there are
 
 The numbers of each creature and machine are in `js/caps.js`, not here.

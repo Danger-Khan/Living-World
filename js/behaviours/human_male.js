@@ -24,7 +24,9 @@ export const SETTINGS = {
   PORT_FROM: 7, PORT_TO: 19,           // port shifts
   BEACH_DRIZZLE_MAX: 0.3,              // beachgoers head home above this rain level
   BEACH_WADE_MIN_C: 19,                // skip wading when cooler than this
-  STREAK_CAP: 3,                       // prevents getting stuck in one activity too long
+  STREAK_CAP: 3,
+  ENERGY_HOURS: 1,                     // the energy changes in updateMood() are for this many hours of
+                                       // the activity: a short bout changes energy less, a long one more                       // prevents getting stuck in one activity too long
 };
 const K = SETTINGS;
 // the old sleep check, kept only to compare with earlier versions: it kept anyone whose bedtime
@@ -45,13 +47,15 @@ function ensurePersona(a, r) {
 
 function updateMood(a, E, r, cold, hot, wet) {
   const prev = a.state;
+  const f = Math.min(4, (a.lastDur ?? 900) / 3600 / K.ENERGY_HOURS); // share of the setting's hours this bout took
   const dtH = 0.25; // approximate check step for lightweight drift
 
   // Energy drains during active work/commute/rain, recovers while sleeping/sitting/home
-  if (prev === 'home' && E.day === false) a.energy = Math.min(1, a.energy + 0.22);
-  else if (prev === 'sit' || prev === 'rest' || prev === 'pray') a.energy = Math.min(1, a.energy + 0.08);
-  else if (prev === 'work' || prev === 'commute' || prev === 'wade') a.energy = Math.max(0.05, a.energy - 0.09);
-  else a.energy = Math.max(0.1, a.energy - dtH * 0.14);
+  if (prev === 'home' && E.day === false) a.energy = Math.min(1, a.energy + 0.22 * f);
+  else if (prev === 'home') a.energy = Math.min(1, a.energy + 0.1 * f); // a rest indoors by day, as for women
+  else if (prev === 'sit' || prev === 'rest' || prev === 'pray') a.energy = Math.min(1, a.energy + 0.08 * f);
+  else if (prev === 'work' || prev === 'commute' || prev === 'wade') a.energy = Math.max(0.05, a.energy - 0.09 * f);
+  else a.energy = Math.max(0.1, a.energy - dtH * 0.14 * f);
 
   // Streak tracking so agents naturally vary routines
   if (a.lastState === prev) a.streak = (a.streak || 0) + 1;
@@ -65,9 +69,11 @@ function updateMood(a, E, r, cold, hot, wet) {
   else if (r() < 0.2) a.mood = 'calm';
 }
 
-function pick(r, state, minS, maxS, scale = 1) {
+function pick(r, state, minS, maxS, scale = 1, a = null) {
   const dur = rnd(r, minS, maxS) * scale;
-  return [state, Math.max(15, Math.round(dur))];
+  const s = Math.max(15, Math.round(dur));
+  if (a) a.lastDur = s; // remembered so the next mood update knows how long this bout lasted
+  return [state, s];
 }
 
 // bedtime and waking time for one person, drawn once when they are made
@@ -100,7 +106,7 @@ export function decide(a, E) {
     ? h > a.sleepAt - 24 * (a.sleepAt > 24) || (h < a.wakeAt)
     : isAsleep(a, h);
   if (asleep && !(a.role === 'driver' && r() < K.DRIVER_AWAKE_AT_NIGHT)) {
-    return pick(r, 'home', K.ASLEEP_CHECK_S[0], K.ASLEEP_CHECK_S[1], 1);
+    return pick(r, 'home', K.ASLEEP_CHECK_S[0], K.ASLEEP_CHECK_S[1], 1, a);
   }
 
   // Friday midday and sunset prayers (more likely when calm/lively, less when exhausted)
@@ -110,105 +116,105 @@ export function decide(a, E) {
     let chance = fridayPrayer ? Math.min(0.88, K.PRAYER_SHARE + K.PRAYER_FRIDAY_BOOST) : K.PRAYER_SHARE;
     if (a.mood === 'calm' || a.mood === 'lively') chance += 0.08;
     if (tired) chance -= 0.18;
-    if (r() < chance) return pick(r, 'pray', K.PRAYER_S[0], K.PRAYER_S[1], moodScale);
+    if (r() < chance) return pick(r, 'pray', K.PRAYER_S[0], K.PRAYER_S[1], moodScale, a);
   }
 
   // Weather reaction: irritable/temperamental men head home faster in heavy rain
   if (wet) {
     const baseRain = a.role === 'driver' ? K.DRIVER_RAIN_HOME_SHARE : K.RAIN_HOME_SHARE;
     const rainChance = Math.min(0.95, baseRain + (irritable ? 0.15 : 0) + (a.temper - 0.5) * 0.2);
-    if (r() < rainChance) return pick(r, 'home', K.RAIN_HOME_S[0], K.RAIN_HOME_S[1], 1.1);
+    if (r() < rainChance) return pick(r, 'home', K.RAIN_HOME_S[0], K.RAIN_HOME_S[1], 1.1, a);
   }
 
   // Streak breaker: if stuck in the same activity too long, take a brief reset
   if (a.streak >= K.STREAK_CAP && prev !== 'home' && r() < 0.55) {
-    return pick(r, tired ? 'sit' : 'walk', 45, 180, 1);
+    return pick(r, tired ? 'sit' : 'walk', 45, 180, 1, a);
   }
 
   switch (a.role) {
     case 'farmer': {
       if (E.day && h > 12.5 && h < 14.5 && (hot || tired) && prev !== 'sit' && r() < 0.7) {
-        return pick(r, 'sit', 180, 540, moodScale);
+        return pick(r, 'sit', 180, 540, moodScale, a);
       }
       if (E.day && h > K.FARM_FROM && h < K.FARM_TO) {
         const breakChance = (prev === 'work' ? 0.35 : 0.18) + (hot ? 0.12 : 0) + (irritable ? 0.08 : 0);
-        if (r() < breakChance) return pick(r, nearCrowd && a.sociability > 0.6 ? 'sit' : 'walk', 30, 150, 1);
-        return pick(r, 'work', 120, 600, a.mood === 'focused' ? 1.15 : 0.95);
+        if (r() < breakChance) return pick(r, nearCrowd && a.sociability > 0.6 ? 'sit' : 'walk', 30, 150, 1, a);
+        return pick(r, 'work', 120, 600, a.mood === 'focused' ? 1.15 : 0.95, a);
       }
-      return pick(r, 'sit', 300, 900, moodScale);
+      return pick(r, 'sit', 300, 900, moodScale, a);
     }
 
     case 'villager': {
       if (h > K.VILLAGE_EVENING_FROM && h < K.VILLAGE_EVENING_TO) {
         const social = (nearCrowd ? 0.52 : 0.35) + (a.sociability - 0.5) * 0.35 - (irritable ? 0.15 : 0);
         return r() < social
-          ? pick(r, 'sit', 300, 1200, moodScale)
-          : pick(r, 'walk', 40, 240, 1);
+          ? pick(r, 'sit', 300, 1200, moodScale, a)
+          : pick(r, 'walk', 40, 240, 1, a);
       }
-      if (tired && r() < 0.45) return pick(r, 'sit', 180, 480, 1.1);
+      if (tired && r() < 0.45) return pick(r, 'sit', 180, 480, 1.1, a);
       return prev === 'walk' && r() < 0.35
-        ? pick(r, 'sit', 120, 420, 1)
-        : pick(r, 'walk', 30, 220, 1);
+        ? pick(r, 'sit', 120, 420, 1, a)
+        : pick(r, 'walk', 30, 220, 1, a);
     }
 
     case 'student': {
       if (h > K.SCHOOL_FROM && h < K.SCHOOL_TO && !E.friday) {
-        if (tired && r() < 0.12) return pick(r, 'sit', 90, 240, 1);
-        return pick(r, 'school', 600, 1800, 1);
+        if (tired && r() < 0.12) return pick(r, 'sit', 90, 240, 1, a);
+        return pick(r, 'school', 600, 1800, 1, a);
       }
       if (h >= K.SCHOOL_TO && h < K.SCHOOL_TO + 2 && prev !== 'commute') {
-        return pick(r, 'commute', 60, 240, 1);
+        return pick(r, 'commute', 60, 240, 1, a);
       }
       if (!cold && !wet && (a.mood === 'lively' || a.sociability > 0.55) && r() < 0.55) {
-        return pick(r, 'walk', 40, 180, 1);
+        return pick(r, 'walk', 40, 180, 1, a);
       }
-      return pick(r, 'home', 300, 900, moodScale);
+      return pick(r, 'home', 300, 900, moodScale, a);
     }
 
     case 'shopper': {
       const closing = cold ? K.SHOPS_CLOSE_COLD : K.SHOPS_CLOSE;
       if (h > K.SHOPS_OPEN && h < closing) {
-        if (irritable && nearCrowd && r() < 0.4) return pick(r, 'walk', 45, 150, 1);
+        if (irritable && nearCrowd && r() < 0.4) return pick(r, 'walk', 45, 150, 1, a);
         const walkChance = (prev === 'shop' ? 0.45 : 0.25) + (a.mood === 'lively' ? 0.1 : 0);
         return r() < walkChance
-          ? pick(r, 'walk', 20, 110, 1)
-          : pick(r, 'shop', 30, 200, moodScale);
+          ? pick(r, 'walk', 20, 110, 1, a)
+          : pick(r, 'shop', 30, 200, moodScale, a);
       }
-      return pick(r, 'commute', 60, 300, 1);
+      return pick(r, 'commute', 60, 300, 1, a);
     }
 
     case 'portworker': {
       if (h > K.PORT_FROM && h < K.PORT_TO) {
         if ((hot || tired) && h > 12.5 && h < 15 && prev !== 'sit' && r() < 0.55) {
-          return pick(r, 'sit', 120, 360, 1.1);
+          return pick(r, 'sit', 120, 360, 1.1, a);
         }
         const workChance = (prev === 'walk' ? 0.78 : 0.65) - (irritable ? 0.12 : 0);
         return r() < workChance
-          ? pick(r, 'work', 60, 420, a.mood === 'focused' ? 1.1 : 0.95)
-          : pick(r, 'walk', 25, 120, 1);
+          ? pick(r, 'work', 60, 420, a.mood === 'focused' ? 1.1 : 0.95, a)
+          : pick(r, 'walk', 25, 120, 1, a);
       }
-      return pick(r, 'commute', 60, 220, 1);
+      return pick(r, 'commute', 60, 220, 1, a);
     }
 
     case 'driver': {
-      if (irritable && r() < 0.35) return pick(r, 'stand', 90, 240, 1);
-      if (prev === 'sit' && r() < 0.48) return pick(r, 'stand', 60, 200, 1);
+      if (irritable && r() < 0.35) return pick(r, 'stand', 90, 240, 1, a);
+      if (prev === 'sit' && r() < 0.48) return pick(r, 'stand', 60, 200, 1, a);
       return r() < 0.6
-        ? pick(r, 'sit', 120, 600, moodScale)
-        : pick(r, 'stand', 60, 220, 1);
+        ? pick(r, 'sit', 120, 600, moodScale, a)
+        : pick(r, 'stand', 60, 220, 1, a);
     }
 
     case 'beachgoer': {
       if (!E.day || (cold && r() < 0.7) || rain > K.BEACH_DRIZZLE_MAX || (tired && r() < 0.35)) {
-        return pick(r, 'home', 900, 2400, 1);
+        return pick(r, 'home', 900, 2400, 1, a);
       }
       const q = r();
-      if (q < 0.45 + (a.sociability - 0.5) * 0.2) return pick(r, 'sit', 300, 1500, moodScale);
-      if (q < 0.8 || temp < K.BEACH_WADE_MIN_C || irritable) return pick(r, 'walk', 60, 320, 1);
-      return pick(r, 'wade', 60, 260, 1);
+      if (q < 0.45 + (a.sociability - 0.5) * 0.2) return pick(r, 'sit', 300, 1500, moodScale, a);
+      if (q < 0.8 || temp < K.BEACH_WADE_MIN_C || irritable) return pick(r, 'walk', 60, 320, 1, a);
+      return pick(r, 'wade', 60, 260, 1, a);
     }
 
     default:
-      return pick(r, 'commute', 60, 400, moodScale);
+      return pick(r, 'commute', 60, 400, moodScale, a);
   }
 }

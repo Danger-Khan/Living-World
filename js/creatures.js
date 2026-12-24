@@ -6,7 +6,7 @@ import { creatureCounts } from './caps.js';
 import { quadParts, humanParts, anatomyMaterial } from './anatomy.js';
 import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
-import { methods as behaviourMethods, sleepTimes } from './behaviours/index.js';
+import { methods as behaviourMethods, sleepTimes, BEHAVIOUR } from './behaviours/index.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -228,8 +228,8 @@ export class Creatures {
     const L = app.local, sm = app.sm, wx = app.wx || { temp: 20, rain: 0 };
     if (this.sunCache.doy !== L.doy) { this.sunCache = { doy: L.doy, ...sunTimes(L.year, L.doy) }; }
     const h = L.hour, rise = this.sunCache.rise ?? 6, set = this.sunCache.set ?? 18;
-    return { h, rise, set, sunEl: sm.sun.el, day: sm.sun.el > 0, temp: wx.temp, rain: wx.rain, month: L.month, monsoon: L.month >= 5 && L.month <= 8,
-      winter: L.month >= 10 || L.month <= 2, toSet: set - h, sinceSet: h - set, toRise: (rise - h + 24) % 24, friday: new Date(app.state.simUtc + 5 * 3600000).getUTCDay() === 5 };
+    return { h, rise, set, sunEl: sm.sun.el, day: sm.sun.el > 0, temp: wx.temp, rain: wx.rain, month: L.month + 1, monsoon: L.month + 1 >= 6 && L.month + 1 <= 9, /* month: 1 = January ... 12 = December */
+      winter: L.month + 1 >= 11 || L.month + 1 <= 3, toSet: set - h, sinceSet: h - set, toRise: (rise - h + 24) % 24, sinceRise: h - rise, /* hours until sunrise, and since it (negative before) */ friday: new Date(app.state.simUtc + 5 * 3600000).getUTCDay() === 5 };
   }
   // ---------- per-species decisions (what to do next and for how long, in seconds) ----------
   setCollision(C, crowd) {
@@ -379,7 +379,7 @@ export class Creatures {
   agentsOf(id) { return this.species[id]?.agents || []; }
   describe(a) {
     const S = this.species[a.id], d = S.data;
-    return { name: d?.common_name || a.id, sci: d?.scientific_name || '', state: STATE_TEXT[a.state] || a.state, source: d?.sources?.[0] || '' };
+    return { name: d?.common_name || a.id, sci: d?.scientific_name || '', state: BEHAVIOUR[a.id]?.LABELS?.[a.state] || STATE_TEXT[a.state] || a.state, source: d?.sources?.[0] || '' };
   }
 }
 export { SPECIES };

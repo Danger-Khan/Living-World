@@ -42,7 +42,7 @@ export function decide(S, a, E) {
 
   // Midday heat reduces grazing slightly; dawn/dusk and post-walk favor grazing
   const hotMidday = temp > K.HOT_C && Math.abs(hourShift - K.HOT_HOUR) < K.HOT_HALF_H;
-  const nearEdge = (E.toRise !== undefined && E.toRise < 1.5) || (E.toSet !== undefined && E.toSet < 1.5);
+  const nearEdge = (E.sinceRise !== undefined && E.sinceRise >= 0 && E.sinceRise < 1.5) || (E.toSet !== undefined && E.toSet < 1.5);
   let grazeShare = K.GRAZE_SHARE;
   if (hotMidday) grazeShare -= 0.18;
   else if (nearEdge) grazeShare += 0.1;

@@ -59,7 +59,7 @@ export function fly(S, a, dt, bdt, E) {
       tz = 290 + Math.sin(ang) * 30;
       ty = K.SOAR_HEIGHT_M[0] + a.seed * (K.SOAR_HEIGHT_M[1] - K.SOAR_HEIGHT_M[0]);
 
-      const goodLight = (E.toRise === undefined || E.toRise > 0.4) && (E.toSet === undefined || E.toSet > 0.4);
+      const goodLight = (E.sinceRise === undefined || E.sinceRise > 0.4) && (E.toSet === undefined || E.toSet > 0.4);
       if (goodLight && Math.sin(t * 0.21 + a.seed * 30) > 1 - K.PLUNGE_CHANCE) {
         mode = 'plunge';
         ty = 0.4;

@@ -28,7 +28,7 @@ export function updateGround(S, a, dt, bdt, E) {
   const sp = S.data?.speeds || {};
   const walk = (isH ? a.walk : (sp.walk_ms || 1)) * a.pace;
   let v = 0;
-  if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade'].includes(st)) v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
+  if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade', 'sit'].includes(st)) /* 'sit': walk to the seat first */ v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
   else if (['graze', 'browse', 'shop', 'work'].includes(st)) v = walk * 0.25;
   else if (st === 'flee') v = (sp.run_ms || 4) * 0.8;
   else if (st === 'wallow') v = walk * 0.4;
@@ -41,7 +41,7 @@ export function updateGround(S, a, dt, bdt, E) {
     let dy = ((want - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
     a.yaw += clamp(dy, -2.5 * dt, 2.5 * dt);
     const C = this.col, rad = a.rad || 0.3;
-    const ground = (px, pz) => { const y = W.h(px, pz); return y > 0.6 || st === 'wallow' || (st === 'wade' && y > -0.6); };
+    const ground = (px, pz) => { const y = W.h(px, pz); return y > (isH ? 0.3 : 0.6) || st === 'wallow' || (st === 'wade' && y > -0.6); };
     const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
     if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * rad, nz + Math.cos(a.yaw) * rad, rad))) { a.x = nx; a.z = nz; a.blocked = 0; }
     else if (C && ground(nx, nz)) {

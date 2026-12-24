@@ -49,7 +49,7 @@ export function fly(S, a, dt, bdt, E) {
 
     // Swoop on market scraps during active daytime hours (skip in very low light)
     const markets = this.ctx.city?.places?.markets;
-    const goodLight = (E.toRise === undefined || E.toRise > 0.35) && (E.toSet === undefined || E.toSet > 0.35);
+    const goodLight = (E.sinceRise === undefined || E.sinceRise > 0.35) && (E.toSet === undefined || E.toSet > 0.35);
     if (goodLight && markets && markets.length && Math.sin(t * 0.017 + a.seed * 50) > 1 - K.SWOOP_CHANCE) {
       mode = 'swoop';
       const m = markets[Math.floor(a.seed * markets.length) % markets.length];

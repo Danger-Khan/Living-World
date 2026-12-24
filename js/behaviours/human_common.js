@@ -15,8 +15,10 @@ function clampCoord(val, min, max) {
   return val;
 }
 
-function readEnv(ctx, agents) {
-  const env = ctx?.env || ctx?.weather || agents?.[0]?.env || null;
+// the weather and time the creature system is using this frame (this.E), else the older places
+function readEnv(sys, agents) {
+  const ctx = sys?.ctx;
+  const env = sys?.E || ctx?.env || ctx?.weather || agents?.[0]?.env || null;
   return {
     rain: env?.rain ?? 0,
     temp: env?.temp ?? 22,
@@ -53,17 +55,18 @@ export function isAsleep(a, h) {
 }
 
 // where a person goes for a state, enriched with weather, crowd, and mood context
-export function humanTarget(S, a, st) {
+export function humanTarget(S, a, st) { return onLand(this, a, st, humanTargetRaw.call(this, S, a, st)); }
+function humanTargetRaw(S, a, st) {
   const r = this.r;
   const home = Array.isArray(a.home) ? a.home : [0, 0];
   const agents = this.species?.human?.agents;
-  const env = readEnv(this.ctx, agents);
+  const env = readEnv(this, agents);
   const crowd = countNearbyHumans(agents, a, 14);
   const irritable = a.mood === 'irritable';
   const tired = a.mood === 'tired' || (a.energy !== undefined && a.energy < 0.3);
   const rainy = env.rain > 0.55;
 
-  if (st === 'home') return home;
+  if (st === 'home') return doorFor.call(this, a); // in at a door, not out in the open
 
   if (st === 'pray') {
     const villageMosque = this.ctx?.village?.mosque;
@@ -132,9 +135,51 @@ export function humanTarget(S, a, st) {
   return this.sidewalk();
 }
 
+// is anyone within d metres? stops at the first one found (a yes or no needs no full count)
 export function nearHuman(a, d) {
   const agents = this.species?.human?.agents;
-  return countNearbyHumans(agents, a, d) > 0;
+  if (!agents) return false;
+  const dSq = d * d;
+  for (let i = 0; i < agents.length; i++) {
+    const h = agents[i];
+    if (!h || h.hidden || h === a) continue;
+    const dx = h.x - a.x, dz = h.z - a.z;
+    if (Math.abs(dx) < d && Math.abs(dz) < d && dx * dx + dz * dz <= dSq) return true;
+  }
+  return false;
+}
+
+// A door to go in at: the nearest building to where the person spends the day (a village house's
+// own door, or the wall of a city building nearest to them). Found once and kept. People who go
+// 'home' walk there and fade out at it, so nobody vanishes in the open.
+export function doorFor(a) {
+  if (a.door) return a.door;
+  const home = Array.isArray(a.home) ? a.home : [a.x, a.z];
+  if (a.role === 'farmer' || a.role === 'villager') return (a.door = home.slice()); // already a house door
+  let best = null, bd = Infinity;
+  const consider = (x, z) => { const d = (x - home[0]) ** 2 + (z - home[1]) ** 2; if (d < bd) { bd = d; best = [x, z]; } };
+  for (const h of this.ctx?.village?.houses || []) if (h.door) consider(h.door[0], h.door[1]);
+  // city lots: the point on the lot's outline nearest to the person, a step outside it
+  for (const L of this.ctx?.city?.lots || []) {
+    const c = Math.cos(L.ry || 0), s = Math.sin(L.ry || 0), dx = home[0] - L.x, dz = home[1] - L.z;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c, hw = L.w / 2 + 0.6, hd = L.d / 2 + 0.6;
+    let px = Math.max(-hw, Math.min(hw, lx)), pz = Math.max(-hd, Math.min(hd, lz));
+    if (Math.abs(px) < hw && Math.abs(pz) < hd) { if (hw - Math.abs(px) < hd - Math.abs(pz)) px = Math.sign(px || 1) * hw; else pz = Math.sign(pz || 1) * hd; }
+    consider(L.x + px * c + pz * s, L.z - px * s + pz * c);
+  }
+  // mapped buildings (polygons): the nearest corner, a step out from the middle
+  for (const b of this.ctx?.city?.osm?.polys || []) {
+    const P = b.p; if (!P || !P.length) continue;
+    let mx = 0, mz = 0; for (const q of P) { mx += q[0]; mz += q[1]; } mx /= P.length; mz /= P.length;
+    for (const q of P) { const ox = q[0] - mx, oz = q[1] - mz, l = Math.hypot(ox, oz) || 1; consider(q[0] + ox / l * 0.8, q[1] + oz / l * 0.8); }
+  }
+  return (a.door = best || home.slice());
+}
+
+// keep a target on dry land: a point in the sea or below the beach line is moved to the door
+function onLand(sys, a, st, t) {
+  if (!t || st === 'wade' || !sys.W) return t;
+  return sys.W.h(t[0], t[1]) < 0.3 ? doorFor.call(sys, a) : t;
 }
 
 export function homeFor(a) {

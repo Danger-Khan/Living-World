@@ -32,7 +32,7 @@ export function decide(S, a, E) {
   }
 
   // Morning/late-afternoon browsing nudge; slightly cooler temps encourage climbing
-  const nearEdge = (E.toRise !== undefined && E.toRise < 1.5) || (E.toSet !== undefined && E.toSet < 1.5);
+  const nearEdge = (E.sinceRise !== undefined && E.sinceRise >= 0 && E.sinceRise < 1.5) || (E.toSet !== undefined && E.toSet < 1.5);
   const browseCut = nearEdge ? Math.min(0.62, K.BROWSE_UPTO + 0.12) : K.BROWSE_UPTO;
   const rearCut = Math.max(browseCut, K.REAR_UPTO);
   const climbBoost = temp < 22 ? 0.06 : 0;

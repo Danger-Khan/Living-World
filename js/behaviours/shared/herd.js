@@ -10,8 +10,16 @@ export function herdTarget(S, a, st, K) {
   if (st === 'wallow') { const p = this.riverPoint(0.5, 0.75, true); a.waterY = p[2]; return [p[0], p[1]]; }
   if (st === 'suckle' && a.mother) return [a.mother.x + Math.cos(a.mother.yaw) * 0.6, a.mother.z - Math.sin(a.mother.yaw) * 0.6];
   if (st === 'flee') { const ang = r() * TAU; return [a.x + Math.cos(ang) * K.FLEE_M, a.z + Math.sin(ang) * K.FLEE_M]; }
-  if (a.leader && st !== 'rut') { const L = a.leader, sp = K.HERD_SPREAD_M; return [L.x + (r() - 0.5) * sp * 2, L.z + (r() - 0.5) * sp * 2]; }
-  return this.sample(K.COUNTRY, [a.x, a.z, K.RANGE_M]);
+  // a spot near the leader, or somewhere in its own country, but never in the water (buffalo
+  // graze by the river: a spot that lands in it is tried again, then they stay where they are)
+  const dry = (t) => this.W.h(t[0], t[1]) > 0.8 && this.W.riverInfo(t[0], t[1]).d > this.W.riverInfo(t[0], t[1]).width * 0.5 + 1;
+  for (let k = 0; k < 6; k++) {
+    let t;
+    if (a.leader && st !== 'rut') { const L = a.leader, sp = K.HERD_SPREAD_M; t = [L.x + (r() - 0.5) * sp * 2, L.z + (r() - 0.5) * sp * 2]; }
+    else t = this.sample(K.COUNTRY, [a.x, a.z, K.RANGE_M]);
+    if (dry(t)) return t;
+  }
+  return [a.x, a.z];
 }
 // "minutes(lo, hi)": a bout length in seconds, stretched or shortened by the animal's own bout factor
 export const boutMinutes = (r, a) => (lo, hi) => rnd(r, lo, hi) * 60 * a.bout;

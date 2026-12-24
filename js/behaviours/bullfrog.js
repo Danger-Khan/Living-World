@@ -17,6 +17,8 @@ export const SETTINGS = {
   HIDING_STATES: ['hide', 'shelter'],
   HOPPING_STATES: ['hop', 'bugs'],
 };
+// what the info panel says it is doing, where it differs from the toad's wording
+export const LABELS = { bugs: 'snapping up insects along the bank', hop: 'hopping along the bank' };
 const K = SETTINGS;
 
 // what to do next: [state, seconds]

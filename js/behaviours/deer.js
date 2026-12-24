@@ -72,7 +72,7 @@ export function decide(S, a, E) {
   }
 
   // Peak dawn/dusk grazing boost; mild state continuity after walking
-  const nearDawnOrDusk = (E.toRise !== undefined && E.toRise < 1.5) || (E.toSet !== undefined && E.toSet < 2.2);
+  const nearDawnOrDusk = (E.sinceRise !== undefined && E.sinceRise >= 0 && E.sinceRise < 1.5) || (E.toSet !== undefined && E.toSet < 2.2);
   let grazeShare = K.GRAZE_SHARE;
   if (nearDawnOrDusk) grazeShare = Math.min(0.9, grazeShare + 0.1);
   if (prev === 'walk') grazeShare = Math.min(0.92, grazeShare + 0.08);
