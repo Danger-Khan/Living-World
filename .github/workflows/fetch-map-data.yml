@@ -17,6 +17,14 @@ on:
         description: 'Optional: centre of Gwadar Port as "lat,lon" (blank = looked up by name)'
         required: false
         default: ''
+      only:
+        description: 'Optional: fetch only these areas, e.g. "jhagra" (blank = all)'
+        required: false
+        default: ''
+      jhagra_half_m:
+        description: 'Optional: half the width of the village square in metres (blank = 650)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -37,6 +45,8 @@ jobs:
           PESHAWAR_CENTRE: ${{ inputs.peshawar_centre }}
           JHAGRA_CENTRE: ${{ inputs.jhagra_centre }}
           GWADAR_CENTRE: ${{ inputs.gwadar_centre }}
+          ONLY: ${{ inputs.only }}
+          JHAGRA_HALF_M: ${{ inputs.jhagra_half_m }}
         run: python tools/fetch_map_data.py
       - name: Save the data in the repository
         run: |

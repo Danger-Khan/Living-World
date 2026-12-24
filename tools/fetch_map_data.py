@@ -177,15 +177,24 @@ def dem_area(name, box):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    # ONLY=jhagra (comma list) fetches just those areas; JHAGRA_HALF_M widens the village square
+    only = [x.strip() for x in os.environ.get('ONLY', '').split(',') if x.strip()]
+    if os.environ.get('JHAGRA_HALF_M', '').strip().isdigit():
+        OSM_AREAS['jhagra']['half_m'] = min(3000, int(os.environ['JHAGRA_HALF_M']))
     report, failed = {}, []
+    rp = os.path.join(OUT, 'areas.json')
+    if only and os.path.exists(rp):  # keep the report lines of the areas not fetched this time
+        report = {k: v for k, v in json.load(open(rp)).items() if not k.startswith('_')}
     print('OpenStreetMap areas')
     for k, a in OSM_AREAS.items():
+        if only and k not in only: continue
         try:
             report[k] = osm_area(k, a)
         except Exception as e:  # keep going so one failure doesn't lose the rest
             print('  FAILED', k, e); failed.append(k)
     print('Elevation areas')
     for k, b in DEM_AREAS.items():
+        if only and k not in only: continue
         try:
             report[k] = dem_area(k, b)
         except Exception as e:
@@ -195,7 +204,7 @@ def main():
     with open(os.path.join(OUT, 'areas.json'), 'w') as f:
         json.dump(report, f, indent=1)
     print('Done.' + (' Failed: ' + ', '.join(failed) if failed else ' Everything downloaded.'))
-    sys.exit(1 if len(failed) == len(OSM_AREAS) + len(DEM_AREAS) else 0)
+    sys.exit(1 if failed and (only and set(failed) >= set(only) or len(failed) == len(OSM_AREAS) + len(DEM_AREAS)) else 0)
 
 
 if __name__ == '__main__':
