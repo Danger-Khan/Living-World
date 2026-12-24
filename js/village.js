@@ -19,17 +19,30 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const box = (w, h, d, x, y, z, c, ry = 0, list = solid) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); g.rotateY(ry); g.translate(x, y, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
   // storybook style (Imaad's choice): warm cream and pastel plaster walls under tiled roofs
   const mud = ['#f1e4c8', '#ead7b0', '#f4eee0', '#e9c9a0', '#f3dcc0', '#e6d2b8', '#f0d8a8'];
-  // Jhagra (Tehsil Chamkani, Peshawar) from OpenStreetMap: its real lanes, at half scale, with the
-  // houses built along them facing the lane. OpenStreetMap has no buildings mapped there yet.
-  const cands = [], laneGeo = [], lanePts = [];
+  // The whole village from OpenStreetMap: the village's own mapped outline (its residential area)
+  // is fitted into the village circle, about a quarter of real size, and every mapped lane inside
+  // it is laid out, with houses built along the lanes facing them. OpenStreetMap has no houses
+  // mapped in the village, so the houses are placed along the real lanes, and where the map has
+  // no lanes the gaps are filled with houses of our own.
+  const cands = [], laneGeo = [], lanePts = [], mapInfo = { scale: 0, outline: false, laneM: 0, alongLanes: 0, filled: 0 };
   if (osm && osm.roads.length) {
     const segs = []; for (const rd of osm.roads) for (let i = 1; i < rd.p.length; i++) segs.push([rd.p[i - 1], rd.p[i]]);
-    let best = null;
-    for (let cx = -300; cx <= 300; cx += 10) for (let cz = -300; cz <= 300; cz += 10) {
-      let L = 0; for (const [a, b] of segs) if (Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cz) < 110) L += Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (!best || L > best.L) best = { L, cx, cz };
+    // the village outline: the mapped residential area that holds the place's own centre
+    const res = (osm.areas || []).filter((a) => a.type === 'residential').map((a) => {
+      const xs = a.p.map((p) => p[0]), zs = a.p.map((p) => p[1]);
+      return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    }).find((b) => b.x0 < 0 && b.x1 > 0 && b.z0 < 0 && b.z1 > 0);
+    let best, S;
+    if (res) { best = { cx: (res.x0 + res.x1) / 2, cz: (res.z0 + res.z1) / 2 }; S = (VILLAGE.r * 2 * 0.9) / Math.max(res.x1 - res.x0, res.z1 - res.z0); }
+    else { // no outline mapped: the densest patch of lanes, at half scale
+      best = null; S = 0.5;
+      for (let cx = -300; cx <= 300; cx += 10) for (let cz = -300; cz <= 300; cz += 10) {
+        let L = 0; for (const [a, b] of segs) if (Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cz) < 110) L += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!best || L > best.L) best = { L, cx, cz };
+      }
     }
-    const T = (p) => [VILLAGE.x + (p[0] - best.cx) * 0.5, VILLAGE.z + (p[1] - best.cz) * 0.5];
+    const T = (p) => [VILLAGE.x + (p[0] - best.cx) * S, VILLAGE.z + (p[1] - best.cz) * S];
+    mapInfo.scale = S; mapInfo.outline = !!res;
     for (const rd of osm.roads) {
       const pts = rd.p.map(T);
       for (let i = 1; i < pts.length; i++) {
@@ -40,7 +53,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
           const ri = W.riverInfo(x0, z0); if (ri.d < ri.width * 0.5 + 2) continue;
           const sl = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / sl, uz = (z1 - z0) / sl;
           const g = new THREE.PlaneGeometry(3.2, sl + 0.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(ux, uz)); g.translate((x0 + x1) / 2, Math.max(W.h(x0, z0), W.h(x1, z1)) + 0.3, (z0 + z1) / 2);
-          laneGeo.push(colored(g, C(0x9a7c58))); lanePts.push([(x0 + x1) / 2, (z0 + z1) / 2]);
+          laneGeo.push(colored(g, C(0x9a7c58))); lanePts.push([(x0 + x1) / 2, (z0 + z1) / 2]); mapInfo.laneM += sl;
           if (k % 5 === 2) for (const side of [1, -1]) { const nx = uz * side, nz = -ux * side, off = 1.6 + 0.8 + 7.5 + 5; /* lane edge, verge, courtyard, then the house */ cands.push([x0 + nx * off, z0 + nz * off, Math.atan2(-nx, -nz)]); }
         }
       }
@@ -122,13 +135,16 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   }
   let tries = 0, ci = 0;
   const houseSolid = [], hbox = (w, h, d, x, y, z, c, ry = 0) => box(w, h, d, x, y, z, c, ry, houseSolid);
-  while (houses.length < 34 && tries++ < 900) {
+  // the mosque and the hujra keep their places in the middle; houses go round them
+  const reserved = [[VILLAGE.x + 4, VILLAGE.z - 4, 13], [VILLAGE.x - 20, VILLAGE.z + 14, 12]];
+  while (houses.length < 150 && tries++ < 4000) {
     let x, z, ryLane = null;
     if (ci < cands.length) { [x, z, ryLane] = cands[ci++]; }
     else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; }
-    if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r) continue;
+    if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r - 4) continue;
+    if (reserved.some(([rx, rz, rr]) => Math.hypot(x - rx, z - rz) < rr + 6)) continue;
     const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 10) continue;
-    const w = 6 + r() * 5, d = 6 + r() * 4;
+    const w = 6 + r() * 4, d = 6 + r() * 3;
     const gap = ryLane !== null ? 2.5 : 5;
     if (lanePts.some((p) => Math.hypot(p[0] - x, p[1] - z) < Math.max(w, d) / 2 + 2.2)) continue; // never on a lane
     // house plus its courtyard, as a circle round the middle of both, so turned houses never touch
@@ -141,6 +157,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const fx = Math.sin(ry), fz = Math.cos(ry);
     buildHouse(w, d, x, y, z, ry, storeys, c, r);
     houses.push({ x, z, w, d, y, ry, storeys, tint: c.getHex(), door: [x + fx * (d / 2 + 2), z + fz * (d / 2 + 2)] });
+    if (ryLane !== null) mapInfo.alongLanes++; else mapInfo.filled++;
     footprints.push([x, z, w / 2 + 3, d / 2 + 3]);
     footprints.push([x + Math.sin(ry) * (d / 2 + 3.5), z + Math.cos(ry) * (d / 2 + 3.5), w / 2 + 2.8, 3.8 + 2.6]); // the courtyard in front
   }
@@ -178,7 +195,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     stacks.push([x, z]); footprints.push([x, z, 2.5 * s, 2.5 * s]);
   }
   // (the tube-wells are OpenSCAD models now, placed with the farm props)
-  labels.push({ name: 'Farmland', x: -80, y: 20, z: 140, kind: 'district' });
+  labels.push({ name: 'Farmland', x: -175, y: 20, z: 200, kind: 'district' });
 
   const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { rim: 0.7, wet: 1 });
   const mesh = new THREE.Mesh(mergeGeometries(solid), mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
@@ -193,5 +210,5 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   for (const [x, z] of [[mx - 6, mz + 8], [hx, hz + 8]]) { const p = new THREE.PointLight(0xff9a50, 0, 28, 1.6); p.position.set(x, W.h(x, z) + 3.5, z); group.add(p); pl.push(p); }
   function setNight(n) { glowMat.emissiveIntensity = 0.1 + n * 5; pl.forEach((p) => p.intensity = n * 60); }
   const laneFoot = lanePts.map((p) => [p[0], p[1], 2.4, 2.4]);
-  return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit };
+  return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit, mapInfo };
 }

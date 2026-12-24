@@ -68,7 +68,7 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
   const beds = ['bed_cabbage', 'bed_carrot', 'bed_pumpkin', 'bed_corn'];
   (village.houses || []).forEach((h, i) => {
     const fx = Math.sin(h.ry), fz = Math.cos(h.ry), sx = Math.cos(h.ry), sz = -Math.sin(h.ry);
-    if (i % 3 !== 2) for (let k = 0; k < 2; k++) { // two raised beds along the back wall
+    if (i % 3 === 0) for (let k = 0; k < 2; k++) { // two raised beds along the back wall of every third house (they are heavy models)
       const bx = h.x - fx * (h.d / 2 + 2.2) + sx * (k - 0.5) * 4.4, bz = h.z - fz * (h.d / 2 + 2.2) + sz * (k - 0.5) * 4.4;
       if (free(bx, bz, 1.6, true)) add(beds[(i + k) % beds.length], bx, bz, h.ry, 1, false);
     }

@@ -21,10 +21,11 @@ function merge(list) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return g;
 }
-const ell = (w, h, l, x = 0, y = 0, z = 0, k = 1, d = 2) => { const g = new THREE.SphereGeometry(0.5, 12 + d * 2, 8 + d * 2); g.scale(w, h, l); g.translate(x, y, z); return shade(g, k); };
+// ellipsoid, kept light (about 100 to 200 triangles) since 300 bodies are drawn every frame
+const ell = (w, h, l, x = 0, y = 0, z = 0, k = 1, d = 2) => { const g = new THREE.SphereGeometry(0.5, 8 + d * 2, 5 + d * 2); g.scale(w, h, l); g.translate(x, y, z); return shade(g, k); };
 // a tapered limb hanging down from its joint (origin), length len
 const limb = (r0, r1, len, k = 1, seg = 8) => { const g = new THREE.CylinderGeometry(r1, r0, len, seg); g.translate(0, -len / 2, 0); return shade(g, k); };
-const lathe = (pts, k = 1, seg = 16, sz = 1) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.scale(1, 1, sz); return shade(g, k); };
+const lathe = (pts, k = 1, seg = 10, sz = 1) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.scale(1, 1, sz); return shade(g, k); };
 
 // ---------- four-legged animals ----------
 // def: L body length, Wd width, H barrel depth, leg (ground to belly), head [w, h, l], neck
@@ -34,9 +35,9 @@ export function quadParts(def, id) {
   const body = [ell(Wd, H, L * 0.62, 0, 0.03 * H, L * 0.2), ell(Wd * 0.95, H * 0.94, L * 0.58, 0, 0.04 * H, -L * 0.21), ell(Wd * 0.88, H * 0.86, L * 0.75, 0, -0.06 * H, 0)];
   if (def.hump) body.push(ell(Wd * 0.45, H * 0.5, L * 0.22, 0, H * 0.45, L * 0.28));
   if (def.wool) { // lumpy fleece
-    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; body.push(ell(Wd * 0.45, H * 0.45, L * 0.32, Math.cos(a) * Wd * 0.32, Math.sin(a) * H * 0.3 + 0.05 * H, ((i % 3) - 1) * L * 0.3, 1, 1)); }
+    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; body.push(ell(Wd * 0.48, H * 0.48, L * 0.36, Math.cos(a) * Wd * 0.32, Math.sin(a) * H * 0.3 + 0.05 * H, ((i % 3) - 1) * L * 0.3, 1, 0)); }
   }
-  if (def.spots) for (let i = 0; i < 26; i++) { const a = (i * 2.4) % TAU, zz = ((i * 37) % 26) / 26 - 0.5; body.push(ell(0.05, 0.05, 0.05, Math.cos(a) * Wd * 0.47, Math.abs(Math.sin(a)) * H * 0.45, zz * L * 0.8, 3.0, 0)); } // white spots of the chital (shade 3 = lighter)
+  if (def.spots) for (let i = 0; i < 14; i++) { const a = (i * 2.4) % TAU, zz = ((i * 37) % 26) / 26 - 0.5; body.push(ell(0.05, 0.05, 0.05, Math.cos(a) * Wd * 0.47, Math.abs(Math.sin(a)) * H * 0.45, zz * L * 0.8, 3.0, 0)); } // white spots of the chital (shade 3 = lighter)
   P.body = merge(body);
   // neck: from the base at the chest, up and forward (+y in its own frame)
   const nl = def.neck + H * 0.3, nr0 = H * 0.3, nr1 = Math.max(hh, hw) * 0.42;
@@ -69,8 +70,8 @@ export function quadParts(def, id) {
 export function humanParts() {
   const P = {};
   // kameez from shoulders to below the knee, flared over the shalwar; flattened front to back
-  P.torso = lathe([[0.001, 0.58], [0.11, 0.57], [0.2, 0.5], [0.195, 0.4], [0.17, 0.2], [0.175, 0.0], [0.2, -0.2], [0.235, -0.48], [0.001, -0.48]], 1, 18, 0.72);
-  P.vest = lathe([[0.0, 0.56], [0.12, 0.55], [0.212, 0.49], [0.205, 0.38], [0.185, 0.18], [0.188, 0.06], [0.0, 0.06]], 1, 18, 0.76);
+  P.torso = lathe([[0.001, 0.58], [0.11, 0.57], [0.2, 0.5], [0.195, 0.4], [0.17, 0.2], [0.175, 0.0], [0.2, -0.2], [0.235, -0.48], [0.001, -0.48]], 1, 12, 0.72);
+  P.vest = lathe([[0.0, 0.56], [0.12, 0.55], [0.212, 0.49], [0.205, 0.38], [0.185, 0.18], [0.188, 0.06], [0.0, 0.06]], 1, 12, 0.76);
   P.legU = limb(0.1, 0.085, 0.44, 1, 10);                                                  // baggy shalwar
   P.legL = merge([limb(0.08, 0.06, 0.4, 1, 10), (() => { const g = new THREE.BoxGeometry(0.1, 0.06, 0.25); g.translate(0, -0.42, 0.06); return shade(g, 0.25); })()]); // gathered at the ankle, sandal
   P.armU = limb(0.06, 0.055, 0.29, 1, 8);

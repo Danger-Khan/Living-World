@@ -40,7 +40,8 @@ if (ready) {
     const props = {}; for (const p of a.props) props[p.name] = (props[p.name] || 0) + 1;
     const boats = a.fleet.movers.filter((v) => v.m.geometry && !v.dock).length, large = a.fleet.movers.filter((v) => v.dock).length;
     const labels = [...document.querySelectorAll('#labelsLayer .lbl')].map((d) => d.textContent).join(' ') + ' ' + document.title + ' ' + document.querySelector('.brand')?.textContent;
-    return { CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    const vm = a.village.mapInfo || {};
+    return { vm, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -57,6 +58,7 @@ if (ready) {
   check('train: locomotive and cars', s.trainCars === C.trainCars, `${s.trainCars} cars`);
   check('railway loop with four stations', s.stations.length === 4, `${s.railLen} m; ${s.stations.join(', ')}`);
   check('OpenSCAD trees and props loaded', s.scadTrees > 0 && s.propCount > 0, `${s.scadTrees} trees, ${s.propCount} props`);
+  check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

@@ -11,7 +11,7 @@ export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx:
 // The city's east seafront, from the sea inward: sea wall, green belt, walkway, then the coastal road
 // (the city's last north-south road) and the city. Widths in metres.
 export const SEAFRONT = { wallOut: 328.5, wallIn: 327.0, belt: 318.5, walk: 314.5, z0: -57, z1: 186 };
-export const VILLAGE = { x: -50, z: 30, r: 58 };
+export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
   return smoothstep(-f, f, Math.min(x - x0, x1 - x, z - z0, z1 - z));

@@ -173,6 +173,16 @@ houses. Everything placed is in the collision grid, so people and animals walk r
 moving people, animals and traffic still use their animated bodies; the OpenSCAD versions of
 them are in the gallery and as STL files.
 
+## The whole village
+
+The village is built from the whole of the village's mapped outline in OpenStreetMap (its
+residential area, about 850 by 800 m), fitted at about a quarter of its real size into a circle
+112 m across the middle of the farms. Every mapped lane inside it is laid out (806 m of lane in the
+world), and houses stand along the lanes, facing them. OpenStreetMap has no houses mapped in the
+village, so the houses are placed by the code: 44 along the real lanes and 26 more filling the parts
+where the map has no lanes. The fields ring the village. The map data covers a 3 km square round
+the village (`Fetch map data` with `only = jhagra` and `jhagra_half_m = 1500`).
+
 ## Imaad's own models in the world
 
 These OpenSCAD models are Imaad's designs, kept as he wrote them (only scaled to metres, coloured with
