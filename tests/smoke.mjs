@@ -69,7 +69,19 @@ if (ready) {
     // the river's flow coordinate rises steadily from the spring to the sea, so it all runs one way
     const rv = a.scene.getObjectByName('river'), ry = rv ? rv.geometry.attributes.aRiv : null; let backward = 0;
     if (ry) for (let i = 2; i < ry.count; i++) if (ry.getY(i) < ry.getY(i - 2) - 1e-4) backward++;
-    return { menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // nobody on the track bed or the platform edges (birds aside)
+    const rg = new Map(); for (const p of a.rail.pts) { const k = Math.floor(p.x / 8) + ',' + Math.floor(p.z / 8); if (!rg.has(k)) rg.set(k, []); rg.get(k).push(p); }
+    const nearRail = (x, z) => { let b = 1e9; const gx = Math.floor(x / 8), gz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of rg.get((gx + i) + ',' + (gz + j)) || []) b = Math.min(b, Math.hypot(p.x - x, p.z - z)); return b; };
+    let onLine = 0; const onList = [];
+    for (const [id, S] of Object.entries(a.creatures.species)) { if (S.def.rig === 'bird') continue; for (const ag of S.agents) if (!ag.hidden && nearRail(ag.x, ag.z) < 3.4) { onLine++; onList.push(id); } }
+    // the train on its timetable: standing at a station at the start of a lap, running half way into a leg
+    const RW = a.railway, lap = RW.lapSeconds, base = Math.floor(Date.now() / 1000 / lap) * lap;
+    RW.update(0, base + 10); const atStop = { moving: RW.state.moving, departsIn: RW.state.departsIn, x: RW.cars[0].matrix.elements[12] };
+    RW.update(0, base + a.rail.stations.length * 0 + 15 * 60 + 30); const running = { moving: RW.state.moving, x: RW.cars[0].matrix.elements[12] };
+    const timetable = { lap, moving: RW.movingSeconds, atStop, running };
+    // the city's west wall (x = 103, z -57 to about 200) keeps clear of the railway and its embankment
+    let wallGap = 1e9; for (const p of a.rail.pts) if (p.z > -57 && p.z < 200) wallGap = Math.min(wallGap, Math.abs(p.x - 103));
+    return { wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -89,6 +101,10 @@ if (ready) {
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
+  check('city wall clear of the railway', s.wallGap > 9, `${s.wallGap.toFixed(1)} m from the line`);
+  check('no people or animals on the railway', s.onLine === 0, s.onLine ? `${s.onLine}: ${s.onList.join(', ')}` : 'track and platform edges clear');
+  { const T = s.timetable; check('train follows its timetable on the world clock', !T.atStop.moving && T.atStop.departsIn > 14 * 60 && T.running.moving && Math.abs(T.running.x - T.atStop.x) > 1,
+      `lap ${(T.lap / 60).toFixed(1)} min, moving ${(T.moving / 60).toFixed(1)} min (${(100 * T.moving / T.lap).toFixed(0)}%), stands ${Math.round(T.atStop.departsIn / 60)} min, then moves ${Math.abs(T.running.x - T.atStop.x).toFixed(0)} m`); }
   check('drop-down lists are dark with light text', s.menu && s.menu.bg < 0.3 && s.menu.fg > 0.7, s.menu ? `list ${s.menu.bg.toFixed(2)}, text ${s.menu.fg.toFixed(2)} (0 dark, 1 light)` : 'no list');
   check('the river flows one way, to the sea', s.river.verts > 10 && s.river.backward === 0, `${s.river.verts} points, ${s.river.backward} running back`);
   check('new trees in the world', s.treeKinds.length === 9, `${s.treeKinds.length} of 9 kinds: ${s.treeKinds.join(', ')}`);

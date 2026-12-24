@@ -52,7 +52,13 @@ export class Collision {
 // Build the grid from everything placed in the world.
 export function buildCollision(ctx) {
   const C = new Collision();
-  const { city, village, beach, seafront, signs, vegetation, props = [] } = ctx;
+  const { city, village, beach, seafront, signs, vegetation, props = [], rail = null } = ctx;
+  // the railway: the track bed and the station platforms are fenced off, so people and animals keep
+  // off the line (a low barrier: the camera can still fly over it)
+  if (rail) {
+    for (let i = 0; i < rail.n; i += 2) { const p = rail.pts[i]; C.addCircle(p.x, p.z, 4.6, 0.6); }
+    for (const st of rail.stations) for (let k = -22; k <= 22; k += 2) { const p = rail.pts[(st.i + k + rail.n) % rail.n], q = rail.pts[(st.i + k + 1 + rail.n) % rail.n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; for (const o of [6.0, 8.0, 10.0]) C.addCircle(p.x + dz / l * o * st.side, p.z - dx / l * o * st.side, 1.6, 0.6); }
+  }
   // city buildings: the Blender models may be up to 10% bigger than the lot, so pad them
   const lotKey = new Set();
   for (const L of city.lots) {

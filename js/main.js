@@ -155,14 +155,14 @@ scene.add(rain.mesh);
 app.city = city; app.village = village; app.beach = beach;
 // place names on signboards in the world
 const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels, ...seafront.labels,
-  ...rail.stations.map((st) => ({ name: st.name, x: st.signX, y: 0, z: st.signZ, kind: 'transport' })),
+  ...rail.stations.map((st) => ({ name: st.name, x: st.signX, y: 0, z: st.signZ, kind: 'transport', yaw: st.signYaw, fixed: true, y: st.signY })),
   { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
   { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Valley', x: -300, y: 0, z: -20, kind: 'nature' }, { name: 'Desert', x: -230, y: 0, z: 130, kind: 'nature' }],
-  [...city.footprints, ...village.footprints, ...beach.footprints]);
+  [...city.footprints, ...village.footprints, ...beach.footprints, ...roadFoot]);
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
 const tCol = performance.now();
-const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props });
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail });
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 // instanced grass and crops round the camera
@@ -387,7 +387,7 @@ function frame() {
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
-  if (app.railway) app.railway.update(dt);
+  if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
   if (app.fleet) app.fleet.update(dt, app.G.uTime.value);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);

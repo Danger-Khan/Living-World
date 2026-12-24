@@ -16,11 +16,11 @@ import { CAPS } from './caps.js';
 const WAY = [
   [150, -80], [205, -92], [228, -128], [180, -160], [120, -148], [60, -160], [10, -140], [-40, -168], [-80, -174],
   [-125, -152], [-170, -96], [-200, -22], [-228, 55], [-265, 110], [-290, 150], [-276, 196], [-228, 214], [-150, 212],
-  [-60, 214], [20, 214], [62, 220], [94, 196], [95, 140], [94, 60], [93, -8], [88, -52], [108, -86],
+  [-60, 214], [20, 214], [60, 220], [86, 196], [86, 140], [85, 60], [84, -8], [84, -52], [108, -86], // kept 13 m clear of the city wall
 ];
 export const STATIONS = [
   { name: 'City station', x: 150, z: -80 }, { name: 'Mountain station', x: -60, z: -172 },
-  { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 95, z: 165 },
+  { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 86, z: 165 },
 ];
 
 export function planRailway(W) {
@@ -46,7 +46,10 @@ export function planRailway(W) {
   const stations = STATIONS.map((st) => {
     const i = near(st.x, st.z), p = pts[i], a = pts[(i - 15 + n) % n], b = pts[(i + 15) % n];
     const turn = (b.x - p.x) * (p.z - a.z) - (b.z - p.z) * (p.x - a.x), side = turn > 0 ? 1 : -1, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
-    return { ...st, i, s: i / n * total, x: p.x, z: p.z, signX: p.x + dz * 13 * side, signZ: p.z - dx * 13 * side };
+    // the station's name board stands at the back of the platform, 14 m along from the shelter,
+    // parallel to the track so it reads from the platform and from the train
+    const sp = pts[(i + 14) % n], sq = pts[(i + 15) % n], sl = Math.hypot(sq.x - sp.x, sq.z - sp.z) || 1, sdx = (sq.x - sp.x) / sl, sdz = (sq.z - sp.z) / sl;
+    return { ...st, i, side, s: i / n * total, x: p.x, z: p.z, signX: sp.x + sdz * 8.4 * side, signZ: sp.z - sdx * 8.4 * side, signY: y[(i + 14) % n] + 1.1, signYaw: Math.atan2(-sdz * side, sdx * side) };
   });
   for (const st of stations) for (let k = -20; k <= 20; k += 5) { const p = pts[(st.i + k + n) % n]; foot.push([p.x, p.z, 11, 11]); }
   return { curve, total, n, pts, y, g, bridge, at, foot, stations };
@@ -74,8 +77,28 @@ export function buildRailway(R, W, geos, mat) {
         p.setXYZ(i, A.x + tz * lx, A.y + ly, A.z - tx * lx);
         const nx = nr.getX(i), nz = nr.getZ(i); nr.setXYZ(i, tz * nx + tx * nz, nr.getY(i), -tx * nx + tz * nz);
       }
-      list.push(g);
+      // his rails are one straight box per piece, so on a curve they cut across the sleepers;
+      // keep his sleepers here and lay the rails below as continuous bent strips
+      const cA = g.attributes.color; if (cA) {
+        const keep = []; for (let t = 0; t < p.count; t += 3) { const isRail = cA.getX(t) > 0.35 && Math.abs(cA.getX(t) - cA.getZ(t)) < 0.08; if (!isRail) keep.push(t); }
+        const ng = new THREE.BufferGeometry(); for (const nm in g.attributes) { const A = g.attributes[nm], arr = new A.array.constructor(keep.length * 3 * A.itemSize); keep.forEach((t, k) => arr.set(A.array.subarray(t * A.itemSize, (t + 3) * A.itemSize), k * 3 * A.itemSize)); ng.setAttribute(nm, new THREE.BufferAttribute(arr, A.itemSize, A.normalized)); }
+        list.push(ng);
+      } else list.push(g);
     }
+    // two continuous rails round the whole loop, centred on the sleepers (2.8 m either side, 0.4 m
+    // wide, top 1.0 m above the track bed), sampled every 1.5 m so they follow the curve
+    const rp = [], rn = [], rc = [], ri = [], step = total / Math.round(total / 1.5), metal = new THREE.Color(0x9aa0a8);
+    const prof = [[-0.2, 0.4], [-0.2, 1.0], [0.2, 1.0], [0.2, 0.4]], nrm = [[-1, 0], [0, 1], [0, 1], [1, 0]];
+    for (const side of [-1, 1]) {
+      const base = rp.length / 3, m = Math.round(total / step);
+      for (let k = 0; k <= m; k++) {
+        const A = at(k * step), l = Math.hypot(A.dx, A.dz) || 1, tx = A.dx / l, tz = A.dz / l;
+        for (let q = 0; q < 4; q++) { const lx = side * 2.8 + prof[q][0]; rp.push(A.x + tz * lx, A.y + prof[q][1], A.z - tx * lx); rn.push(tz * nrm[q][0], nrm[q][1], -tx * nrm[q][0]); rc.push(metal.r, metal.g, metal.b); }
+        if (k) { const a0 = base + (k - 1) * 4, b0 = base + k * 4; for (let q = 0; q < 3; q++) ri.push(a0 + q, b0 + q, a0 + q + 1, a0 + q + 1, b0 + q, b0 + q + 1); }
+      }
+    }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri);
+    const rails = new THREE.Mesh(rg, mat); rails.receiveShadow = true; group.add(rails);
     const track = new THREE.Mesh(mergeGeometries(list), mat); track.receiveShadow = true; track.castShadow = true; group.add(track);
   }
   // ---- ballast embankment (or a bridge deck with piers over the river) ----
@@ -97,17 +120,31 @@ export function buildRailway(R, W, geos, mat) {
   for (let i = 0; i < n; i += 2) if (R.bridge[i]) for (const s of [-1, 1]) {
     const p = pts[i], [dx, dz] = dir(i); const rg = new THREE.BoxGeometry(0.15, 1.0, 2.1); rg.rotateY(Math.atan2(dx, dz)); rg.translate(p.x + dz * 4.3 * s, y[i] + 0.5, p.z - dx * 4.3 * s); parts.push(paint(rg, 0x4a4a50));
   }
-  // a platform, a yellow edge line and a shelter at every station, on the outside of the curve
+  // a platform, a yellow edge line and a shelter at every station, on the outside of the curve.
+  // The platform follows the track's curve (a strip along the line, 3.9 to 9.0 m out from its
+  // centre), so its edge keeps the same gap to the train all along.
   for (const st of R.stations) {
-    const best = st.i, [dx, dz] = dir(best), yaw = Math.atan2(dx, dz), p = pts[best];
-    const a = pts[(best - 15 + n) % n], b = pts[(best + 15) % n], turn = (b.x - p.x) * (p.z - a.z) - (b.z - p.z) * (p.x - a.x), side = turn > 0 ? 1 : -1;
-    const ox = dz * 7.2 * side, oz = -dx * 7.2 * side, py = y[best];
-    const pl = new THREE.BoxGeometry(4.5, 1.1 + 3, 40); pl.rotateY(yaw); pl.translate(p.x + ox, py + 0.55 - 1.5, p.z + oz); parts.push(paint(pl, 0xcfc8b8));
-    const ed = new THREE.BoxGeometry(0.4, 0.06, 40); ed.rotateY(yaw); ed.translate(p.x + ox * 0.72, py + 1.13, p.z + oz * 0.72); parts.push(paint(ed, 0xf2c230));
-    const rf = new THREE.BoxGeometry(4.2, 0.25, 14); rf.rotateY(yaw); rf.translate(p.x + ox * 1.05, py + 4.3, p.z + oz * 1.05); parts.push(paint(rf, 0xb8482e));
-    for (const t of [-6, 6]) { const c = new THREE.CylinderGeometry(0.15, 0.15, 3.2, 6); c.translate(p.x + ox * 1.15 + dx * t, py + 2.7, p.z + oz * 1.15 + dz * t); parts.push(paint(c, 0x3a3a40)); }
-    const bench = new THREE.BoxGeometry(0.6, 0.45, 3); bench.rotateY(yaw); bench.translate(p.x + ox * 1.2, py + 1.33, p.z + oz * 1.2); parts.push(paint(bench, 0x7a5232));
-    st.platform = { x: p.x + ox, z: p.z + oz, yaw, y: py + 1.1 };
+    const side = st.side, ppos = [], pidx = [], top = (k) => y[(st.i + k + n) % n] + 1.1;
+    const frame = (k) => { const kk = (st.i + k + n) % n, p = pts[kk], [dx, dz] = dir(kk); return { p, nx: dz * side, nz: -dx * side, dx, dz }; };
+    const X = [3.9, 9.0], K0 = -20, K1 = 20;
+    for (let k = K0; k <= K1; k++) {
+      const f = frame(k), t = top(k);
+      for (const [o, yy] of [[X[0], t - 3], [X[0], t], [X[1], t], [X[1], t - 3]]) ppos.push(f.p.x + f.nx * o, yy, f.p.z + f.nz * o);
+      if (k > K0) { const a = (k - K0 - 1) * 4, b = (k - K0) * 4; for (let q = 0; q < 3; q++) pidx.push(a + q, b + q, a + q + 1, a + q + 1, b + q, b + q + 1); }
+    }
+    for (const [k, sgn] of [[K0, -1], [K1, 1]]) { const a = (k - K0) * 4; pidx.push(...(sgn > 0 ? [a, a + 1, a + 2, a, a + 2, a + 3] : [a, a + 2, a + 1, a, a + 3, a + 2])); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(ppos, 3)); pg.setIndex(pidx); pg.computeVertexNormals(); parts.push(paint(pg, 0xcfc8b8));
+    // yellow safety line 0.5 m from the edge, as a strip too
+    const lpos = [], lidx = [];
+    for (let k = K0; k <= K1; k++) { const f = frame(k), t = top(k) + 0.02; for (const o of [4.3, 4.7]) lpos.push(f.p.x + f.nx * o, t, f.p.z + f.nz * o); if (k > K0) { const a = (k - K0 - 1) * 2; lidx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); lg.setIndex(lidx); lg.computeVertexNormals(); parts.push(paint(lg, 0xf2c230));
+    // the shelter and bench stand on the platform at its middle, set back from the edge
+    const f0 = frame(0), yaw = Math.atan2(f0.dx, f0.dz), py = top(0) - 1.1;
+    const at0 = (o, a) => [f0.p.x + f0.nx * o + f0.dx * a, f0.p.z + f0.nz * o + f0.dz * a];
+    { const [x, z] = at0(7.0, 0); const rf = new THREE.BoxGeometry(3.8, 0.25, 12); rf.rotateY(yaw); rf.translate(x, py + 4.3, z); parts.push(paint(rf, 0xb8482e)); }
+    for (const t of [-5, 5]) { const [x, z] = at0(8.4, t); const c = new THREE.CylinderGeometry(0.15, 0.15, 3.2, 6); c.translate(x, py + 2.7, z); parts.push(paint(c, 0x3a3a40)); }
+    { const [x, z] = at0(8.2, 0); const bench = new THREE.BoxGeometry(0.6, 0.45, 3); bench.rotateY(yaw); bench.translate(x, py + 1.33, z); parts.push(paint(bench, 0x7a5232)); }
+    { const [x, z] = at0(6.4, 0); st.platform = { x, z, yaw, y: py + 1.1 }; }
   }
   R.platform = R.stations[0].platform;
   const em = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })),
@@ -126,22 +163,52 @@ export function buildRailway(R, W, geos, mat) {
     e.set(pitch, yaw, 0, 'YXZ'); q.setFromEuler(e); m.matrix.compose(v1, q, one);
   });
   place();
-  // the train slows into each station, waits while people get on and off, then sets off again
-  const stops = R.stations.map((st) => st.s + CAR * 1.5);
-  let wait = 0;
-  function update(dt) {
+  // ---- timetable: the train runs on the world's clock, not from when the page opened ----
+  // Each leg from one station to the next: speed up at 0.5 m/s2 to 11 m/s, run, slow down, then
+  // stand at the station for CAPS.trainStopMinutes. The position is worked out from the clock, so
+  // a visitor can arrive mid-journey or mid-stop, a reload does not restart it, and a faster clock
+  // in the Time menu moves the train faster too.
+  const VMAX = 11, ACC = 0.5, STOP = CAPS.trainStopMinutes * 60;
+  const stopS = R.stations.map((st) => st.s + CAR * 1.5).map((v) => ((v % total) + total) % total);
+  const order = stopS.map((v, k) => [v, k]).sort((a, b) => a[0] - b[0]);
+  const legs = order.map(([s0, k], m) => { const [s1, k1] = order[(m + 1) % order.length]; const D = ((s1 - s0) + total) % total || total; const tAcc = VMAX / ACC, dAcc = 0.5 * ACC * tAcc * tAcc;
+    const run = D > 2 * dAcc ? 2 * tAcc + (D - 2 * dAcc) / VMAX : 2 * Math.sqrt(D / ACC); return { s0, D, run, from: k, to: k1 }; });
+  const lap = legs.reduce((a, L) => a + STOP + L.run, 0), moving = legs.reduce((a, L) => a + L.run, 0);
+  const distAt = (L, t) => { const tAcc = Math.min(VMAX / ACC, L.run / 2), vTop = ACC * tAcc, dAcc = 0.5 * ACC * tAcc * tAcc, tCruise = L.run - 2 * tAcc;
+    if (t < tAcc) return 0.5 * ACC * t * t; if (t < tAcc + tCruise) return dAcc + vTop * (t - tAcc); const u = L.run - t; return L.D - 0.5 * ACC * u * u; };
+  const state = { station: 0, next: 0, departsIn: 0, moving: false };
+  // a small departures board under each shelter: "Departs in 12 min" while the train stands
+  // there, otherwise "Next train 17:40" (local time)
+  const boards = R.stations.map((st) => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false }));
+    const P = st.platform; m.position.set(P.x + Math.sin(P.yaw) * -3.2, P.y + 2.3, P.z + Math.cos(P.yaw) * -3.2); m.rotation.y = P.yaw + Math.PI / 2; group.add(m);
+    return { cv, tex, last: '' };
+  });
+  let boardT = -1;
+  const hhmm = (sec) => { const d = new Date((sec + 5 * 3600) * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+  function drawBoards(simSec) {
+    boards.forEach((B, k) => {
+      const here = !state.moving && state.station === k, txt = here ? `Departs in ${Math.max(1, Math.ceil(state.departsIn / 60))} min` : `Next train ${hhmm(departsAt(k, simSec) - STOP)}`;
+      if (txt === B.last) return; B.last = txt; const c = B.cv.getContext('2d');
+      c.fillStyle = '#10161f'; c.fillRect(0, 0, 256, 64); c.fillStyle = here ? '#ffd27a' : '#9fe3a5'; c.font = '700 26px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText(txt, 12, 33); B.tex.needsUpdate = true;
+    });
+  }
+  function update(dt, simSec) {
     if (!cars.length) return;
-    const toSt = Math.min(...stops.map((ss) => ((ss - s) % total + total) % total));
-    if (wait > 0) { wait -= dt; speed = 0; if (wait <= 0) s += 0.6; }
-    else {
-      const target = toSt < 60 ? Math.max(1.2, toSt * 0.18) : 11;
-      speed += Math.sign(target - speed) * Math.min(Math.abs(target - speed), dt * 1.6);
-      s += speed * dt;
-      if (toSt < 0.6) wait = 10;
+    if (Math.abs(simSec - boardT) > 5) { boardT = simSec; setTimeout(() => drawBoards(simSec), 0); }
+    let t = ((simSec % lap) + lap) % lap;
+    for (const L of legs) {
+      if (t < STOP) { s = L.s0; state.moving = false; state.station = L.from; state.next = L.to; state.departsIn = STOP - t; break; }
+      t -= STOP;
+      if (t < L.run) { s = L.s0 + distAt(L, t); state.moving = true; state.station = -1; state.next = L.to; state.departsIn = 0; break; }
+      t -= L.run;
     }
     place();
   }
-  return { group, update, cars, curve: R };
+  // when the train next leaves each station, for the boards on the platforms
+  function departsAt(k, simSec) { let t0 = Math.floor(simSec / lap) * lap; for (let c = 0; c < 2; c++, t0 += lap) { let t = t0; for (const L of legs) { t += STOP; if (L.from === k && t > simSec) return t; t += L.run; } } return simSec; }
+  return { group, update, cars, curve: R, state, departsAt, lapSeconds: lap, movingSeconds: moving };
 }
 
 function paint(g, hex) {

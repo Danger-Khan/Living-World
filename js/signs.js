@@ -11,12 +11,12 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
   const cx = cv.getContext('2d');
   const panels = [], posts = [], colliders = [];
   const blocked = (x, z, m) => footprints.some((f) => Math.abs(x - f[0]) < f[2] + m && Math.abs(z - f[1]) < f[3] + m);
-  const findSpot = (x, z) => {
+  const findSpot = (x, z, m = 1.2) => { // m: the board's half width, so its ends stay clear of walls and the track
     for (let r = 0; r <= 48; r += 3) for (let a = 0; a < 16; a++) {
       const ang = a / 16 * Math.PI * 2 + Math.atan2(camHint[0] - x, camHint[1] - z); // try the side facing the viewer first
       const px = x + Math.sin(ang) * r, pz = z + Math.cos(ang) * r;
       const ri = W.riverInfo(px, pz);
-      if (W.land(px, pz) > 3 && ri.d > ri.width * 0.5 + 2 && !blocked(px, pz, 1.2) && W.h(px, pz) > 0.6) return [px, pz];
+      if (W.land(px, pz) > 3 && ri.d > ri.width * 0.5 + 2 && !blocked(px, pz, m) && W.h(px, pz) > 0.6) return [px, pz];
       if (r === 0) break;
     }
     return [x, z];
@@ -33,9 +33,10 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
     cx.textBaseline = 'middle'; cx.fillText(L.name, sx + 42, sy + SH / 2 - 4);
     // place the board on the ground next to the place, facing the default view
     const big = L.kind === 'district' || L.kind === 'nature';
-    const [x, z] = findSpot(L.x, L.z);
-    const y = W.h(x, z), bw = big ? 12 : 6.4, bh = bw / 4, lift = big ? 3.6 : 2.4;
-    const yaw = Math.atan2(camHint[0] - x, camHint[1] - z);
+    const bw0 = big ? 12 : 6.4;
+    const [x, z] = L.fixed ? [L.x, L.z] : findSpot(L.x, L.z, bw0 / 2 + 0.8);
+    const y = L.fixed && L.y ? L.y : W.h(x, z), bw = bw0, bh = bw / 4, lift = big ? 3.6 : 2.4;
+    const yaw = L.yaw ?? Math.atan2(camHint[0] - x, camHint[1] - z); // a station sign faces its platform
     const u0 = sx / cv.width, u1 = (sx + SW) / cv.width, v0 = 1 - (sy + SH) / cv.height, v1 = 1 - sy / cv.height;
     for (const side of [1, -1]) { // two faces, back to back, both readable
       const g = new THREE.PlaneGeometry(bw, bh); const uv = g.attributes.uv;
@@ -44,7 +45,7 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
       g.translate(0, lift + bh / 2, side * 0.09); g.rotateY(yaw); g.translate(x, y, z); panels.push(g);
     }
     const frame = new THREE.BoxGeometry(bw + 0.3, bh + 0.3, 0.16); frame.translate(0, lift + bh / 2, 0); frame.rotateY(yaw); frame.translate(x, y, z); posts.push(colored(frame, new THREE.Color(0x2b2f36)));
-    for (const s of [-1, 1]) { const pw = big ? 0.32 : 0.16, p = new THREE.BoxGeometry(pw, lift + bh * 0.5 + 0.5, pw); p.translate(s * bw * 0.36, (lift + bh * 0.5 + 0.5) / 2 - 0.5, 0); p.rotateY(yaw); p.translate(x, y, z); posts.push(colored(p, new THREE.Color(0x3a3f47))); }
+    for (const s of [-1, 1]) { const pw = 0.14, p = new THREE.BoxGeometry(pw, lift + bh * 0.5 + 0.5, pw); p.translate(s * bw * 0.36, (lift + bh * 0.5 + 0.5) / 2 - 0.5, 0); /* thin enough to stay inside the frame, never in front of the letters */ p.rotateY(yaw); p.translate(x, y, z); posts.push(colored(p, new THREE.Color(0x3a3f47))); }
     footprints.push([x, z, bw / 2, 0.6]);
     for (const s2 of [-1, 1]) colliders.push([x + Math.cos(yaw) * s2 * bw * 0.36, z - Math.sin(yaw) * s2 * bw * 0.36, 0.2, 0.2, lift + bh]);
   });

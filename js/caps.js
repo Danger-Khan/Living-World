@@ -16,5 +16,6 @@ export const CAPS = {
   smallShips: 5, largeShips: 1,
   helicopters: 1,
   trainCars: 3,                   // behind the locomotive
+  trainStopMinutes: 15,           // how long the train stands at each station, on the world's clock
 };
 export const creatureCounts = () => ({ human: CAPS.people, ...CAPS.animals, ...CAPS.birds });

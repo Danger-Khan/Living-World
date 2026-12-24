@@ -183,6 +183,17 @@ map), and only then lowers the resolution, never below 0.75, so edges stay sharp
 when there is room. Grass is left out of the water's mirror image, sun shadows fade out before
 sunset and are skipped once gone, and the shadow box is tighter round the view.
 
+## Train timetable
+
+The train runs on the world's clock (`js/railway.js`): it speeds up to 11 m/s, runs to the next
+station, slows down and stands there for `CAPS.trainStopMinutes` (15 minutes, in `js/caps.js`).
+Its place is worked out from the clock, so a visitor can arrive mid-journey or mid-stop, a reload
+does not restart it, and a faster clock in the Time menu moves it faster. A lap takes about
+64 minutes, of which about 4 are spent moving (6%). Each station has a board that reads
+"Departs in 12 min" while the train stands there, or "Next train 12:15". The rails are two
+continuous strips round the loop, each platform follows the track's curve, the name boards stand on
+the platforms, and the track bed and platform edges are fenced off for people and animals.
+
 ## Trees
 
 Besides Imaad's four OpenSCAD trees (round, low-poly, pine and palm, kept as he designed them),
