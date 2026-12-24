@@ -65,6 +65,7 @@ export function setupUI(app) {
   const P = app.city.places;
   if (P.port) TOUR.Port = [[P.port.cx - 45, 32, P.port.cz + 75], [P.port.cx, 6, P.port.cz + 10]];
   if (P.markets[0]) TOUR.Bazaar = [[P.markets[0].x + 28, 30, P.markets[0].z + 34], [P.markets[0].x, 4, P.markets[0].z]];
+  { const vb = app.village?.bazaar; if (vb && vb.shops) TOUR['Village bazaar'] = [[vb.x + 14, (app.W?.h(vb.x, vb.z) || 5) + 9, vb.z + 26], [vb.x - 6, (app.W?.h(vb.x, vb.z) || 5) + 2, vb.z]]; }
   const bl = app.beach?.labels?.[0]; if (bl) TOUR.Beach = [[bl.x + 30, 18, bl.z + 35], [bl.x, 1, bl.z - 4]];
   TOUR['City wall'] = [[20, 60, 135], [110, 10, 40]];
   if (!app.flyover) delete TOUR.Flyover;

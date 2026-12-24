@@ -208,6 +208,12 @@ export class Creatures {
       case 'indian_bullfrog': { const rp = this.riverPoint(0.45, 0.85, false); p = [rp[0], rp[1]]; a.bank = p.slice(); break; }
       case 'asian_common_toad': { const L = pick(r, this.ctx.village.lamps); p = [L[0] + (r() - 0.5) * 6, L[1] + (r() - 0.5) * 6]; a.lamp = L; break; }
     }
+    // farm animals live in the fenced pens of the farmsteads up the river
+    const GROUP = { cattle: 8, sheep: 14, goat: 9, water_buffalo: 1e9 };
+    if (GROUP[id] && this.ctx.farms) {
+      const pen = this.ctx.farms.penFor(id, Math.floor(i / GROUP[id]));
+      if (pen) { a.pen = pen; p = [rnd(r, pen.x0 + 1.5, pen.x1 - 1.5), rnd(r, pen.z0 + 1.5, pen.z1 - 1.5)]; }
+    }
     a.x = p[0]; a.z = p[1]; a.y = this.W.h(a.x, a.z);
     if (def.rig === 'bird') a.y += a.alt;
     return a;

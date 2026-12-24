@@ -68,7 +68,11 @@ export function buildCollision(ctx) {
   }
   for (const f of city.footprints) if (f[4] !== -1 && !lotKey.has(f[0].toFixed(1) + ',' + f[1].toFixed(1))) C.addBox(f[0], f[1], f[2], f[3], f[4] ?? 8);
   if (city.osm) for (const b of city.osm.polys) C.addPolygon(b.p, b.h);
-  for (const f of village.footprints) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
+  // village houses, courtyards, shops, carts and poles are exact turned boxes; the rest (mosque,
+  // hujra, haystacks) keep their padded footprints
+  for (const f of village.footprints) if (f[4] !== -2) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
+  for (const c of village.colliders || []) C.addOriented(c[0], c[1], c[2], c[3], c[4], c[5]);
+  for (const c of ctx.farms?.colliders || []) C.addBox(c[0], c[1], c[2], c[3], c[4]);
   for (const f of beach.footprints) C.addBox(f[0], f[1], Math.max(0.3, f[2] - 1.2), Math.max(0.3, f[3] - 1.2), 3);
   for (const f of seafront.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);
   // OpenSCAD props: barns, silos, wells, coops... (the map's facilities are in the city polygons)

@@ -47,9 +47,11 @@ if (ready) {
     const roads = (a.outerRoads || []).map((R) => R.map((p) => [p[0], p[2]])), rail = a.rail.pts.map((p) => [p.x, p.z]);
     const clash = { road: 0, lane: 0, river: 0, rail: 0 };
     for (const h of a.village.houses) {
-      const body = Math.hypot(h.w, h.d) / 2, cx = h.x + Math.sin(h.ry) * 3.7, cz = h.z + Math.cos(h.ry) * 3.7, all = Math.hypot(h.w, h.d + 7.5) / 2;
+      const cd = h.cd ?? 6, cx = h.x + Math.sin(h.ry) * cd / 2, cz = h.z + Math.cos(h.ry) * cd / 2, all = Math.hypot(h.w, h.d + cd) / 2;
       if (roads.some((R) => segD(cx, cz, R) < all + 4)) clash.road++;
-      if ((a.village.lanePts || []).some((p) => Math.hypot(p[0] - h.x, p[1] - h.z) < body + 1.6 - 0.3)) clash.lane++;
+      // a lane point inside the house or its courtyard (in their own turned frame), the lane being 3.2 m wide
+      const c = Math.cos(h.ry), sn = Math.sin(h.ry);
+      if ((a.village.lanePts || []).some((p) => { const dx = p[0] - cx, dz = p[1] - cz; return Math.abs(dx * c - dz * sn) < h.w / 2 + 1.6 - 0.1 && Math.abs(dx * sn + dz * c) < (h.d + cd) / 2 + 1.6 - 0.1; })) clash.lane++;
       const ri = a.W.riverInfo(cx, cz); if (ri.d < ri.width * 0.5 + all) clash.river++;
       if (segD(cx, cz, rail) < all + 4.2) clash.rail++;
     }
@@ -102,7 +104,10 @@ if (ready) {
       for (const c of a.rail.crossings) { const T = a.rail.total; for (const s0 of [tail, head]) { let d = ((c.s - s0) % T + T) % T; if (d > T / 2) d -= T; } let mid = ((c.s - (head + tail) / 2) % T + T) % T; if (mid > T / 2) mid -= T; xing = Math.min(xing, Math.abs(mid) - (head - tail) / 2); }
       return { name: st.name, road: +road.toFixed(1), xing: +xing.toFixed(1) };
     });
-    return { stClear, buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    const BZ = a.village.bazaar || {}; a.village.setNight(0, 12); const openDay = !!BZ.open; a.village.setNight(1, 22.5); const openNight = !!BZ.open;
+    const bazaar = { shops: BZ.shops || 0, len: Math.round(BZ.len || 0), carts: BZ.carts || 0, openDay, openNight };
+    const wl = a.village.group.getObjectByName('powerWires'), wires = wl ? wl.geometry.attributes.position.count / 2 : 0;
+    return { stClear, buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, bazaar, wires, villageTowerTank: !!props.water_tank, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -120,6 +125,12 @@ if (ready) {
   check('railway loop with four stations', s.stations.length === 4, `${s.railLen} m; ${s.stations.join(', ')}`);
   check('OpenSCAD trees and props loaded', s.scadTrees > 0 && s.propCount > 0, `${s.scadTrees} trees, ${s.propCount} props`);
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
+  { const v = s.vm, bz = s.bazaar;
+    check('village houses: flat roofs with solar panels facing south', v.panelHouses === s.houses && v.panels >= s.houses * 4, `${v.panels} panels on ${v.panelHouses} of ${s.houses} roofs`);
+    check('village: a few small tanks on roofs, no big water tanks', v.tankHouses > 0 && v.tankHouses < s.houses * 0.4 && !s.villageTowerTank, `${v.tankHouses} of ${s.houses} roofs have a small tank`);
+    check('village: power poles and wires, with a transformer, and no street lamp posts', v.poles > 10 && v.transformer && s.wires > 0, `${v.poles} poles, ${s.wires} wire pieces`);
+    check('village bazaar: shops along the main road, open by day and shut at night', bz.shops > 15 && bz.openDay && !bz.openNight, `${bz.shops} shops along ${bz.len} m, ${bz.carts} handcarts`);
+  }
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
   check('rails and sleepers above the ground round the loop', s.buried === 0, `${s.samples - s.buried} of ${s.samples} points clear`);
@@ -274,6 +285,20 @@ if (ready) {
     });
     check('drag right looks right, drag down looks down (drone and eyes)', dg.drone.turnedRight && dg.drone.lookedDown && dg.eyes.turnedRight && dg.eyes.lookedDown,
       `drone: right ${dg.drone.turnedRight}, down ${dg.drone.lookedDown}; eyes: right ${dg.eyes.turnedRight}, down ${dg.eyes.lookedDown}`);
+  }
+  { // farm animals in their fenced pens; village windows lit while people are home and awake
+    const fm = await page.evaluate(async () => {
+      const app = window.__app, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const frames = (n) => new Promise((res) => { let f = 0; setTimeout(res, 40000); const tick = () => (++f < n ? requestAnimationFrame(tick) : res()); requestAnimationFrame(tick); });
+      let farm = 0, penned = 0, inside = 0;
+      for (const id of ['cattle', 'water_buffalo', 'sheep', 'goat']) for (const a of app.creatures.species[id]?.agents || []) { farm++; if (a.pen) { penned++; const P = a.pen; if (a.x > P.x0 - 0.4 && a.x < P.x1 + 0.4 && a.z > P.z0 - 0.4 && a.z < P.z1 + 0.4) inside++; } }
+      const keep = { ...app.state }, lit = {};
+      for (const h of [20.5, 2]) { Object.assign(app.state, { timeMode: 'custom', hour: h }); app.litT = 0; await frames(3); await wait(500); await frames(2); lit[h] = app.villageLit; }
+      Object.assign(app.state, keep);
+      return { farm, penned, inside, farms: app.farms.farms.length, pens: app.farms.pens.length, lit, houses: app.village.houses.length };
+    });
+    check('farm animals live in fenced pens at the farmsteads by the river', fm.farm > 0 && fm.penned === fm.farm && fm.inside === fm.farm, `${fm.inside} of ${fm.farm} inside ${fm.pens} pens at ${fm.farms} farmsteads`);
+    check('village windows: lit in the evening, dark when everyone is asleep', fm.lit[20.5] > fm.houses * 0.2 && fm.lit[2] < fm.houses * 0.05, `${fm.lit[20.5]} of ${fm.houses} houses lit at 20:30, ${fm.lit[2]} at 02:00`);
   }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)

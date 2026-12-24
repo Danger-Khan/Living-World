@@ -133,22 +133,25 @@ js/physics.js              the collision grid and crowd separation they all shar
 
 People, animals, frogs, birds and the camera don't pass through buildings, walls, trees, posts or props. Instead of a full physics engine (which would cost frame time for little gain here), everything solid is drawn once into a 0.5 m grid over the map that stores how tall the obstacle is (about 8 ms at load). Walkers test the ground just ahead, steer round what they meet by trying headings to one side and keep to that side so they follow a wall instead of dithering, and pick a new goal if they are stuck. A spatial hash in 2 m cells keeps walkers from walking through one another. Birds rise over roofs, frogs turn back at walls, and the camera slides along a wall instead of entering it and stays above the ground. Real buildings from the map use their real outline; buildings turned to face a street use a turned box. All this costs about 1 to 2 ms a frame on a laptop.
 
-## Village houses, port and bazaar
+## Village houses, bazaar, farmsteads and port
 
-- **Village houses** are KP mud-brick (or brick) houses: rooms along the back, a flat roof with a parapet and roof spouts, an outside stair to the roof, and a walled courtyard in front with a timber gate, a charpai and a tandoor. Each sits on Jhagra's lanes facing the lane, and houses, courtyards, lanes and trees never overlap.
+- **Village houses** follow Imaad's photos of a KP village: reddish-brown brick or plastered walls (blue-grey or cream) on a low plinth, a concrete band at each floor, a flat roof with a low parapet and a pale coping, often a stair-head room or rebar stubs where a floor may come later, a courtyard with brick paving and a shut gate in front, or the house standing right on the lane. Every roof has solar panels on steel frames, tilted about 25 degrees and facing south, 4 to 16 a house (instanced). About one roof in five has a small round plastic water tank; the village has no big water towers. Houses are packed close along the real lanes, wall to wall where they can be, with only outer walls drawn. (They were once storybook houses with tiled gable roofs; Imaad asked for flat roofs with solar panels instead.)
+- **Village bazaar** (a place button): the main road through the south of the village is lined on both sides with one and two storey shops touching each other. Each has a roller shutter that is up from 06:00 to 21:00 (with goods on shelves, a counter and a tube light inside) and down otherwise, a sloping awning on thin posts, and a concrete pavement strip, an open drain and a slab over it at the door. Most have a board with a plain trade word in Urdu (general store, vegetables, grocery, tea, tailor and the like, no names). Some roof edges carry purple or yellow LED strips at night, bare bulbs hang over the fronts, and handcarts stand at the road edge. Side lanes keep their openings.
+- **No street lamps in the village:** a bare white bulb by each door and gate instead, and power lines: concrete poles a little out of true along the bazaar and the lanes, sagging wires along each side and across the street, service wires to the roofs, meter boxes and one pole with a transformer.
+- **Window lights:** each house's windows are lit only while someone who lives there is home and awake. Houses with nobody of their own on the map keep the usual hours of a village home: lit from dusk to a bedtime between 20:30 and 23:00, and for a while after waking before dawn. At 02:00 the village is dark.
+- **Farmsteads up the river,** towards the mountains: a flat-roofed farmhouse, an open cattle shed with a manger and fodder, and fenced pens (posts, two rails, a shut gate). Cattle, water buffalo, sheep and goats live in the pens and don't roam (wild markhor and chital still do). A channel is dug from the river to a trough in each pen, and the buffalo pen has a pond to wallow in. The fences are walls in the collision grid, so the animals stay in.
 - **The port** has the quay with bollards, ship-to-shore cranes, stacks of 20 ft containers (6.06 x 2.44 x 2.59 m, corrugated sides, door bars) and a steel portal-frame warehouse.
-- **The bazaar** has timber stalls with cloth awnings, counters, shelves and goods, and food stalls with a cauldron and a tandoor, set out along the real streets without touching any building.
+- **The city bazaar** has timber stalls with cloth awnings, counters, shelves and goods, and food stalls with a cauldron and a tandoor, set out along the real streets without touching any building.
 
 ## Seafront
 
 The city's east edge is an engineered seafront. From the sea inward: rock armour at the foot of the wall, a 1.5 m concrete sea wall with a 1.0 m parapet, joints every 10 m and steps down to the water every 60 m, an 8.5 m green belt with palms, shade trees and benches facing the sea, a 4 m paved walkway raised 150 mm above the road with lamps every 24 m, then the 9 m coastal road and the city. About 11,700 triangles in about 6 draw calls.
 
-## Storybook village and farms
+## Storybook farms
 
-The village and the farmland use a soft, toy-like look: bright clean greens, tan field paths,
-round puff trees in green, blossom pink and autumn orange (with little stacked-cone pines), and
-cream-walled houses under tiled gable roofs in red, teal, blue and orange. The real Jhagra lane
-layout and the real places elsewhere stay as they were; only the look of these two areas changed.
+The farmland uses a soft, toy-like look: bright clean greens, tan field paths and round puff
+trees in green, blossom pink and autumn orange (with little stacked-cone pines). The village
+itself now follows Imaad's photos (see above).
 
 ## Grass, crops and drift planting
 
@@ -417,7 +420,8 @@ js/water.js       sea and river with planar reflection
 js/fog.js         volumetric fog pass
 js/vegetation.js  procedural trees, shrubs and rocks
 js/city.js        buildings, places, bridges, flyover, port, ships
-js/village.js     village, mosque, hujra, lanterns, haystacks
+js/village.js     village houses with solar panels, bazaar, power lines, window lights, mosque, hujra
+js/farmsteads.js  farmsteads up the river with fenced pens, channels and troughs
 js/beach.js       beach props: umbrellas, huts, lifeguard tower, boats, stall
 js/traffic.js     vehicles (left-hand traffic)
 js/creatures.js   13 species, body rigs and behaviour

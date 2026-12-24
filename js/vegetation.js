@@ -237,7 +237,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.04 * clump * 1.6) { // storybook trees, gathered in groves
       if (m.farm > 0.6 && m.village < 0.3 && r() < 0.7) continue;    // mostly on field edges, not in the crop
       const q2 = 0.5 + 0.5 * W.N.noise(x * 0.015 + 9, z * 0.015 - 3), kind = q2 < 0.5 ? 'toyGreen' : q2 < 0.62 ? 'toyPine' : q2 < 0.8 ? 'toyPink' : 'toyOrange';
-      const q3 = r(); if (q3 < 0.26) { place(q3 < 0.12 ? 'scadOak' : q3 < 0.2 ? 'scadSpread' : 'scadTall', x, z, 0.7 + r() * 0.4, 1); continue; } // oaks, shade trees and tall trees among the groves
+      const q3 = r(); if (q3 < 0.26) { place(q3 < 0.11 ? 'scadOak' : q3 < 0.22 ? 'scadSpread' : 'scadTall', x, z, 0.7 + r() * 0.4, 1); continue; } // oaks, shade trees and tall trees among the groves
       const k2 = kind === 'toyGreen' ? 'scadRound' : kind === 'toyPine' ? 'scadLow' : kind; place(r() < 0.25 ? (r() < 0.5 ? 'scadRound' : 'scadLow') : k2, x, z, (k2.startsWith('scad') ? 0.75 : 0.9) + r() * 0.45, 1); continue;
     }
   }
@@ -263,6 +263,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   }
   // palms along the back of the beach
   for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('scadPalm', sp[0], sp[1], 0.75 + r() * 0.35, 1);
+  for (const [x, z] of ctx.shade || []) place('scadSpread', x, z, 0.8 + r() * 0.3, 1); // broad shade trees by the farmsteads
   // park trees inside the city
   for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) { const q5 = r(); place(q5 < 0.3 ? 'chinar' : q5 < 0.55 ? 'broad' : q5 < 0.8 ? 'scadOak' : 'scadTall', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1); }
   for (const st of ctx.streetTrees || []) if (r() < 0.6) place('broad', st[0], st[1], 0.35 + r() * 0.12, 1);

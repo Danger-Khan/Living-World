@@ -20,7 +20,7 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
   // inside a house or its courtyard (in the house's own frame), with a margin
   const inHouse = (x, z, rad) => (village.houses || []).some((h) => {
     const dx = x - h.x, dz = z - h.z, c = Math.cos(h.ry), sn = Math.sin(h.ry), a = dx * c - dz * sn, b = dx * sn + dz * c;
-    return Math.abs(a) < h.w / 2 + rad + 0.4 && b > -h.d / 2 - rad - 0.4 && b < h.d / 2 + 6.4 + rad;
+    return Math.abs(a) < h.w / 2 + rad + 0.4 && b > -h.d / 2 - rad - 0.4 && b < h.d / 2 + (h.cd ?? 6) + 0.4 + rad;
   });
   const free = (x, z, rad, inVillage = false) => {
     if (W.land(x, z) < 3 || W.h(x, z) < 1.2) return false;
@@ -62,7 +62,7 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
   tryPlace('windmill', (m) => m.farm > 0.3 && m.farm < 0.8 && m.city < 0.1, 1);
   tryPlace('scarecrow', (m) => m.farm > 0.7, 7, 1);
   tryPlace('haystack', (m) => m.farm > 0.6, 5, 1);
-  tryPlace('water_tank', (m) => m.village > 0.3 && m.village < 0.8, 1);
+  // (no big water tanks in the village: small round tanks sit on some roofs instead, built with the houses)
   tryPlace('tube_well', (m) => m.farm > 0.6 && m.village < 0.2, 2, 1, null, 80);
   // village: crop beds and hens behind the houses, wells and benches
   const beds = ['bed_cabbage', 'bed_carrot', 'bed_pumpkin', 'bed_corn'];

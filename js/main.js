@@ -34,6 +34,8 @@ import { makeCuller } from './cull.js';
 const culler = makeCuller();
 import { buildSigns } from './signs.js';
 import { buildCollision, Crowd } from './physics.js';
+import { buildFarmsteads } from './farmsteads.js';
+import { isAsleep } from './behaviours/human_common.js';
 import { buildGrass } from './grass.js';
 
 const params = new URLSearchParams(location.search);
@@ -114,6 +116,7 @@ if (osmPeshawar) { const el = document.getElementById('osmcredit'); if (el) el.i
 scene.add(city.group);
 const osmJhagra = params.has('procedural') ? null : await fetch('data/real/osm_jhagra.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const village = buildVillage(W, Q, seed, app, osmJhagra);
+for (const n of ['solarPanels', 'roofTanks']) { const im = village.group.getObjectByName(n); if (im) culler.add(im, 260); } // small roof things drawn only near the camera
 scene.add(village.group);
 // Blender-made buildings load in the background; the simple ones show until then
 loadKit('assets/city_kit.glb').then((k) => { k.bake = (p) => bakePlacements(k, p); app.kitTris = city.useKit(k) + (village.useKit ? village.useKit(k) : 0); })
@@ -128,6 +131,9 @@ const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
 const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
 { const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
+// farmsteads up the river, with the farm animals in fenced pens
+const farms = buildFarmsteads(W, seed, [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...roadFoot]);
+scene.add(farms.group); app.farms = farms; roadFoot.push(...farms.footprints);
 // OpenSCAD props and the map's facilities: placed now (so collisions know them), drawn once loaded
 const modelInfo = await fetch('models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 const props = params.has('noprops') ? [] : planProps(W, seed, { village, city, sizes: modelInfo, avoid: [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot] });
@@ -147,7 +153,7 @@ propLoad.done.then((g) => {
   app.scadTrees = vegetation.useScad(geos);
 });
 app.props = props;
-const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot, ...propFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
+const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot, ...propFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand, shade: farms.shade });
 scene.add(vegetation.group); app.vegetation = vegetation;
 // street lamps and lanterns light the ground at night
 const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
@@ -155,7 +161,7 @@ lamps.forEach((l, i) => lampUniform.value[i].set(l[0], l[2] || 6, l[1]));
 const traffic = new Traffic(W, Q, seed, city, app);
 scene.add(traffic.group);
 app.behaviour = await fetch('data/behaviour.json').then((r) => r.json()).catch(() => ({ species: [] }));
-const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, traffic, beach });
+const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, traffic, beach, farms });
 scene.add(creatures.group);
 const rain = new Rain();
 scene.add(rain.mesh);
@@ -169,7 +175,7 @@ const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
 const tCol = performance.now();
-const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail });
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail, farms });
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 // instanced grass and crops round the camera
@@ -279,6 +285,25 @@ function simUtc(dt) {
   else s.simUtc = utcFromLocal(new Date().getUTCFullYear(), s.doy, s.hour);
   return s.simUtc;
 }
+// Village windows: a house is lit while someone who lives there is indoors and awake. Houses with
+// nobody of their own among the people on the map keep the usual hours of a village home: lit from
+// dusk to a bedtime between 20:30 and 23:00, and for a while after waking before dawn.
+let residents = null;
+function villageLights(hour) {
+  const H = village.houses, ppl = creatures.species?.human?.agents || [];
+  if (!residents) {
+    residents = H.map(() => []);
+    for (const a of ppl) { const d = a.door || a.home; if (!d) continue; let bi = -1, bd = 4; H.forEach((h, i) => { const q = Math.hypot(h.door[0] - d[0], h.door[1] - d[1]); if (q < bd) { bd = q; bi = i; } }); if (bi >= 0) residents[bi].push(a); }
+  }
+  const on = new Float32Array(H.length), frac = (x) => x - Math.floor(x);
+  H.forEach((h, i) => {
+    const R = residents[i];
+    if (R.length) { const inside = R.filter((a) => a.hidden > 0.5); on[i] = inside.some((a) => !isAsleep(a, hour)) ? 1 : 0; return; }
+    const k = frac(Math.sin(i * 12.9898) * 43758.5453), bed = 20.5 + 2.5 * k, wake = 5.6 + 1.4 * frac(k * 7.3);
+    on[i] = k < 0.12 ? 0 : (hour >= 16.5 && hour < bed) || (hour >= wake && hour < wake + 1.2) ? 1 : 0;
+  });
+  village.setHouseLights(on); app.villageLit = on.reduce((s, v) => s + v, 0);
+}
 function updateEnvironment(dt) {
   const utc = simUtc(dt);
   const loc = localParts(utc);
@@ -347,7 +372,8 @@ function updateEnvironment(dt) {
   // night lights
   const nightF = 1 - THREE.MathUtils.smoothstep(sd.y, -0.06, 0.08);
   G.uLampGlow.value = nightF * (1 + 0.4 * wx.fog);
-  city.setNight(nightF, loc.hour); village.setNight(nightF); beach.setNight(nightF); seafront.setNight(nightF); signs.setNight(nightF);
+  city.setNight(nightF, loc.hour); village.setNight(nightF, loc.hour); farms.setNight(nightF);
+  if (!(app.litT > performance.now() - 2000)) { app.litT = performance.now(); try { villageLights(loc.hour); } catch (e) { /* the people are not made yet */ } } beach.setNight(nightF); seafront.setNight(nightF); signs.setNight(nightF);
   // lightning
   if (wx.thunder) { flashT -= dt; if (flashT < 0) { flash = 1; flashT = 3 + Math.random() * 9; } }
   flash = Math.max(0, flash - dt * 4);

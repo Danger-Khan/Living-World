@@ -6,6 +6,7 @@ import { TAU, rnd } from './util.js';
 
 export function herdTarget(S, a, st, K) {
   const r = this.r;
+  if (a.pen) return penTarget.call(this, a, st, r);
   if (st === 'drink') return this.riverPoint(0.15, 0.45, false).slice(0, 2);
   if (st === 'wallow') { const p = this.riverPoint(0.5, 0.75, true); a.waterY = p[2]; return [p[0], p[1]]; }
   if (st === 'suckle' && a.mother) return [a.mother.x + Math.cos(a.mother.yaw) * 0.6, a.mother.z - Math.sin(a.mother.yaw) * 0.6];
@@ -23,3 +24,14 @@ export function herdTarget(S, a, st, K) {
 }
 // "minutes(lo, hi)": a bout length in seconds, stretched or shortened by the animal's own bout factor
 export const boutMinutes = (r, a) => (lo, hi) => rnd(r, lo, hi) * 60 * a.bout;
+
+// A farm animal in its pen: it drinks at the trough the channel fills, wallows in the pen's pond
+// (buffalo), and otherwise moves about inside the fence, keeping near its leader.
+function penTarget(a, st, r) {
+  const P = a.pen, m = 1.2, inside = (x, z) => [Math.min(P.x1 - m, Math.max(P.x0 + m, x)), Math.min(P.z1 - m, Math.max(P.z0 + m, z))];
+  if (st === 'drink') return inside(P.trough[0] + (r() - 0.5) * 2.4, P.trough[1]);
+  if (st === 'wallow') { if (P.pond) { const ang = r() * TAU, d = r() * P.pond[2] * 0.7; a.waterY = P.pond[3]; return [P.pond[0] + Math.cos(ang) * d, P.pond[1] + Math.sin(ang) * d]; } return inside(P.trough[0], P.trough[1]); }
+  if (st === 'suckle' && a.mother) return inside(a.mother.x + Math.cos(a.mother.yaw) * 0.6, a.mother.z - Math.sin(a.mother.yaw) * 0.6);
+  if (a.leader && st !== 'flee') return inside(a.leader.x + (r() - 0.5) * 6, a.leader.z + (r() - 0.5) * 6);
+  return inside(P.x0 + r() * (P.x1 - P.x0), P.z0 + r() * (P.z1 - P.z0));
+}
