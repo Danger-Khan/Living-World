@@ -246,6 +246,35 @@ if (ready) {
     check('drawing cost from the drone ceiling within limits', vw.top.calls <= 320 && vw.top.tris <= 1600000, `${vw.top.calls} draw calls (limit 320), ${(vw.top.tris / 1e6).toFixed(2)} M triangles (limit 1.6 M)`);
     check('minimap shows the picture of the world from above', vw.map);
   }
+  { // drag to look, as in a first-person game: drag right looks right, drag down looks down (drone and eyes)
+    const dg = await page.evaluate(async () => {
+      const app = window.__app, cam = app.camera, cv = app.renderer.domElement, V = app.view;
+      const frames = (n) => new Promise((res) => { let f = 0; setTimeout(res, 40000); const tick = () => (++f < n ? requestAnimationFrame(tick) : res()); requestAnimationFrame(tick); });
+      const fwd = () => { const v = new app.THREE.Vector3(); cam.getWorldDirection(v); return v; };
+      const drag = async (dx, dy) => {
+        const o = { pointerId: 9, pointerType: 'mouse', button: 0, bubbles: true }, x = 400, y = 300;
+        cv.dispatchEvent(new PointerEvent('pointerdown', { ...o, clientX: x, clientY: y }));
+        window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: x + dx, clientY: y + dy }));
+        window.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: x + dx, clientY: y + dy }));
+        await frames(3);
+      };
+      const test = async () => {
+        const f0 = fwd(), right = new app.THREE.Vector3().crossVectors(f0, new app.THREE.Vector3(0, 1, 0)).normalize();
+        await drag(80, 0); const f1 = fwd(); const turnedRight = f1.dot(right) > 0.02;
+        const y1 = f1.y; await drag(0, 60); const lookedDown = fwd().y < y1 - 0.02;
+        return { turnedRight, lookedDown };
+      };
+      if (V.mode !== 'drone') V.drone();
+      V.set([0, 60, 200], [0, 55, 100]); await frames(3);
+      const drone = await test();
+      document.querySelector('#species').value = 'human'; document.querySelector('#eyes').click(); await frames(4);
+      const eyes = await test();
+      document.querySelector('#unfollow')?.click(); await frames(2);
+      return { drone, eyes };
+    });
+    check('drag right looks right, drag down looks down (drone and eyes)', dg.drone.turnedRight && dg.drone.lookedDown && dg.eyes.turnedRight && dg.eyes.lookedDown,
+      `drone: right ${dg.drone.turnedRight}, down ${dg.drone.lookedDown}; eyes: right ${dg.eyes.turnedRight}, down ${dg.eyes.lookedDown}`);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

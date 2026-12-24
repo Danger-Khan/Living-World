@@ -53,8 +53,9 @@ export function setupView(app) {
   addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = (e.clientX - drag.x) / innerHeight * 2.2, dy = (e.clientY - drag.y) / innerHeight * 2.2; drag.x = e.clientX; drag.y = e.clientY;
-    if (S.mode === 'drone') { S.yaw += dx; S.pitch = Math.max(-1.45, Math.min(1.2, S.pitch + dy)); stopOrbit(); }
-    else if (S.mode === 'eyes') { S.look.yaw += dx; S.look.pitch = Math.max(-1.3, Math.min(1.2, S.look.pitch + dy)); }
+    // as in a first-person game: drag right to look right, drag down to look down
+    if (S.mode === 'drone') { S.yaw -= dx; S.pitch = Math.max(-1.45, Math.min(1.2, S.pitch - dy)); stopOrbit(); }
+    else if (S.mode === 'eyes') { S.look.yaw -= dx; S.look.pitch = Math.max(-1.3, Math.min(1.2, S.look.pitch - dy)); }
   });
   const endDrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
   addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
