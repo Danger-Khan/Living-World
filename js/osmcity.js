@@ -1,3 +1,4 @@
+import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchStandard } from './globals.js';
@@ -77,7 +78,7 @@ export function buildOSMCity(osm, o) {
   }
 
   // ---- streets, lanes and paths ----
-  const roads = [], marks = [], drive = [], walk = [], segs = [];
+  const roads = [], marks = [], drive = [], walk = [], segs = [], driveRib = [];
   const ribbon = (pts, wd, y, hex, list) => {
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
@@ -103,8 +104,7 @@ export function buildOSMCity(osm, o) {
       for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k <= n; k++) fine.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
       const y = G0 + 0.03 + pri * 0.004;
       const foot = !DRIVE.has(rd.type);
-      ribbon(fine, wd, y, foot ? 0xb8ac98 : rd.type === 'service' || rd.type === 'living_street' ? 0x3a3936 : 0x232325, roads);
-      if (!foot && wd >= 6) for (let i = 1; i < fine.length; i += 2) ribbon([fine[i - 1], fine[i]], 0.15, y + 0.003, 0xd8c060, marks);
+      if (foot) ribbon(fine, wd, y, 0xb8ac98, roads); else driveRib.push({ fine, wd, y }); // streets get the asphalt surface below
       for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x); }
       const L3 = fine.map((p) => [p[0], G0 + 0.05, p[1]]);
       if (!foot && fine.length > 12) drive.push({ pts: L3, w: wd, type: rd.type, name: rd.name });
@@ -242,11 +242,33 @@ export function buildOSMCity(osm, o) {
     fill.push({ style: r() < 0.6 ? 'house' : 'apartment', x, z, w: fw, d: fd, ry: ang + (r() < 0.5 ? 0 : Math.PI), h: 6.4 + Math.floor(r() * 3) * 3.2 });
   }
 
+  // ---- asphalt streets: each piece carries its place along and across the street, and the
+  // markings fade out where streets meet, so lines never cross at a junction ----
+  const asphaltGeos = [];
+  {
+    const grid = new Map(), key = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8);
+    driveRib.forEach((d, k) => d.fine.forEach((p) => { const kk = key(p[0], p[1]); if (!grid.has(kk)) grid.set(kk, []); grid.get(kk).push([p[0], p[1], k, d.wd]); }));
+    driveRib.forEach((d, k) => {
+      const junction = (x, z) => { const gx = Math.floor(x / 8), gz = Math.floor(z / 8);
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of grid.get((gx + i) + ',' + (gz + j)) || []) if (q[2] !== k && Math.hypot(q[0] - x, q[1] - z) < (q[3] + d.wd) / 2 + 1.5) return true;
+        return false; };
+      const { along, mark } = roadAlong(d.fine, d.wd, junction);
+      for (let i = 1; i < d.fine.length; i++) {
+        const a = d.fine[i - 1], b = d.fine[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
+        const g = new THREE.PlaneGeometry(d.wd, L + d.wd * 0.5), p = g.attributes.position, ar = new Float32Array(p.count * 4), mid = (along[i - 1] + along[i]) / 2;
+        for (let v = 0; v < p.count; v++) { const lx = p.getX(v), ly = p.getY(v); ar.set([lx, mid - ly, d.wd / 2, ly > 0 ? mark[i - 1] : mark[i]], v * 4); }
+        g.setAttribute('aRoad', new THREE.BufferAttribute(ar, 4)); g.deleteAttribute('uv');
+        g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(dx, dz)); g.translate((a[0] + b[0]) / 2, d.y, (a[1] + b[1]) / 2);
+        asphaltGeos.push(g);
+      }
+    });
+  }
   // ---- meshes ----
   const flat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { wet: 1 });
   if (land.length) { const m = new THREE.Mesh(mergeGeometries(land), flat); m.receiveShadow = true; group.add(m); }
   const roadMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wet: 1 });
   if (roads.length) { const m = new THREE.Mesh(mergeGeometries(roads), roadMat); m.receiveShadow = true; group.add(m); }
+  if (asphaltGeos.length) { const m = new THREE.Mesh(mergeGeometries(asphaltGeos), asphaltMaterial()); m.receiveShadow = true; m.name = 'asphalt'; group.add(m); }
   if (marks.length) { const m = new THREE.Mesh(mergeGeometries(marks), flat); group.add(m); }
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }

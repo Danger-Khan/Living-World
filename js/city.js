@@ -1,3 +1,4 @@
+import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
@@ -402,7 +403,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
 
   // ---- roads from the city west to the village, crossing the river on two bridges ----
   const roads = [];
-  const roadMat = patchStandard(new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.7 }), { rim: 0.3, wet: 1 });
+  const roadMat = asphaltMaterial();
   function road(z, x0, x1, name) {
     const pts = [];
     for (let x = x1; x >= x0; x -= 3) {
@@ -414,8 +415,9 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       pts.push([x, y, z, overRiver]);
     }
     const pos = [], idx = [];
-    pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); // wound to face up (it faced down, so the road was invisible from above)
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const { along, mark } = roadAlong(pts.map((p) => [p[0], p[2]]), 8); const ar = [];
+    pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); ar.push(-4, along[k], 4, mark[k], 4, along[k], 4, mark[k]); if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); // wound to face up (it faced down, so the road was invisible from above)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(ar, 4)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; group.add(m);
     // bridge: deck sides, railings, piers and arches
     const over = pts.filter((p) => p[3]);

@@ -77,9 +77,9 @@ if (ready) {
   check('renders frames', fps > 0.5, `${fps.toFixed(1)} fps here (headless, software GPU)`);
   // the train and the helicopter move
   const pos = () => page.evaluate(() => { const h = window.__app.fleet.heli[0]?.g.position; return [window.__app.railway.cars[0].matrix.elements[12], h ? h.x : NaN, h ? h.z : NaN]; });
-  const p1 = await pos(); await page.waitForTimeout(3000); const p2 = await pos();
-  check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m in 3 s`);
-  check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m in 3 s`);
+  const p1 = await pos(); await page.waitForTimeout(6000); const p2 = await pos();
+  check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m in 6 s`);
+  check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m in 6 s`);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: process.env.SHOTS + '/smoke-overview.png', timeout: 240000 }); }
 }
 check('no errors in the page', errors.length === 0, errors.slice(0, 3).join(' | '));

@@ -173,6 +173,16 @@ houses. Everything placed is in the collision grid, so people and animals walk r
 moving people, animals and traffic still use their animated bodies; the OpenSCAD versions of
 them are in the gallery and as STL files.
 
+## Asphalt roads
+
+The black roads (the city's mapped streets and the two roads out to the village, bridges included)
+are drawn with an asphalt surface made in the shader (`js/asphalt.js`), with no picture files: dark
+stone grain in two sizes, a few worn and patched areas, a solid yellow line near each edge and
+white centre dashes, 3 m on and 3 m off, running along the road. Streets narrower than 7 m are plain
+asphalt with no lines, as in town. The lines fade out over the last few metres of a road and where
+streets meet, so they never cross at a junction. The grain fades with distance so it does not
+shimmer, and rain darkens the road and makes it shine.
+
 ## The whole village
 
 The village is built from the whole of the village's mapped outline in OpenStreetMap (its
