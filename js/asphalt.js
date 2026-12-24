@@ -51,8 +51,21 @@ float aLine(float d, float halfW, float px) { return 1.0 - smoothstep(halfW - px
     asph = mix(asph, vec3(0.012), dark * 0.7);
     asph = mix(asph, vec3(0.05, 0.049, 0.047), wear * 0.6);
     asph = mix(asph, vec3(0.017, 0.017, 0.019), patchD * 0.7);
+    // through the village (mark below zero): older, dusty grey asphalt with lighter worn tracks,
+    // dark patched repairs and sand blown in from the edges, and no markings
+    float vil = clamp(-mark, 0.0, 1.0);
+    if (vil > 0.0) {
+      float dust = smoothstep(hw - 1.6, hw - 0.2, abs(across)) * (0.6 + 0.4 * aNoise(vAW * 0.6));
+      float track = smoothstep(0.35, 0.0, abs(abs(across) - 1.6) - 0.5) * 0.5;
+      float rep = smoothstep(0.62, 0.66, aNoise(vAW * 0.11 + 1.7));
+      vec3 old = vec3(0.105, 0.1, 0.094) * (0.85 + 0.3 * g1) + vec3(0.02) * track;
+      old = mix(old, vec3(0.035, 0.034, 0.034), rep * 0.85);
+      old = mix(old, vec3(0.3, 0.25, 0.19), dust * 0.75);
+      old = mix(old, vec3(0.16, 0.152, 0.14), min(light, 1.0) * 0.5);
+      asph = mix(asph, old, vil);
+    }
     // markings: only on roads 7 m and wider, faded at road ends and junctions
-    float lines = step(3.5, hw) * mark;
+    float lines = step(3.5, hw) * max(mark, 0.0);
     float edge = aLine(abs(abs(across) - (hw - 0.45)), 0.08, px) * lines;
     float dash = aLine(abs(across), 0.075, px) * aLine(abs(fract(along / 6.0) - 0.25), 0.25, px / 6.0 + 0.002) * lines;
     float paintWear = 0.8 + 0.2 * aNoise(vAW * 3.0) * near;  // paint a little rubbed where wheels run

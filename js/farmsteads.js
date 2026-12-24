@@ -157,6 +157,22 @@ export function buildFarmsteads(W, seed, avoid = []) {
   }
   if (solid.length) { const m = new THREE.Mesh(mergeGeometries(solid), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { wet: 1 })); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (water.length) { const m = new THREE.Mesh(mergeGeometries(water), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.1 })); m.name = 'farmWater'; group.add(m); }
+  // the farmyard: trodden earth under and round each farmstead, fading out softly into the grass
+  // and the fields with a ragged edge (a thin layer laid on the ground, see-through at its rim)
+  const yard = [];
+  for (const f of farms) {
+    const M = 7, step = 2, nx = Math.ceil((f.x1 - f.x0 + 2 * M) / step), nz = Math.ceil((f.z1 - f.z0 + 2 * M) / step);
+    const g = new THREE.PlaneGeometry(nx * step, nz * step, nx, nz); g.rotateX(-Math.PI / 2); g.translate((f.x0 + f.x1) / 2, 0, (f.z0 + f.z1) / 2);
+    const P = g.attributes.position, col = new Float32Array(P.count * 4);
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), z = P.getZ(i); P.setY(i, W.h(x, z) + 0.07);
+      const out = Math.max(f.x0 - x, x - f.x1, f.z0 - z, z - f.z1, 0) + (W.N ? W.N.noise(x * 0.15, z * 0.15) * 2.5 : (r() - 0.5) * 3);
+      const a = Math.max(0, Math.min(1, 1 - out / M)) * 0.82, k = 0.9 + 0.2 * r();
+      col.set([0.50 * k, 0.41 * k, 0.30 * k, a * a * (3 - 2 * a)], i * 4);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.computeVertexNormals(); g.deleteAttribute('uv'); yard.push(g);
+  }
+  if (yard.length) { const ym = new THREE.Mesh(mergeGeometries(yard), new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); ym.receiveShadow = true; ym.renderOrder = 1; ym.name = 'farmyard'; group.add(ym); }
   // a bare bulb by each farmhouse door
   const bulbMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff4e0, emissiveIntensity: 0 });
   if (farmLights.length) { const bg = farmLights.map(([x, y, z]) => { const q = new THREE.SphereGeometry(0.09, 6, 4); q.translate(x, y, z); q.deleteAttribute('uv'); return q; }); group.add(new THREE.Mesh(mergeGeometries(bg), bulbMat)); }

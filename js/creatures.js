@@ -199,6 +199,7 @@ export class Creatures {
         if (a.hat && r() < 0.4) a.hatCol = 0xf2efe8; // white topi
         sleepTimes(a, r); // bedtime and waking time, from human_male.js or human_female.js
         p = this.homeFor(a); a.home = p.slice();
+        { const bz = this.ctx.village?.bazaar; if (a.role === 'villager' && bz?.spots?.length && r() < 0.5) { const q = pick(r, bz.spots); p = [q[0] + (r() - 0.5) * 2, q[1] + (r() - 0.5) * 2]; } } // some start the day out in the bazaar
         break;
       }
       case 'starling': { p = this.sample('farm'); a.alt = 0; break; }

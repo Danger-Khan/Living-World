@@ -105,9 +105,10 @@ if (ready) {
       return { name: st.name, road: +road.toFixed(1), xing: +xing.toFixed(1) };
     });
     const BZ = a.village.bazaar || {}; a.village.setNight(0, 12); const openDay = !!BZ.open; a.village.setNight(1, 22.5); const openNight = !!BZ.open;
+    const parked = { rickshaw: a.props.filter((p) => p.name === 'rickshaw').length, motorbike: (BZ.parking || []).filter((q) => q.kind === 'motorbike' && a.props.some((p) => p.name === 'motorbike' && Math.hypot(p.x - q.x, p.z - q.z) < 0.1)).length }, movingRick = a.traffic.cars.filter((c) => c.type === 'rickshaw').length;
     const bazaar = { shops: BZ.shops || 0, len: Math.round(BZ.len || 0), carts: BZ.carts || 0, openDay, openNight };
     const wl = a.village.group.getObjectByName('powerWires'), wires = wl ? wl.geometry.attributes.position.count / 2 : 0;
-    return { stClear, buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, bazaar, wires, villageTowerTank: !!props.water_tank, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    return { stClear, buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, bazaar, wires, villageTowerTank: !!props.water_tank, parked, movingRick, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -130,6 +131,8 @@ if (ready) {
     check('village: a few small tanks on roofs, no big water tanks', v.tankHouses > 0 && v.tankHouses < s.houses * 0.4 && !s.villageTowerTank, `${v.tankHouses} of ${s.houses} roofs have a small tank`);
     check('village: power poles and wires, with a transformer, and no street lamp posts', v.poles > 10 && v.transformer && s.wires > 0, `${v.poles} poles, ${s.wires} wire pieces`);
     check('village bazaar: shops along the main road, open by day and shut at night', bz.shops > 15 && bz.openDay && !bz.openNight, `${bz.shops} shops along ${bz.len} m, ${bz.carts} handcarts`);
+    check('village houses packed close: most built wall to wall against another', (v.joined || 0) > s.houses * 0.4, `${v.joined || 0} of ${s.houses} houses built against another`);
+    check('village bazaar: rickshaws waiting and motorbikes parked, within the caps', s.parked.rickshaw >= 1 && s.parked.motorbike >= 1 && s.parked.rickshaw + s.movingRick <= s.CAPS.vehicles.rickshaw && (s.props.motorbike || 0) <= s.CAPS.motorbike, `${s.parked.rickshaw} rickshaws waiting, ${s.movingRick} on the move, ${s.parked.motorbike} motorbikes parked`);
   }
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');

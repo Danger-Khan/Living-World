@@ -66,6 +66,15 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
   tryPlace('tube_well', (m) => m.farm > 0.6 && m.village < 0.2, 2, 1, null, 80);
   // village: crop beds and hens behind the houses, wells and benches
   const beds = ['bed_cabbage', 'bed_carrot', 'bed_pumpkin', 'bed_corn'];
+  // the village bazaar: rickshaws waiting in a row and motorbikes parked at the road edge
+  // (they count against the same caps as the ones on the move)
+  let parkedRick = 0;
+  for (const P of village.bazaar?.parking || []) {
+    if (P.kind === 'motorbike') { if (bikes.motorbike >= CAPS.motorbike) continue; bikes.motorbike++; }
+    if (P.kind === 'rickshaw') { if (parkedRick >= Math.min(3, CAPS.vehicles.rickshaw - 1)) continue; parkedRick++; }
+    add(P.kind, P.x, P.z, P.ry, 1, false);
+  }
+  items.parkedRickshaws = parkedRick;
   (village.houses || []).forEach((h, i) => {
     const fx = Math.sin(h.ry), fz = Math.cos(h.ry), sx = Math.cos(h.ry), sz = -Math.sin(h.ry);
     if (i % 3 === 0) for (let k = 0; k < 2; k++) { // two raised beds along the back wall of every third house (they are heavy models)

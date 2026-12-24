@@ -179,7 +179,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   // at night, bare bulbs on the fronts, handcarts at the road edge. Side lanes keep their openings.
   const SHUT = ['#6f7f8c', '#7a5a46', '#c98f9a', '#8c8f92', '#5f7484'], GOODS = ['#d23a2a', '#f0c030', '#3a8a3a', '#e8e2d0', '#3060b0', '#e07a20', '#8a4ab0'];
   const AWN = ['#8a8d90', '#5a6a7a', '#2f6fa0', '#3a7a4a', '#a0503a'];
-  const SH = { solid: [], closed: [], open: [], lit: [], led: [], sign: [] }, bazaar = { shops: 0, x: VILLAGE.x, z: VILLAGE.z + 80, len: 0, carts: 0 };
+  const SH = { solid: [], closed: [], open: [], lit: [], led: [], sign: [], goods: [], spill: [] }, bazaar = { shops: 0, x: VILLAGE.x, z: VILLAGE.z + 80, len: 0, carts: 0, spots: [], parking: [] };
   {
     const roads = (app.outerRoads || []).map((Rd) => Rd.map((p) => [p[0], p[2]]));
     const inside = (p) => Math.hypot(p[0] - VILLAGE.x, p[1] - VILLAGE.z) < VILLAGE.r - 6;
@@ -206,8 +206,16 @@ export function buildVillage(W, Q, seed, app, osm = null) {
         const x = px + nx * off, z = pz + nz * off, ry = Math.atan2(-nx, -nz), Rr = rectOf(x, z, ry, w, d, 0);
         if (onLane(Rr, 0.4) || reserved.some(([rx, rz, rq]) => Math.hypot(x - rx, z - rz) < rq + 4)) { s += 2.5; continue; } // a side lane comes in here
         { const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 6) { s += 2.5; continue; } }
-        rects.push(Rr); footprints.push([x, z, w / 2, d / 2, -2]); colliders.push([x, z, w / 2, d / 2, ry, 4]); buildShop(w, d, x, z, ry, side, cartSpots); bazaar.shops++; s += w;
+        rects.push(Rr); footprints.push([x, z, w / 2, d / 2, -2]); colliders.push([x, z, w / 2, d / 2, ry, 4]); buildShop(w, d, x, z, ry, side, cartSpots); bazaar.shops++;
+        // places for people: on the pavement in front of the shop and out in the road
+        bazaar.spots.push([px + nx * (ROAD_HALF + 0.95), pz + nz * (ROAD_HALF + 0.95)], [px + nx * (ROAD_HALF - 0.6) + tx * (r() - 0.5) * w, pz + nz * (ROAD_HALF - 0.6) + tz * (r() - 0.5) * w]);
+        s += w;
       }
+    }
+    // a row of rickshaws waiting at one end, and motorbikes parked along the road edge
+    if (L > 40) {
+      for (let k = 0; k < 3; k++) { const [px, pz, tx, tz] = at(8 + k * 3.4); bazaar.parking.push({ kind: 'rickshaw', x: px + tz * (ROAD_HALF - 0.9), z: pz - tx * (ROAD_HALF - 0.9), ry: Math.atan2(tx, tz) }); }
+      for (let k = 0; k < 4; k++) { const sd = k % 2 ? 1 : -1, [px, pz, tx, tz] = at(L * (0.3 + k * 0.13)); bazaar.parking.push({ kind: 'motorbike', x: px + tz * sd * (ROAD_HALF - 0.55), z: pz - tx * sd * (ROAD_HALF - 0.55), ry: Math.atan2(tx, tz) + sd * 1.1 }); }
     }
     // handcarts at the road edge: red frame, a glass case, two big wheels
     for (let k = 0; k < Math.min(5, cartSpots.length); k++) {
@@ -224,7 +232,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const cs = Math.cos(ry), sn = Math.sin(ry), toW = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs], gAt = (lx, lz) => W.h(...toW(lx, lz));
     const gs = [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2 + 1.3], [w / 2, d / 2 + 1.3]].map(([a, b]) => gAt(a, b));
     const gmin = Math.min(...gs), F = Math.max(...gs) + 0.2, hw = w / 2, hd = d / 2, t = 0.22;
-    const L2 = { solid: [], closed: [], open: [], lit: [], led: [], sign: [] };
+    const L2 = { solid: [], closed: [], open: [], lit: [], led: [], sign: [], goods: [], spill: [] };
     const B = (bw, bh, bd, lx, ly, lz, c, list = 'solid') => { const q = new THREE.BoxGeometry(bw, bh, bd); q.deleteAttribute('uv'); q.translate(lx, ly + bh / 2, lz); L2[list].push(colored(q, typeof c === 'number' ? C(c) : c)); };
     const two = r() < 0.4, H = two ? 6.0 : 3.4, pal = r() < 0.55 ? BRICK : PLASTER, wallC = C(pal[Math.floor(r() * pal.length)]).multiplyScalar(0.9 + r() * 0.2);
     const band = C(0xaaa59c), oh = 2.7;                                   // opening height
@@ -238,10 +246,17 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     B(w, 0.45, 0.14, 0, F + H, hd - 0.07, wallC); B(w + 0.06, 0.06, 0.2, 0, F + H + 0.45, hd - 0.07, C(0xd9d4c8)); // parapet on the front
     // inside: goods on shelves along the back and sides, a counter, a light in the ceiling
     const gc = () => C(GOODS[Math.floor(r() * GOODS.length)]);
-    for (let k = 0; k < 3; k++) { const sy = F + 0.5 + k * 0.7; B(w - 2 * t - 0.1, 0.06, 0.45, 0, sy, -hd + t + 0.23, C(0x7a5a3a));
-      for (let j = 0; j < 4; j++) B((w - 2 * t - 0.4) / 4 - 0.08, 0.35, 0.35, -hw + t + 0.25 + (j + 0.5) * (w - 2 * t - 0.4) / 4, sy + 0.06, -hd + t + 0.23, gc()); }
-    for (const sx of [-1, 1]) B(0.4, 1.6, d - 2.4, sx * (hw - t - 0.2), F, -0.6, gc());
-    B(1.4, 0.95, 0.6, -hw + t + 0.9, F, hd - 1.4, C(0x8a6a4a));
+    // whitewashed inside walls and ceiling, lit by the tube light (drawn as lit when the shop is open)
+    B(w - 2 * t - 0.02, oh, 0.02, 0, F, -hd + t + 0.01, C(0xe8e4da), 'goods'); for (const sx of [-1, 1]) B(0.02, oh, d - t - 0.3, sx * (hw - t - 0.01), F, 0.1, C(0xe2ddd2), 'goods');
+    B(w - 2 * t - 0.02, 0.02, d - t - 0.3, 0, F + oh - 0.02, 0.1, C(0xdedad0), 'goods'); B(w - 2 * t - 0.02, 0.02, d - t - 0.3, 0, F + 0.01, 0.1, C(0x9a9288), 'goods');
+    for (let k = 0; k < 3; k++) { const sy = F + 0.5 + k * 0.7; B(w - 2 * t - 0.1, 0.06, 0.45, 0, sy, -hd + t + 0.23, C(0x7a5a3a), 'goods');
+      for (let j = 0; j < 4; j++) B((w - 2 * t - 0.4) / 4 - 0.08, 0.35, 0.35, -hw + t + 0.25 + (j + 0.5) * (w - 2 * t - 0.4) / 4, sy + 0.06, -hd + t + 0.23, gc(), 'goods'); }
+    for (const sx of [-1, 1]) B(0.4, 1.6, d - 2.4, sx * (hw - t - 0.2), F, -0.6, gc(), 'goods');
+    B(1.4, 0.95, 0.6, -hw + t + 0.9, F, hd - 1.4, C(0x8a6a4a), 'goods');
+    // light from the open front spilling onto the pavement and the road
+    { const sp = new THREE.PlaneGeometry(w - 0.4, 3.8); sp.rotateX(-Math.PI / 2); sp.translate(0, 0, hd + 1.9); const P2 = sp.attributes.position, cA = new Float32Array(P2.count * 3);
+      for (let i = 0; i < P2.count; i++) { const zz = P2.getZ(i); const [qx, qz] = toW(P2.getX(i), zz); P2.setY(i, Math.max(W.h(qx, qz), F - 0.1) + 0.06); const fade = zz < hd + 0.5 ? 1 : 0.0; cA.set([fade, fade * 0.92, fade * 0.8], i * 3); }
+      sp.setAttribute('color', new THREE.BufferAttribute(cA, 3)); sp.deleteAttribute('uv'); L2.spill.push(sp); }
     B(w - 2 * t - 0.3, 0.04, 1.2, 0, F + oh - 0.05, -0.5, C(0xffffff), 'lit');  // tube light panel inside
     // shutter: down when shut, rolled up into a drum when open
     const shc = C(SHUT[Math.floor(r() * SHUT.length)]);
@@ -270,18 +285,33 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     function placeL(list) { const q = mergeGeometries(list.map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; })); q.rotateY(ry); q.translate(x, 0, z); return q; }
     for (const k in L2) if (L2[k].length) { const q = k === 'sign' ? mergeGeometries(L2[k]) : mergeGeometries(L2[k]); q.rotateY(ry); q.translate(x, 0, z); SH[k].push(q); }
   }
-  while (houses.length < 140 && tries++ < 6000) {
-    let x, z, ry, laneSide = false;
-    const w = 6 + r() * 4, d = 6.5 + r() * 3, cd = r() < 0.35 ? 0 : 4 + r() * 2.5; // about a third stand right on the lane
+  // Houses go first along the lanes, facing them; then more houses are built against the ones
+  // already there (side by side with their courtyards in line, or back to back), so the village
+  // grows in joined clusters with shared walls, as in the photos, with narrow gaps for paths.
+  const GAP = 0.06;
+  while (houses.length < 230 && tries++ < 9000) {
+    let x, z, ry, laneSide = false, joined = false;
+    let w = 6 + r() * 4, d = 6.5 + r() * 3, cd = r() < 0.35 ? 0 : 4 + r() * 2.5; // about a third stand right on the lane
     if (ci < cands.length) { const [x0, z0, nx, nz] = cands[ci++]; const off = 1.6 + 0.3 + cd + d / 2; x = x0 + nx * off; z = z0 + nz * off; ry = Math.atan2(-nx, -nz); laneSide = true; }
+    else if (houses.length && r() < 0.85) { // built against a house already there
+      const h = houses[Math.floor(r() * houses.length)], ux = Math.cos(h.ry), uz = -Math.sin(h.ry), fx0 = Math.sin(h.ry), fz0 = Math.cos(h.ry), k = r();
+      if (k < 0.7) { // beside it, front walls and courtyards in line
+        const s2 = r() < 0.5 ? -1 : 1; cd = h.cd; const along = s2 * (h.w / 2 + w / 2 + GAP), back = (h.d - d) / 2;
+        x = h.x + ux * along + fx0 * back; z = h.z + uz * along + fz0 * back; ry = h.ry;
+      } else { // back to back, facing the other way
+        cd = r() < 0.5 ? 0 : 4 + r() * 2; const off = h.d / 2 + d / 2 + GAP, sh = (r() - 0.5) * Math.max(0, h.w - w);
+        x = h.x - fx0 * off + ux * sh; z = h.z - fz0 * off + uz * sh; ry = h.ry + Math.PI;
+      }
+      joined = true;
+    }
     else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; ry = Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2; }
     if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r - 4) continue;
-    if (reserved.some(([rx, rz, rq]) => Math.hypot(x - rx, z - rz) < rq + 6)) continue;
+    if (reserved.some(([rx, rz, rq]) => Math.hypot(x - rx, z - rz) < rq + 1.5)) continue; // packed close round the mosque and the hujra
     const R = rectOf(x, z, ry, w, d, cd);
     if (onLane(R, 1.65)) continue;                                                   // never on a lane
     if (roadDist(R.cx, R.cz) < ROAD_HALF + Math.hypot(R.hw, R.hd) + 2) continue;      // clear of the roads, with a verge
     { const ri = W.riverInfo(R.cx, R.cz); if (ri.d < ri.width * 0.5 + Math.hypot(R.hw, R.hd) + 6) continue; } // back from the river bank
-    if (rects.some((Q2) => overlap(Q2, R, laneSide ? 0.05 : 1.5))) continue;          // tightly packed: neighbours may almost touch
+    if (rects.some((Q2) => overlap(Q2, R, laneSide ? 0.05 : joined ? -0.02 : 1.5))) continue; // tightly packed: joined houses touch, wall to wall
     const y = Math.min(W.h(x - w / 2, z - d / 2), W.h(x + w / 2, z + d / 2), W.h(x, z)) - 0.3;
     const pal = r() < 0.6 ? BRICK : PLASTER, c = C(pal[Math.floor(r() * pal.length)]).multiplyScalar(0.9 + r() * 0.2);
     const storeys = r() < 0.35 ? 2 : 1;
@@ -290,7 +320,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     if (info.panels) panelHouses++; if (info.tank) tankHouses++;
     rects.push(R);
     houses.push({ x, z, w, d, cd, y, ry, storeys, tint: c.getHex(), panels: info.panels, tank: info.tank, roof: info.top, glow: info.glow, door: [x + fx * (d / 2 + cd + 1.2), z + fz * (d / 2 + cd + 1.2)] });
-    if (laneSide) mapInfo.alongLanes++; else mapInfo.filled++;
+    if (laneSide) mapInfo.alongLanes++; else mapInfo.filled++; if (joined) mapInfo.joined = (mapInfo.joined || 0) + 1;
     footprints.push([x, z, w / 2 + 0.2, d / 2 + 0.2, -2]); colliders.push([x, z, w / 2 + 0.05, d / 2 + 0.05, ry, 3.2 * storeys]);
     if (cd > 0) { footprints.push([x + fx * (d / 2 + cd / 2), z + fz * (d / 2 + cd / 2), w / 2, cd / 2, -2]); colliders.push([x + fx * (d / 2 + cd / 2), z + fz * (d / 2 + cd / 2), w / 2 + 0.05, cd / 2 + 0.1, ry, 2.2]); } // the courtyard in front
   }
@@ -308,10 +338,20 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const sides = [[], []];
     for (let s = 4; s < bazaar.len - 2; s += 20 + r() * 4) {
       const [px, pz, tx, tz] = bazaar.at(s);
-      [1, -1].forEach((side, k) => { const nx = tz * side, nz = -tx * side, x = px + nx * (ROAD_HALF + 0.55), z = pz + nz * (ROAD_HALF + 0.55); sides[k].push(addPole(x, z)); });
+      [1, -1].forEach((side, k) => { const nx = tz * side, nz = -tx * side, x = px + nx * (ROAD_HALF + 0.55), z = pz + nz * (ROAD_HALF + 0.55); const pl = addPole(x, z); pl.s = s; sides[k].push(pl); });
     }
     for (const row of sides) for (let i = 1; i < row.length; i++) for (const dy of [0, -0.35, -0.7]) span(row[i - 1].top, row[i].top, dy, 0.5 + 0.2 * r());
-    for (let i = 0; i < Math.min(sides[0].length, sides[1].length); i += 2) span(sides[0][i].top, sides[1][i].top, -0.2, 0.35); // across the street
+    // across the street at every angle, as in the photos: straight over, slanting to the next pole
+    // or the one after, and down to the shop roofs on the far side
+    const n0 = Math.min(sides[0].length, sides[1].length);
+    for (let i = 0; i < n0; i++) {
+      span(sides[0][i].top, sides[1][i].top, -0.2 - r() * 0.6, 0.3 + r() * 0.4);
+      for (const di of [-1, 1, 2]) { const j = i + di; if (j >= 0 && j < sides[1].length && r() < 0.55) span(sides[0][i].top, sides[1][j].top, -0.3 - r() * 0.8, 0.4 + r() * 0.5); }
+    }
+    for (const [k, row] of sides.entries()) for (const pl of row) for (let m = 0; m < 2; m++) { // service drops to the shops across the road
+      const [px, pz, tx, tz] = bazaar.at(Math.max(2, Math.min(bazaar.len - 2, (pl.s ?? 0) + (r() - 0.5) * 16))), sd = k === 0 ? -1 : 1, o = ROAD_HALF + 1.6;
+      span(pl.top, [px + tz * sd * o, W.h(px, pz) + 3.6 + r() * 2.4, pz - tx * sd * o], -0.9 - r() * 0.5, 0.25 + r() * 0.3);
+    }
     const mid = sides[0][Math.floor(sides[0].length / 2)]; if (mid) mid.transformer = true;
   }
   { // along the lanes: a pole every 26 to 34 m of lane, chains broken where the lane points jump
@@ -428,6 +468,12 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   shopMesh('solid', shopMat); const shutMesh = shopMesh('closed', shopMat), drumMesh = shopMesh('open', shopMat);
   const litMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x111111, emissive: 0xf4f8ff, emissiveIntensity: 0.4 }); const litMesh = shopMesh('lit', litMat);
   const ledMat = new THREE.MeshBasicMaterial({ vertexColors: true }); const ledMesh = shopMesh('led', ledMat);
+  // inside the open shops: lit by the tube light (their own colour glows a little at night)
+  const goodsMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0 });
+  goodsMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;'); };
+  const goodsMesh = shopMesh('goods', goodsMat);
+  const spillMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xfff0d8 });
+  const spillMesh = shopMesh('spill', spillMat); if (spillMesh) { spillMesh.castShadow = spillMesh.receiveShadow = false; spillMesh.renderOrder = 2; }
   const signMat = new THREE.MeshStandardMaterial({ map: bazaar.signTex, roughness: 0.7, emissive: 0xffffff, emissiveMap: bazaar.signTex, emissiveIntensity: 0 }); const signMesh = shopMesh('sign', signMat);
   if (signMesh) { signMesh.name = 'bazaarSigns'; app.villageSigns = signMesh; }
   labels.push({ name: 'Village bazaar', x: bazaar.x, y: 12, z: bazaar.z, kind: 'market' });
@@ -438,6 +484,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     glowMat.emissiveIntensity = 0.05 + n * 2.2; bulbMat.emissiveIntensity = n * 6; pl.forEach((p) => p.intensity = n * 60);
     const open = hour >= 6 && hour < 21; // shops open from six in the morning to nine at night
     if (shutMesh) shutMesh.visible = !open; if (drumMesh) drumMesh.visible = open; if (litMesh) { litMesh.visible = open; litMat.emissiveIntensity = 0.4 + n * 2.6; }
+    goodsMat.emissiveIntensity = open ? 0.12 + n * 0.85 : 0; if (spillMesh) { spillMesh.visible = open && n > 0.05; spillMat.opacity = n * 0.22; }
     if (ledMesh) { ledMesh.visible = n > 0.2; ledMat.color.setScalar(0.4 + n * 2.0); }
     signMat.emissiveIntensity = n * 0.35; bazaar.open = open;
   }

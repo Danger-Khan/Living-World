@@ -100,6 +100,9 @@ function humanTargetRaw(S, a, st) {
     if (crowd > 4 && irritable) {
       return this.sidewalk();
     }
+    // while the shops are open, many go to the village bazaar: on the pavement or out in the road
+    const bz = this.ctx?.village?.bazaar;
+    if (bz && bz.open && bz.spots?.length && !rainy && r() < 0.6) { const p = pick(r, bz.spots); return [p[0] + jitter(r, 1.2), p[1] + jitter(r, 1.2)]; }
     return this.sample('village');
   }
 

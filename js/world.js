@@ -327,7 +327,11 @@ float farmField(vec2 p, out vec3 col, out float rough){
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       vec3 sat = clamp(mix(vec3(l), col, 1.55) * 1.3, 0.0, 1.0);
       vec3 tg = vec3(0.34, 0.62, 0.20) * (0.94 + 0.06*n1);              // the lawn green between fields
-      sat = mix(sat, tg, clamp(1.0 - farm * 1.6, 0.0, 1.0) * (1.0 - laneV * 0.9) * 0.85);
+      // inside the village: packed earth in the lanes and yards between the houses, dusty, with
+      // darker trodden patches; the lawn green only fades in towards the fields at the edge
+      vec3 earth = mix(vec3(0.56, 0.46, 0.34), vec3(0.47, 0.39, 0.30), smoothstep(-0.3, 0.6, snoise(wp.xz * 0.09))) * (0.93 + 0.07 * n2);
+      tg = mix(tg, earth, smoothstep(0.35, 0.8, village));
+      sat = mix(sat, tg, clamp(1.0 - farm * 1.6, 0.0, 1.0) * (1.0 - laneV * 0.9 * (1.0 - smoothstep(0.35, 0.8, village))) * 0.85);
       col = mix(col, sat, toy);
     }
   }

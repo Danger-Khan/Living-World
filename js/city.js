@@ -2,7 +2,7 @@ import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
-import { CITY, parkUniform, SEAFRONT } from './world.js';
+import { CITY, parkUniform, SEAFRONT, VILLAGE } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
@@ -422,6 +422,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     const pos = [], idx = [];
     const { along, mark } = roadAlong(pts.map((p) => [p[0], p[2]]), 8); const ar = [];
+    pts.forEach((p, k) => { if (Math.hypot(p[0] - VILLAGE.x, p[2] - VILLAGE.z) < VILLAGE.r - 8) mark[k] = -1; }); // the village stretch: old dusty asphalt, no lines
     pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); ar.push(-4, along[k], 4, mark[k], 4, along[k], 4, mark[k]); if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); // wound to face up (it faced down, so the road was invisible from above)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(ar, 4)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; group.add(m); roadMeshes.push(m);
