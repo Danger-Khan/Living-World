@@ -555,7 +555,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       const list = byCls[key] || byCls[L.style + '_M']; if (!list) continue;
       used[key] = (used[key] || 0) + 1; const name = list[used[key] % list.length]; const v = kit.variants[name];
       const rot = L.ry != null ? L.ry : Math.floor(r() * 4) * Math.PI / 2, swap = L.ry == null && rot % Math.PI !== 0;
-      const top = L.style === 'house' ? 1.4 : 1.15; // low houses may stretch further to fill their plot, so neighbours stand close
+      const top = L.style === 'house' ? 1.8 : 1.5; // low houses may stretch further to fill their plot, so neighbours stand close
       const sx = THREE.MathUtils.clamp(L.w / (swap ? v.D : v.W), 0.85, top), sz = THREE.MathUtils.clamp(L.d / (swap ? v.W : v.D), 0.85, top);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       m4.compose(new THREE.Vector3(L.x, G0 - 0.15, L.z), q, new THREE.Vector3(swap ? sz : sx, 1, swap ? sx : sz));
@@ -609,6 +609,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     // share of flats with a light on: most in the evening, fewer after eleven, a few all night, some at dawn
     const hh = ((hour % 24) + 24) % 24;
     kitUniforms.uLitFrac.value = hh >= 17 && hh < 22 ? 0.62 : hh >= 22 && hh < 23 ? 0.4 : hh >= 23 || hh < 1 ? 0.22 : hh < 5 ? 0.07 : hh < 6.5 ? 0.25 : 0.3;
+    if (osmCity?.shopMat) { const hh2 = ((hour ?? 12) % 24 + 24) % 24; osmCity.shopMat.emissiveIntensity = hh2 >= 7 && hh2 < 23 ? 0.15 + n * 0.75 : 0; } // shops on the rows open 07-23
     app.cityLitFrac = kitUniforms.uLitFrac.value; // the share of flats with a light on, for the checks
   }
   function setMaps(fx) {

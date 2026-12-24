@@ -135,10 +135,13 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
 
 ## Packed city, roof tanks, lights per flat, car parks
 
-- **Packed blocks:** the old city is filled on a 3 m grid with 0.8 m between buildings, and low houses
-  stretch to fill their plots, so neighbours stand close. Filler houses may cover a mapped footpath
-  (the alleys between them take its place), never a street. A second pass of small fillers cost 13%
-  more triangles over the city and was left out; the version kept costs 9% more (0.79 to 0.85 M).
+- **Packed blocks:** every street is lined with shop-houses of two to five storeys standing wall to
+  wall, with an open lit shop or a shutter on the ground floor, a coloured awning, and an alley every
+  four to six houses. Behind them, small two and three storey houses fill the plots (a 3 m pass, then a
+  2 m pass into the gaps). Each is only its outer walls and a roof, merged with the mapped buildings,
+  so the old city costs less than before: 0.62 to 0.68 M triangles and 172 draw calls from above,
+  against 0.85 M with the modelled fillers. Filler houses may cover a mapped footpath, never a street.
+  The port, the market, the school ground and the hospital roof keep their open space.
 - **Roofs:** each mapped roof has its own weathered concrete colour, and 1 to 3 round water tanks
   stand on the homes and flats (one instanced mesh).
 - **One light per flat and floor:** each flat on each floor is lit or dark as one cell, on all its
@@ -149,7 +152,13 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
   the ramp (`setGroundHoles` in `js/world.js`); the deck lies under the blocks and is drawn only when
   the camera is near. The same module will carry the desert base's underground floors.
 - **Joined streets:** a street that stopped short of another one, or of the ring road round the old
-  city, gets a short link to it when no mapped building stands in the way, so lanes form loops.
+  city, gets a short link to it when no mapped building stands in the way, so lanes form loops. Where a
+  building is in the way, the street ends at a paved yard with a steel gate.
+- **Flying into the car park:** the drone can fly down the ramp, about the deck and back out. Each
+  underground space is a set of boxes with floors, walls, ceilings and the ways between them
+  (`spaces` and `confine` in `js/underground.js`); the doorway is as tall as the deck, and the drone
+  eases to its height so it never sticks. The sea's surface, which runs under the land, is hidden while
+  the camera is below ground. The desert base's floors will use the same system.
 
 ## Village houses, bazaar, farmsteads and port
 

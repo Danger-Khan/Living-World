@@ -137,7 +137,7 @@ export function buildOSMCity(osm, o) {
     }
     return false;
   };
-  let joinedStreets = 0;
+  let joinedStreets = 0; const deadEnds = [], gates = [], gateWalls = [];
   for (const D of driveRib.slice()) for (const end of [0, 1]) {
     const f = D.fine; if (f.length < 2) continue;
     const p = end ? f[f.length - 1] : f[0], q = end ? f[f.length - 2] : f[1];
@@ -159,7 +159,8 @@ export function buildOSMCity(osm, o) {
       if (c[0] > SEAFRONT.walk - 12) continue;
       if (d < 40 && cos > 0.5 && (!best || d < best.d)) best = { c, d, w: D.wd, edge: true };
     }
-    if (!open || !best || blockedLink(p, best.edge ? [p[0] + (best.c[0] - p[0]) * 0.97, p[1] + (best.c[1] - p[1]) * 0.97] : best.c)) continue;
+    if (!open) continue;
+    if (!best || blockedLink(p, best.edge ? [p[0] + (best.c[0] - p[0]) * 0.97, p[1] + (best.c[1] - p[1]) * 0.97] : best.c)) { deadEnds.push({ p, ux, uz, D }); continue; }
     const n = Math.max(2, Math.ceil(best.d / 2)), fine = [];
     for (let i = 0; i <= n; i++) fine.push([p[0] + (best.c[0] - p[0]) * i / n, p[1] + (best.c[1] - p[1]) * i / n]);
     driveRib.push({ fine, wd: best.w, y: D.y });
@@ -169,10 +170,30 @@ export function buildOSMCity(osm, o) {
     for (const c of fine) { walk.push([c[0] + ldz / LL * (best.w / 2 + 1), c[1] - ldx / LL * (best.w / 2 + 1)]); }
     joinedStreets++;
   }
+  // a street that still stops short ends at a yard with a steel gate (a compound or a parking yard),
+  // or, where a building stands right behind, at a gate across its own end
+  const gateCol = [0x2f5f3f, 0x34508a, 0x6a6f74, 0x7a3a2a];
+  for (const E of deadEnds) {
+    const { p, ux, uz, D } = E, nx = -uz, nz = ux, yw = D.wd + 3, yl = 9;
+    let end = p, yard = false;
+    const q = [p[0] + ux * yl, p[1] + uz * yl];
+    if (!blockedLink(p, q) && [-1, 1].every((k) => !blockedLink([p[0] + nx * yw / 2 * k, p[1] + nz * yw / 2 * k], [q[0] + nx * yw / 2 * k, q[1] + nz * yw / 2 * k]))) {
+      driveRib.push({ fine: [p, [p[0] + ux * yl / 2, p[1] + uz * yl / 2], q], wd: yw, y: D.y + 0.002 }); // the yard, paved like the street
+      for (let a = -yw / 2 - 1; a <= yw / 2 + 1; a += 1) for (let b = 0; b <= yl + 1; b += 1) mark(p[0] + ux * b + nx * a, p[1] + uz * b + nz * a);
+      end = q; yard = true;
+    }
+    const gw = yard ? yw : D.wd + 1, col = gateCol[Math.floor(r() * gateCol.length)];
+    for (const k of [-1, 1]) { const post = new THREE.BoxGeometry(0.45, 2.6, 0.45); post.translate(end[0] + nx * gw / 2 * k, G0 + 1.3, end[1] + nz * gw / 2 * k); gates.push(colorize(post.toNonIndexed(), 0xb9b2a6)); }
+    const panel = new THREE.BoxGeometry(gw - 0.5, 2.0, 0.08); panel.rotateY(Math.atan2(nx, nz) + Math.PI / 2); panel.translate(end[0], G0 + 1.1, end[1]);
+    gates.push(colorize(panel.toNonIndexed(), col));
+    const hx = nx * gw / 2, hz = nz * gw / 2, tx = ux * 0.2, tz = uz * 0.2;
+    gateWalls.push([[end[0] - hx - tx, end[1] - hz - tz], [end[0] + hx - tx, end[1] + hz - tz], [end[0] + hx + tx, end[1] + hz + tz], [end[0] - hx + tx, end[1] - hz + tz]]);
+  }
 
   // ---- mapped buildings on their real footprints ----
   const facade = { apartment: [], house: [], office: [] }, roofs = [], polys = [], footprints = [], labels = [];
   const places = { markets: [], residential: [], offices: [], schools: [] };
+  for (const P of gateWalls) polys.push({ p: P, h: 2.6 }); // nobody walks through a shut gate
   const H_BY = { house: [2, 3], residential: [2, 3], apartments: [5, 8], commercial: [3, 5], retail: [2, 4], hospital: [4, 6], school: [2, 3], yes: [2, 4] };
   let mapped = 0;
   // Buildings chosen from the map's own tags: a mapped point of interest (mosque, shop, bank,
@@ -302,6 +323,76 @@ export function buildOSMCity(osm, o) {
       break;
     }
   }
+  // ---- joined rows along the streets: two to five storeys standing wall to wall, a shop on the
+  // ground floor, an alley every few buildings. Each building is only its outer walls and roof,
+  // merged with the mapped buildings, so a whole street front costs a handful of triangles ----
+  const shopOpen = [], shopSolid = []; let rowBuildings = 0;
+  const quadW = (a, c, y0, y1, u0, list, tint, v0) => { // a wall from a to c, facing out to the right of a->c
+    const L = Math.hypot(c[0] - a[0], c[1] - a[1]), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], y0, a[1], c[0], y0, c[1], c[0], y1, c[1], a[0], y0, a[1], c[0], y1, c[1], a[0], y1, a[1]], 3));
+    const ua = u0 / 32, ub = (u0 + L) / 32, va = v0 + (y0 - G0) / 28, vb = v0 + (y1 - G0) / 28;
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb], 2)); g.computeVertexNormals();
+    list.push(colorize(g, tint)); return L;
+  };
+  const freeRow = (cx, cz, ry, fw, fd) => { // the sides may touch the neighbour; nothing else may be there
+    const c = Math.cos(ry), sn = Math.sin(ry);
+    for (let a = -fw / 2 + 0.6; a <= fw / 2 - 0.6; a += 0.8) for (let b = -fd / 2 + 0.4; b <= fd / 2; b += 0.8) {
+      const x = cx + a * c + b * sn, z = cz - a * sn + b * c;
+      if (isHard(x, z)) { { const W2 = (globalThis.__rowWhy ||= {}), k2 = x < R.x0 || x >= R.x1 || z < R.z0 || z >= R.z1 ? "edge" : "hard"; W2[k2] = (W2[k2] || 0) + 1; } return false; } if (occ[Math.floor(z - R.z0) * OW + Math.floor(x - R.x0)] === 3) { (globalThis.__rowWhy ||= {}).fill = (globalThis.__rowWhy.fill || 0) + 1; return false; } if (inKeep(x, z, 3)) { (globalThis.__rowWhy ||= {}).keep = (globalThis.__rowWhy.keep || 0) + 1; return false; } if (x > SEAFRONT.walk - 12) return false;
+    }
+    return true;
+  };
+  const SHOP_COL = [0xb8452f, 0x2f6fb0, 0x3f8f4a, 0xd59a2a, 0x7a3f8f, 0x2a8f8a];
+  // one building of a row or a back lot: outer walls and a flat roof, merged with the mapped ones;
+  // with a shop, an open lit front or a shutter on the ground floor and an awning over it
+  const boxHouse = (cx, cz, ry, fw, fd, shop, floorsMin = 2, floorsMax = 5) => {
+    const c = Math.cos(ry), sn = Math.sin(ry), hw = fw / 2, hd = fd / 2, nx = sn, nz = c; // +z local, the front
+    for (let a = -hw; a <= hw; a += 0.5) for (let b = -hd; b <= hd; b += 0.5) { const ii = Math.floor(cx + a * c + b * sn - R.x0), jj = Math.floor(cz - a * sn + b * c - R.z0); if (ii >= 0 && jj >= 0 && ii < OW && jj < OH && occ[jj * OW + ii] !== 1) occ[jj * OW + ii] = 3; }
+    const P = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]].map(([a, b]) => [cx + a * c + b * sn, cz - a * sn + b * c]); // front-left, front-right, back-right, back-left
+    const floors = floorsMin + Math.floor(r() * (floorsMax - floorsMin + 1)), ht = floors * 3.2, style = floors >= 4 ? 'apartment' : 'house';
+    const tint = new THREE.Color().setHSL(0.06 + r() * 0.07, 0.12 + r() * 0.22, 0.6 + r() * 0.2).getHex(), v0 = Math.floor(r() * 8) / 8;
+    // outer walls only, wound so each faces out; the walls shared with a neighbour are left out
+    let u = r() * 32;
+    u += quadW(P[0], P[1], G0 - 0.2, G0 + ht, u, facade[style], tint, v0); // front, facing the street
+    u += quadW(P[2], P[3], G0 - 0.2, G0 + ht, u, facade[style], tint, v0); // back
+    // the sides show above a lower neighbour and at the ends of a row, so keep them (cheap: 2 triangles each)
+    quadW(P[3], P[0], G0 - 0.2, G0 + ht, u, facade[style], tint, v0); quadW(P[1], P[2], G0 - 0.2, G0 + ht, u + fd, facade[style], tint, v0);
+    const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
+    const roof = new THREE.ShapeGeometry(shape); roof.rotateX(-Math.PI / 2); roof.translate(0, G0 + ht, 0);
+    roofs.push(colorize(roof, new THREE.Color().setHSL(0.07 + r() * 0.05, 0.1 + r() * 0.12, 0.42 + r() * 0.16).getHex()));
+    // the shop on the ground floor: an open lit front or a rolled-down shutter, and a coloured awning
+    const fo = 0.04, fx0 = [P[0][0] + nx * fo, P[0][1] + nz * fo], fx1 = [P[1][0] + nx * fo, P[1][1] + nz * fo];
+    const inset = 0.5 / fw, A = [fx0[0] + (fx1[0] - fx0[0]) * inset, fx0[1] + (fx1[1] - fx0[1]) * inset], B = [fx1[0] - (fx1[0] - fx0[0]) * inset, fx1[1] - (fx1[1] - fx0[1]) * inset];
+    if (shop) {
+    const open = r() < 0.7;
+    quadW(A, B, G0, G0 + 2.7, 0, open ? shopOpen : shopSolid, open ? 0xffd9a0 : 0x8f969c, 0);
+    const aw = new THREE.BoxGeometry(fw - 0.6, 0.12, 1.3); aw.rotateX(-0.25); aw.rotateY(ry); aw.translate((A[0] + B[0]) / 2 + nx * 0.6, G0 + 3.0, (A[1] + B[1]) / 2 + nz * 0.6);
+    shopSolid.push(colorize(aw.toNonIndexed(), SHOP_COL[Math.floor(r() * SHOP_COL.length)]));
+    }
+    polys.push({ p: P, h: ht + 1 }); footprints.push([cx, cz, Math.max(hw, hd), Math.max(hw, hd), -1]);
+    if (style === 'house') places.residential.push([cx, cz]); else places.markets.push([cx, cz]);
+  };
+  if (denseFill) for (const D of driveRib) {
+    const f = D.fine; if (f.length < 3) continue;
+    for (const side of [1, -1]) {
+      let s = 1 + r() * 2, run = 0; // distance along the street; buildings since the last alley
+      const total = f.reduce((acc, p, i) => i ? acc + Math.hypot(p[0] - f[i - 1][0], p[1] - f[i - 1][1]) : 0, 0);
+      const at = (d) => { let acc = 0; for (let i = 1; i < f.length; i++) { const L = Math.hypot(f[i][0] - f[i - 1][0], f[i][1] - f[i - 1][1]); if (acc + L >= d || i === f.length - 1) { const t = L ? Math.min(1, (d - acc) / L) : 0; return [f[i - 1][0] + (f[i][0] - f[i - 1][0]) * t, f[i - 1][1] + (f[i][1] - f[i - 1][1]) * t, (f[i][0] - f[i - 1][0]) / (L || 1), (f[i][1] - f[i - 1][1]) / (L || 1)]; } acc += L; } return [f[0][0], f[0][1], 1, 0]; };
+      while (s < total - 4) {
+        const fw = 6 + r() * 4; let fd = 0, cx = 0, cz = 0, ry = 0;
+        const [px, pz, ux, uz] = at(s + fw / 2), nx = uz * side, nz = -ux * side;
+        for (const d0 of [9 + r() * 5, 7, 5]) { // as deep as the plot allows: a shallow shop-house where a building stands behind
+          const off = D.wd / 2 + 2.4 + d0 / 2; // past the pavement
+          const x0 = px + nx * off, z0 = pz + nz * off, r0 = Math.atan2(-nx, -nz); // front (+z local) faces the street
+          if (freeRow(x0, z0, r0, fw, d0)) { fd = d0; cx = x0; cz = z0; ry = r0; break; }
+        }
+        if (!fd) { s += 2; run = 0; continue; }
+        boxHouse(cx, cz, ry, fw, fd, true);
+        rowBuildings++; run++; s += fw;
+        if (run >= 4 + Math.floor(r() * 3)) { s += 2.2; run = 0; } // an alley between the houses
+      }
+    }
+  }
   if (denseFill) for (const S of segs) {
     const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
     const ux = dx / L, uz = dz / L;
@@ -324,13 +415,13 @@ export function buildOSMCity(osm, o) {
   // (a 3 m search grid and 0.8 m between buildings, so the old city reads as packed close with
   // narrow lanes; a second pass of small fillers was tried and cost 13% more triangles over the
   // city, so it was left out)
-  if (denseFill) for (const [step, lo, hi, pad] of [[3, 6, 11, 0.4]]) for (let z = R.z0 + 3; z < R.z1 - 3; z += step) for (let x = R.x0 + 3; x < R.x1 - 3; x += step) {
+  if (denseFill) for (const [step, lo, hi, pad] of [[3, 6, 11, 0.15], [2, 4, 6.5, 0.1]]) for (let z = R.z0 + 3; z < R.z1 - 3; z += step) for (let x = R.x0 + 3; x < R.x1 - 3; x += step) {
     if (isHard(x, z) || occ[Math.floor(z - R.z0) * OW + Math.floor(x - R.x0)] === 3) continue;
     const [ang] = nearestDir(x, z), fw = lo + r() * (hi - lo), fd = lo + r() * (hi - lo);
     if (!fitsSoft(x, z, ang, fw + pad * 2, fd + pad * 2)) continue;
     const c = Math.cos(ang), s2 = Math.sin(ang);
     for (let a = -fw / 2 - pad; a <= fw / 2 + pad; a += 0.5) for (let b = -fd / 2 - pad; b <= fd / 2 + pad; b += 0.5) { const ii = Math.floor(x + a * c + b * s2 - R.x0), jj = Math.floor(z - a * s2 + b * c - R.z0); if (ii >= 0 && jj >= 0 && ii < OW && jj < OH && occ[jj * OW + ii] !== 1) occ[jj * OW + ii] = 3; }
-    fill.push({ style: r() < 0.6 ? 'house' : 'apartment', x, z, w: fw, d: fd, ry: ang + (r() < 0.5 ? 0 : Math.PI), h: 6.4 + Math.floor(r() * 3) * 3.2 });
+    boxHouse(x, z, ang + (r() < 0.5 ? 0 : Math.PI), fw, fd, false, 2, 3); // a house behind the street front, wall to wall with its neighbours
   }
 
   // ---- asphalt streets: each piece carries its place along and across the street, and the
@@ -375,6 +466,12 @@ export function buildOSMCity(osm, o) {
   if (marks.length) { const m = new THREE.Mesh(mergeGeometries(marks), flat); group.add(m); }
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
+  if (gates.length) { const m = new THREE.Mesh(mergeGeometries(gates.map((g) => { g.deleteAttribute('uv'); return g; })), flat); m.castShadow = m.receiveShadow = true; m.name = 'streetGates'; group.add(m); }
+  // shop fronts on the joined rows: the open ones glow warm in the evening (see city.js setNight)
+  const shopMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0xffb060, emissiveIntensity: 0 });
+  const clean = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); return n; };
+  if (shopOpen.length) { const m = new THREE.Mesh(mergeGeometries(shopOpen.map(clean)), shopMat); m.receiveShadow = true; m.name = 'rowShopsOpen'; group.add(m); }
+  if (shopSolid.length) { const m = new THREE.Mesh(mergeGeometries(shopSolid.map(clean)), flat); m.castShadow = m.receiveShadow = true; m.name = 'rowShopsShut'; group.add(m); }
   labels.push({ name: o.label || 'Old city', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
-  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities, occ: { occ, OW, OH, R }, parking, joinedStreets };
+  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities, occ: { occ, OW, OH, R }, parking, joinedStreets, rowBuildings, shopMat, deadEnds: deadEnds.length };
 }

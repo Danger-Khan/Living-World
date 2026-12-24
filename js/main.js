@@ -397,7 +397,7 @@ function captureMap() {
   // the sea and river are left out (their mirror would show the sky) and painted in flat instead
   const hide = [skyMesh, rain.mesh, creatures.group].filter(Boolean), was = hide.map((o) => o.visible); hide.forEach((o) => { o.visible = false; });
   const wet = [water.sea, scene.getObjectByName('river')].filter(Boolean), wetMat = wet.map((o) => o.material);
-  const flat = new THREE.MeshBasicMaterial({ color: 0x2c86ad }); wet.forEach((o) => { o.material = flat; });
+  const flat = new THREE.MeshBasicMaterial({ color: 0x2c86ad }); wet.forEach((o) => { o.material = flat; o.visible = true; }); // shown even while the camera is below ground
   const clear = renderer.getClearColor(new THREE.Color()), clearA = renderer.getClearAlpha(); renderer.setClearColor(0x2c86ad, 1);
   const skip = water.sea.userData.skip; water.sea.userData.skip = true;
   const R = minimap.range, cam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 3000); cam.position.set(0, 1500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.layers.enableAll();
@@ -441,7 +441,8 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); if (grass) grass.update(camera);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position);
+  water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
   if (app.crossings) app.crossings.update(dt, G.uTime.value);

@@ -6,7 +6,56 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { setGroundHoles } from './world.js';
 
-const RAMP_W = 6, RAMP_L = 17, DROP = 3.4, CLEAR = 2.6;
+// Spaces below ground that the drone can fly through: each is a set of boxes in one turned frame
+// (a across, b along), with a floor (which may slope), a ceiling unless open to the sky, and the
+// ways through to the next box. The city car parks and the desert base both register here.
+export const spaces = [];
+const EYE = 1.0, PAD = 0.5;
+function local(sp, x, z) { const dx = x - sp.x, dz = z - sp.z; return [dx * sp.c - dz * sp.s, dx * sp.s + dz * sp.c]; }
+function world(sp, a, b, P) { P.x = sp.x + a * sp.c + b * sp.s; P.z = sp.z - a * sp.s + b * sp.c; }
+const holds = (v, a, b, y) => a > v.a0 && a < v.a1 && b > v.b0 && b < v.b1 && y < (v.open ? v.wallTop : v.ceil + 0.3) && y > v.floor(b) - 0.5;
+/**
+ * Keeps the drone camera inside an underground space it has flown into. Returns true while it is
+ * below ground (or over an opening), so the caller skips its ground and building checks.
+ */
+export function confine(P, prev) {
+  for (const sp of spaces) {
+    const [pa, pb] = local(sp, prev.x, prev.z);
+    const v = sp.vols.find((q) => holds(q, pa, pb, prev.y)) || null;
+    let [a, b] = local(sp, P.x, P.z);
+    if (!v) { // not inside yet: only over an opening does the ground give way
+      const r = sp.vols.find((q) => q.open && a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1 && P.y < q.wallTop + 1.6); // low over the opening
+      if (!r) continue;
+      if (P.y < r.floor(b) + EYE) P.y = r.floor(b) + EYE;
+      return true;
+    }
+    // inside box v: walls, floor and ceiling, except where a way leads through to the next box
+    const yIn = (w) => P.y > w.y0 + EYE - 0.2 && P.y <= w.y1 - PAD + 0.05;
+    const through = (side, along) => v.ways.some((w) => w.side === side && along > w.a0 + PAD && along < w.a1 - PAD && yIn(w));
+    const walled = !v.open || P.y < v.wallTop + PAD;
+    if (walled) {
+      if (a < v.a0 + PAD) a = v.a0 + PAD; if (a > v.a1 - PAD) a = v.a1 - PAD;
+      // heading for a way through but too high or low for it: ease to its height rather than stick
+      for (const w of v.ways) if (w.y1 < 1e8 && a > w.a0 + PAD && a < w.a1 - PAD && ((w.side === 'b0' && b < v.b0 + PAD + 1.5) || (w.side === 'b1' && b > v.b1 - PAD - 1.5))) {
+        if (P.y > w.y1 - PAD - 0.1) P.y = Math.max(w.y1 - PAD - 0.1, P.y - 0.25); if (P.y < w.y0 + EYE) P.y = w.y0 + EYE;
+      }
+      if (b < v.b0 + PAD && !through('b0', a)) b = v.b0 + PAD;
+      if (b > v.b1 - PAD && !through('b1', a)) b = v.b1 - PAD;
+    }
+    world(sp, a, b, P);
+    const fl = v.floor(Math.min(v.b1, Math.max(v.b0, b))) + EYE; if (P.y < fl) P.y = fl;
+    if (!v.open && P.y > v.ceil - PAD) P.y = v.ceil - PAD;
+    // under a head wall: a way through is lower than the open ramp above it
+    for (const w of v.ways) if (v.open && w.y1 < 1e8 && ((w.side === 'b1' && b > v.b1 - PAD - 0.3) || (w.side === 'b0' && b < v.b0 + PAD + 0.3)) && P.y > w.y1 - PAD && P.y < v.wallTop + PAD) {
+      if (prev.y <= w.y1 - PAD) P.y = w.y1 - PAD; // flying low through the door: stay under the wall
+      else { b = w.side === 'b1' ? Math.min(b, v.b1 - PAD - 0.3) : Math.max(b, v.b0 + PAD + 0.3); world(sp, a, b, P); }
+    }
+    return true;
+  }
+  return false;
+}
+
+const RAMP_W = 7, RAMP_L = 17, DROP = 4.2, CLEAR = 3.6, DECK_H = 3.6; // wide and tall enough for the drone to fly in
 
 // a quad from four corners (local space), facing the side the corners wind towards
 function quad(a, b, c, d) {
@@ -42,11 +91,11 @@ export function buildUnderground(spots, G0, opts = {}) {
   const group = new THREE.Group(); group.name = 'underground';
   const holes = [], colliders = [], decks = [];
   const concrete = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.92, side: THREE.DoubleSide });
-  const inside = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); // the deck's own even lamp light
-  const glow = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
+  const inside = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }); // the deck's own even lamp light
+  const glow = new THREE.MeshBasicMaterial({ color: 0xfff6dc, fog: false });
   const signMat = new THREE.MeshBasicMaterial({ map: signTexture() });
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe8b923, roughness: 0.7 });
-  const carMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const carMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 
   for (const sp of spots) {
     const L = RAMP_L, hw = RAMP_W / 2, z0 = -L / 2, z1 = L / 2, yb = -DROP;
@@ -68,20 +117,20 @@ export function buildUnderground(spots, G0, opts = {}) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateY(Math.PI).translate(hw + 0.6, 2.7, z0 + 0.22), signMat);
 
     // the deck: floor, ceiling and walls seen from inside, with an opening where the ramp comes in
-    const dz0 = z1, dz1 = z1 + deckL, dw = deckW / 2, top = yb + 3.0;
-    deck.push(shade(quad([-dw, yb, dz0], [-dw, yb, dz1], [dw, yb, dz1], [dw, yb, dz0]), 0x8e8a84)); // floor
-    deck.push(shade(quad([-dw, top, dz0], [dw, top, dz0], [dw, top, dz1], [-dw, top, dz1]), 0xb9b4aa)); // ceiling
-    deck.push(shade(quad([-dw, yb, dz1], [-dw, top, dz1], [dw, top, dz1], [dw, yb, dz1]), 0xc8c2b6)); // far wall
-    deck.push(shade(quad([-dw, yb, dz0], [-dw, top, dz0], [-dw, top, dz1], [-dw, yb, dz1]), 0xbdb7ab)); // left
-    deck.push(shade(quad([dw, yb, dz0], [dw, yb, dz1], [dw, top, dz1], [dw, top, dz0]), 0xbdb7ab)); // right
-    deck.push(shade(quad([-dw, yb, dz0], [-hw, yb, dz0], [-hw, top, dz0], [-dw, top, dz0]), 0xb0aa9e)); // front, left of the way in
-    deck.push(shade(quad([hw, yb, dz0], [dw, yb, dz0], [dw, top, dz0], [hw, top, dz0]), 0xb0aa9e));
-    deck.push(shade(quad([-hw, yb + CLEAR, dz0], [hw, yb + CLEAR, dz0], [hw, top, dz0], [-hw, top, dz0]), 0xb0aa9e));
+    const dz0 = z1, dz1 = z1 + deckL, dw = deckW / 2, top = yb + DECK_H;
+    deck.push(shade(quad([-dw, yb, dz0], [-dw, yb, dz1], [dw, yb, dz1], [dw, yb, dz0]), 0x4a4844)); // floor
+    deck.push(shade(quad([-dw, top, dz0], [dw, top, dz0], [dw, top, dz1], [-dw, top, dz1]), 0x6d6a64)); // ceiling
+    deck.push(shade(quad([-dw, yb, dz1], [-dw, top, dz1], [dw, top, dz1], [dw, yb, dz1]), 0x77736b)); // far wall
+    deck.push(shade(quad([-dw, yb, dz0], [-dw, top, dz0], [-dw, top, dz1], [-dw, yb, dz1]), 0x706c64)); // left
+    deck.push(shade(quad([dw, yb, dz0], [dw, yb, dz1], [dw, top, dz1], [dw, top, dz0]), 0x706c64)); // right
+    deck.push(shade(quad([-dw, yb, dz0], [-hw, yb, dz0], [-hw, top, dz0], [-dw, top, dz0]), 0x67635c)); // front, left of the way in
+    deck.push(shade(quad([hw, yb, dz0], [dw, yb, dz0], [dw, top, dz0], [hw, top, dz0]), 0x67635c));
+    deck.push(shade(quad([-hw, yb + CLEAR, dz0], [hw, yb + CLEAR, dz0], [hw, top, dz0], [-hw, top, dz0]), 0x67635c));
     // columns, painted bays and a driving lane down the middle
-    for (const cx of [-dw + 6, dw - 6]) for (let z = dz0 + 4; z < dz1 - 2; z += 7.5) deck.push(shade(box(0.6, 3.0, 0.6, cx, yb + 1.5, z), 0xd2ccc0));
+    for (const cx of [-dw + 6, dw - 6]) for (let z = dz0 + 4; z < dz1 - 2; z += 7.5) deck.push(shade(box(0.6, DECK_H, 0.6, cx, yb + DECK_H / 2, z), 0x8a857c));
     const bays = [];
     for (const side of [-1, 1]) for (let z = dz0 + 2.5; z < dz1 - 2.5; z += 2.6) {
-      deck.push(shade(box(5.0, 0.02, 0.1, side * (dw - 2.6), yb + 0.01, z), 0xf2efe6));
+      deck.push(shade(box(5.0, 0.02, 0.1, side * (dw - 2.6), yb + 0.01, z), 0xd8d2c0));
       bays.push([side * (dw - 2.6), z + 1.3, side]);
     }
     // the lamps: strips along the ceiling, always on
@@ -107,6 +156,13 @@ export function buildUnderground(spots, G0, opts = {}) {
     colliders.push([sp.x, sp.z, hw + 0.3, L / 2 - 0.4, sp.ry, 1.0]);
   }
   setGroundHoles(holes);
+  for (const sp of spots) spaces.push({ x: sp.x, z: sp.z, c: Math.cos(sp.ry), s: Math.sin(sp.ry), vols: [
+    { a0: -RAMP_W / 2, a1: RAMP_W / 2, b0: -RAMP_L / 2, b1: RAMP_L / 2, open: true, wallTop: G0 + 0.9,
+      floor: (b) => G0 + (b < -RAMP_L / 2 + 1 ? -0.04 : -DROP * Math.min(1, (b + RAMP_L / 2 - 1) / (RAMP_L - 1))),
+      ways: [{ side: 'b0', a0: -RAMP_W / 2, a1: RAMP_W / 2, y0: -1e9, y1: 1e9 }, { side: 'b1', a0: -RAMP_W / 2, a1: RAMP_W / 2, y0: G0 - DROP, y1: G0 - DROP + CLEAR }] },
+    { a0: -deckW / 2, a1: deckW / 2, b0: RAMP_L / 2, b1: RAMP_L / 2 + deckL, open: false, ceil: G0 - DROP + DECK_H, floor: () => G0 - DROP,
+      ways: [{ side: 'b0', a0: -RAMP_W / 2, a1: RAMP_W / 2, y0: G0 - DROP, y1: G0 - DROP + CLEAR }] },
+  ] });
   const update = (cam) => { for (const d of decks) d.near.visible = Math.hypot(cam.x - d.x, cam.z - d.z) < 140; };
-  return { group, holes, colliders, decks, update, count: spots.length };
+  return { group, holes, colliders, decks, update, count: spots.length, confine };
 }

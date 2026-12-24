@@ -1,3 +1,4 @@
+import { confine as confineUnder } from './underground.js';
 import * as THREE from 'three';
 // Ways of seeing the world.
 //  drone  (the default): free flight with momentum and gentle banking, from street level up to a soft
@@ -177,12 +178,13 @@ export function setupView(app) {
         prev.copy(cam.position);
         cam.position.addScaledVector(S.vel, dt);
         // the ground, the sea and the ceiling
-        const P = cam.position, g = Math.max(W.h(P.x, P.z), 0) + 1.5;
-        if (P.y < g) { P.y = g; S.vel.y = Math.max(0, S.vel.y); }
+        const P = cam.position, under = confineUnder(P, prev), g = Math.max(W.h(P.x, P.z), 0) + 1.5; // under: in a car park or the base
+        if (!under && P.y < g) { P.y = g; S.vel.y = Math.max(0, S.vel.y); }
+        app.camUnder = under && P.y < W.h(P.x, P.z) - 0.3; // below ground: the sea's surface runs under the land and must not show
         if (P.y > S.ceiling) { S.vel.y -= (P.y - S.ceiling) * 3 * dt; if (P.y > S.ceiling + 25) P.y = S.ceiling + 25; }
         // buildings, walls and trees: slide along what it hits
         const C = app.collision, inside = (x, z) => { const t = C?.at(x, z); return t && P.y < W.h(x, z) + t + 0.8; };
-        if (C && inside(P.x, P.z)) { if (!inside(P.x, prev.z)) P.z = prev.z; else if (!inside(prev.x, P.z)) P.x = prev.x; else { P.x = prev.x; P.z = prev.z; } S.vel.multiplyScalar(0.3); }
+        if (!under && C && inside(P.x, P.z)) { if (!inside(P.x, prev.z)) P.z = prev.z; else if (!inside(prev.x, P.z)) P.x = prev.x; else { P.x = prev.x; P.z = prev.z; } S.vel.multiplyScalar(0.3); }
         // bank gently into sideways motion and turns
         const side = (S.vel.x * rx + S.vel.z * rz) / Math.max(4, sp);
         S.roll += (-side * 0.18 - S.turnV * 0.08 - S.roll) * (1 - Math.exp(-dt * 3));

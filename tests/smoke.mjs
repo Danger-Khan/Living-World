@@ -231,8 +231,10 @@ if (ready) {
       document.querySelector('#species').value = 'train'; document.querySelector('#follow').click(); await frames(4); out.follow = { mode: V.mode, kind: V.kind };
       document.querySelector('#unfollow').click(); await frames(2); out.back = V.mode;
       // fly at a building at street level for a while: never inside it, never under the ground
-      const L = app.city.lots.find((l) => l.h > 8) || app.city.lots[0];
-      V.set([L.x + L.w / 2 + 12, W.h(L.x + L.w / 2 + 12, L.z) + 2, L.z], [L.x, W.h(L.x, L.z) + 2, L.z]);
+      const fromPoly = (q) => { const xs = q.p.map((v) => v[0]), zs = q.p.map((v) => v[1]); return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, w: Math.max(...xs) - Math.min(...xs), h: q.h }; };
+      const L = app.city.lots.find((l) => l.h > 8) || app.city.lots[0] || fromPoly(app.city.osm.polys.filter((q) => q.h > 8).sort((a, b) => b.h - a.h)[0]); // a modelled lot, or a building of the street rows
+      let sx = L.x + L.w / 2 + 1; while (C.at(sx, L.z) && sx < L.x + 80) sx += 0.5; sx = Math.min(sx + 1.5, L.x + L.w / 2 + 12); // start in the open street, not inside the next building of a packed row
+      V.set([sx, W.h(sx, L.z) + 2, L.z], [L.x, W.h(L.x, L.z) + 2, L.z]);
       let inside = 0, under = 0; key('KeyW', true);
       for (let k = 0; k < 20; k++) { await frames(2); const P = cam.position, t = C.at(P.x, P.z), g = W.h(P.x, P.z); if (t && P.y < g + t) inside++; if (P.y < Math.max(g, 0) + 1) under++; }
       key('KeyW', false); out.wall = { inside, under };
@@ -313,15 +315,30 @@ if (ready) {
       const u = app.city.underground, far = u ? (u.update({ x: 1e4, z: 1e4 }), u.decks.every((d) => !d.near.visible)) : false;
       const h0 = u?.holes[0]; if (u && h0) u.update({ x: h0.x, z: h0.z });
       const nearOn = u ? u.decks[0].near.visible : false;
+      // the drone flies down the ramp into the deck and back out again (the same steps the drone takes)
+      let fly = null;
+      if (u && h0) {
+        const G0 = app.city.G0, fx = Math.sin(h0.ry), fz = Math.cos(h0.ry), P = { x: h0.x - fx * (h0.hl + 4), y: G0 + 1.5, z: h0.z - fz * (h0.hl + 4) };
+        const step = (dx, dy, dz) => { const prev = { ...P }; P.x += dx; P.y += dy; P.z += dz; if (!u.confine(P, prev) && P.y < G0 + 1.5) P.y = G0 + 1.5; };
+        const along = () => (P.x - h0.x) * fx + (P.z - h0.z) * fz;
+        for (let i = 0; i < 200; i++) step(fx * 0.3, -0.06, fz * 0.3);
+        const inY = P.y - G0, inB = along();
+        for (let i = 0; i < 260; i++) step(-fx * 0.3, 0.05, -fz * 0.3);
+        fly = { inY, inB, outY: P.y - G0, outB: along() };
+      }
+      const camWas = app.camera.position.toArray(), tgtWas = app.controls.target.toArray(); // put the camera back after, so later checks see what they saw before
       app.view.set([150, 120, 240], [220, 0, 80]); await frames(4); await wait(400);
       let calls = 0, tris = 0; for (let i = 0; i < 6; i++) { await frames(1); calls += app.calls; tris += app.tris; }
-      Object.assign(app.state, keep);
-      return { tanks: app.cityRoofTanks || 0, lit, ramps: u?.count || 0, far, nearOn, joined: app.city.osm?.joinedStreets || 0, calls: Math.round(calls / 6), tris: Math.round(tris / 6) };
+      Object.assign(app.state, keep); app.view.set(camWas, tgtWas); await frames(2);
+      return { fly, rows: app.city.osm?.rowBuildings || 0, gates: app.city.osm?.deadEnds || 0, tanks: app.cityRoofTanks || 0, lit, ramps: u?.count || 0, far, nearOn, joined: app.city.osm?.joinedStreets || 0, calls: Math.round(calls / 6), tris: Math.round(tris / 6) };
     });
     check('city: water tanks on the roofs', cy.tanks > 50, `${cy.tanks} tanks`);
     check('city: one light per flat and floor, most on in the evening, few at night', cy.lit[21] >= 0.5 && cy.lit[1.5] <= 0.1, `${Math.round(cy.lit[21] * 100)}% at 21:00, ${Math.round(cy.lit[1.5] * 100)}% at 01:30`);
     check('city: underground car park ramp, deck drawn only nearby', cy.ramps >= 1 && cy.far && cy.nearOn, `${cy.ramps} ramp(s)`);
-    check('city: dead-end streets joined up', cy.joined >= 1, `${cy.joined} links`);
+    check('city: dead-end streets joined up or ended at a yard gate', cy.joined >= 1, `${cy.joined} links, ${cy.gates} yard gates`);
+    check('city: shop-houses stand wall to wall along the streets', cy.rows > 60, `${cy.rows} along the streets`);
+    check('city: the drone flies down into the car park and back out', !!cy.fly && cy.fly.inY < -2 && cy.fly.inB > 15 && cy.fly.outY > 1 && cy.fly.outB < -10,
+      cy.fly ? `in: ${cy.fly.inY.toFixed(1)} m below the street, ${cy.fly.inB.toFixed(0)} m along; out: ${cy.fly.outY.toFixed(1)} m up, ${cy.fly.outB.toFixed(0)} m back` : 'no car park');
     // saved limit: the packed city measured 170-178 draw calls and 0.79-0.85 M triangles from this spot
     check('city: drawing cost from above stays within the saved limit', cy.tris < 1.0e6 && cy.calls < 230, `${cy.calls} draw calls, ${(cy.tris / 1e6).toFixed(2)} M triangles`);
   }
