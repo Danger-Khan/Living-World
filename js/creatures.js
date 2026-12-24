@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mulberry32, clamp, smoothstep } from './noise.js';
 import { CITY, VILLAGE } from './world.js';
 import { patchStandard } from './globals.js';
+import { creatureCounts } from './caps.js';
+import { quadParts, humanParts, anatomyMaterial } from './anatomy.js';
 import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
 import { decideHuman, nearHuman, homeFor, sidewalk } from './behaviours/people.js';
@@ -37,12 +39,12 @@ function wingGeo(span, chord, sweep = 0.3) {
 
 // ---------- species definitions: body plan + look ----------
 const SPECIES = {
-  cattle: { rig: 'quad', L: 2.2, Wd: 0.75, H: 0.85, leg: 0.75, head: [0.32, 0.36, 0.55], neck: 0.35, horns: 'short', hump: true, colors: [0xf0ece4, 0x8a5a3a, 0x2a2420, 0xc9a27a, 0x6b4a33, 0xd8cfc0], size: [0.85, 1.1] },
-  sheep: { rig: 'quad', L: 1.15, Wd: 0.62, H: 0.62, leg: 0.42, head: [0.2, 0.24, 0.32], neck: 0.18, wool: true, colors: [0xe8e2d0, 0xdcd4bf, 0xf2eee2, 0x8a7a66], size: [0.85, 1.1] },
-  goat: { rig: 'quad', L: 1.05, Wd: 0.36, H: 0.48, leg: 0.52, head: [0.17, 0.22, 0.3], neck: 0.28, horns: 'back', beard: true, colors: [0x1e1a18, 0x6b4a33, 0xe8e2d0, 0x8a6a4a, 0x3a2e28], size: [0.85, 1.1] },
-  water_buffalo: { rig: 'quad', L: 2.5, Wd: 0.95, H: 0.95, leg: 0.68, head: [0.38, 0.4, 0.62], neck: 0.3, horns: 'curl', colors: [0x1b1b1d, 0x26242a, 0x2e2a2a], size: [0.9, 1.1] },
-  markhor: { rig: 'quad', L: 1.35, Wd: 0.42, H: 0.62, leg: 0.72, head: [0.18, 0.24, 0.34], neck: 0.38, horns: 'helix', ruff: true, colors: [0x9a8a76, 0xa89a84, 0x8a7a68], size: [0.9, 1.1] },
-  chital: { rig: 'quad', L: 1.3, Wd: 0.4, H: 0.52, leg: 0.8, head: [0.17, 0.2, 0.34], neck: 0.42, horns: 'antler', spots: true, colors: [0xb3632e, 0xa8592a, 0xbe6e35], size: [0.85, 1.1] },
+  cattle: { rig: 'quad', L: 1.85, Wd: 0.62, H: 0.72, leg: 0.68, head: [0.3, 0.32, 0.52], neck: 0.32, horns: 'short', hump: true, colors: [0xf0ece4, 0x8a5a3a, 0x2a2420, 0xc9a27a, 0x6b4a33, 0xd8cfc0], size: [0.85, 1.1] },
+  sheep: { rig: 'quad', L: 1.0, Wd: 0.56, H: 0.55, leg: 0.36, head: [0.18, 0.2, 0.3], neck: 0.16, wool: true, colors: [0xe8e2d0, 0xdcd4bf, 0xf2eee2, 0x8a7a66], size: [0.85, 1.1] },
+  goat: { rig: 'quad', L: 0.95, Wd: 0.34, H: 0.42, leg: 0.42, head: [0.15, 0.18, 0.3], neck: 0.26, horns: 'back', beard: true, colors: [0x1e1a18, 0x6b4a33, 0xe8e2d0, 0x8a6a4a, 0x3a2e28], size: [0.85, 1.1] },
+  water_buffalo: { rig: 'quad', L: 2.2, Wd: 0.8, H: 0.85, leg: 0.6, head: [0.34, 0.34, 0.6], neck: 0.3, horns: 'curl', colors: [0x1b1b1d, 0x26242a, 0x2e2a2a], size: [0.9, 1.1] },
+  markhor: { rig: 'quad', L: 1.25, Wd: 0.4, H: 0.52, leg: 0.52, head: [0.17, 0.2, 0.34], neck: 0.36, horns: 'helix', ruff: true, colors: [0x9a8a76, 0xa89a84, 0x8a7a68], size: [0.9, 1.1] },
+  chital: { rig: 'quad', L: 1.15, Wd: 0.36, H: 0.44, leg: 0.5, head: [0.15, 0.17, 0.32], neck: 0.4, horns: 'antler', spots: true, colors: [0x9c5a2e, 0x8f522b, 0xa86534], size: [0.85, 1.1] },
   human: { rig: 'biped', colors: [0xf2efe6, 0xd9d2c0, 0x9aa3a8, 0x6d7f8f, 0x8a6e52, 0x2f3b45, 0x5b6b4a, 0xc7b79a, 0x7b2d3a, 0x2d5a7b, 0xb84a6a], size: [0.88, 1.06] },
   starling: { rig: 'bird', body: [0.07, 0.07, 0.2], span: 0.19, colors: [0x2d3a34, 0x3a3444, 0x33403a], flap: 12, size: [1.15, 1.35] },
   gull: { rig: 'bird', body: [0.13, 0.13, 0.38], span: 0.5, colors: [0xf4f4f4, 0xeaeaea], wingCol: 0xb9c0c8, flap: 3.2, size: [1, 1.15] },
@@ -66,38 +68,27 @@ const STATE_TEXT = {
 function buildRig(sp, def, n, group) {
   const mat = (c, o = {}) => patchStandard(new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? 0.85, side: o.side ?? THREE.FrontSide }), { rim: 1, sss: o.sss ?? 0.15 });
   const parts = {};
-  const multOf = (name) => name === 'leg' ? (def.rig === 'quad' ? 4 : 2) : (name === 'arm' || name === 'horn') ? 2 : 1;
+  const multOf = (name) => name === 'leg' ? (def.rig === 'quad' ? 4 : 2) : (name === 'arm' || name === 'horn') ? 2 : 1; // birds and frogs
   const add = (name, geo, m, color) => { const k = multOf(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = def.rig === 'quad' || def.rig === 'biped'; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
+  const multOf2 = (name) => (name === 'legU' || name === 'legL') ? (def.rig === 'quad' ? 4 : 2) : (name === 'armU' || name === 'armL' || name === 'hand' || name === 'horn') ? 2 : 1;
+  const add2 = (name, geo, m, color = true) => { const k = multOf2(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = true; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
   if (def.rig === 'quad') {
-    add('body', def.wool ? ellipsoid(def.Wd, def.H, def.L, 2) : ellipsoid(def.Wd, def.H, def.L, 1), mat(0xffffff), true);
-    add('head', ellipsoid(...def.head, 1), mat(0xffffff), true);
-    add('neck', ellipsoid(def.head[0] * 0.9, def.head[1] * 0.9, def.neck + 0.2, 0), mat(0xffffff), true);
-    add('leg', legGeo(def.leg, def.L * 0.045), mat(0xffffff), true);
-    add('tail', legGeo(def.L * 0.3, 0.025), mat(0xffffff), true);
+    const G = quadParts(def, sp), am = anatomyMaterial({ sss: def.wool ? 0.4 : 0.15 });
+    for (const k of ['body', 'neck', 'head', 'legU', 'legL', 'tail']) add2(k, G[k], am);
+    Object.defineProperty(parts, 'dims', { value: { l1: G.l1, l2: G.l2 }, enumerable: false });
     if (def.horns) {
       let hg;
       if (def.horns === 'helix') hg = helixHorn(0.75, 2.2, 0.07, 0.035);
       else if (def.horns === 'curl') hg = curvedHorn(0.6, 2.4, 0.05);
       else if (def.horns === 'back') hg = curvedHorn(0.28, 1.6, 0.025);
-      else if (def.horns === 'antler') { const a = legGeo(0.55, 0.02); a.rotateX(Math.PI); const b = legGeo(0.25, 0.015); b.rotateZ(0.6); b.rotateX(Math.PI); b.translate(0, 0.3, 0); const c = legGeo(0.2, 0.015); c.rotateX(Math.PI - 0.7); c.translate(0, 0.12, 0); hg = mergeSimple([a, b, c]); }
+      else if (def.horns === 'antler') { const a = legGeo(0.55, 0.02); a.rotateX(Math.PI); const b = legGeo(0.25, 0.015); b.rotateZ(0.6); b.rotateX(Math.PI); b.translate(0, 0.3, 0); const c = legGeo(0.2, 0.015); c.rotateX(Math.PI - 0.7); c.translate(0, 0.12, 0); const d2 = legGeo(0.18, 0.012); d2.rotateZ(-0.7); d2.rotateX(Math.PI); d2.translate(0, 0.45, 0); hg = mergeSimple([a, b, c, d2]); }
       else hg = curvedHorn(0.18, 1.2, 0.03);
-      add('horn', hg, mat(def.horns === 'antler' ? 0x8a7050 : 0xd8cbb0), false);
+      add2('horn', hg, mat(def.horns === 'antler' ? 0x8a7050 : 0xd8cbb0), false);
     }
-    if (def.hump) add('hump', ellipsoid(def.Wd * 0.5, def.H * 0.45, def.L * 0.18, 1), mat(0xffffff), true);
-    if (def.ruff) add('ruff', ellipsoid(def.Wd * 0.8, def.H * 0.9, def.neck + 0.25, 1), mat(0xe8e0d0), false);
-    if (def.beard) add('beard', ellipsoid(0.06, 0.16, 0.06, 0), mat(0x2a2420), false);
   } else if (def.rig === 'biped') {
-    const legG = new THREE.CylinderGeometry(0.075, 0.1, 0.8, 6); legG.translate(0, -0.4, 0);
-    add('leg', legG, mat(0xffffff, { sss: 0 }), true);
-    const kam = new THREE.CylinderGeometry(0.19, 0.25, 0.95, 8); kam.translate(0, -0.25, 0); // long kameez to the knees
-    add('torso', kam, mat(0xffffff, { sss: 0 }), true);
-    const armG = new THREE.CylinderGeometry(0.05, 0.055, 0.62, 5); armG.translate(0, -0.31, 0);
-    add('arm', armG, mat(0xffffff, { sss: 0 }), true);
-    add('head', ellipsoid(0.2, 0.24, 0.22, 1), mat(0xffffff, { sss: 0.6 }), true);
-    const pakol = new THREE.CylinderGeometry(0.13, 0.13, 0.1, 10); pakol.translate(0, 0.13, 0);
-    add('hat', pakol, mat(0xffffff), true);
-    const shawl = ellipsoid(0.34, 0.5, 0.3, 1); shawl.translate(0, -0.05, -0.02);
-    add('shawl', shawl, mat(0xffffff, { sss: 0.3 }), true);
+    const G = humanParts(), cm = anatomyMaterial({ sss: 0.1 }), sk = anatomyMaterial({ sss: 0.6, rough: 0.6 });
+    for (const k of ['torso', 'vest', 'legU', 'legL', 'armU', 'armL', 'cap', 'veil', 'hair', 'beard']) add2(k, G[k], cm);
+    add2('hand', G.hand, sk); add2('head', G.head, sk);
   } else if (def.rig === 'bird') {
     add('body', ellipsoid(...def.body, 1), mat(0xffffff, { sss: 0.1 }), true);
     add('head', ellipsoid(def.body[0] * 0.8, def.body[1] * 0.8, def.body[0] * 0.9, 0), mat(0xffffff), true);
@@ -129,7 +120,7 @@ export class Creatures {
     this.group = new THREE.Group(); this.group.name = 'creatures';
     this.species = {};
     const c = Q.crowd;
-    const counts = { cattle: 16, sheep: 28, goat: 18, water_buffalo: 10, markhor: 14, chital: 22, human: Math.floor(160 * c), starling: Math.floor(260 * c), gull: 30, black_kite: 8, flying_fox: 40, indian_bullfrog: 22, asian_common_toad: 18 };
+    const counts = creatureCounts(); // see caps.js: 200 people, 100 animals, 25 birds
     for (const id in counts) {
       const def = SPECIES[id], n = counts[id];
       const S = { id, def, n, agents: [], parts: buildRig(id, def, n, this.group), data: this.beh[id] };
@@ -137,7 +128,7 @@ export class Creatures {
       S.agents.forEach((a, i) => this.colorAgent(S, a, i));
       this.species[id] = S;
     }
-    this.m = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.e = new THREE.Euler();
+    this.m = new THREE.Matrix4(); this.m2 = new THREE.Matrix4(); this.m3 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.q2 = new THREE.Quaternion(); this.e = new THREE.Euler();
     this.v = new THREE.Vector3(); this.v2 = new THREE.Vector3(); this.s = new THREE.Vector3(); this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
     this.sunCache = { doy: -1 };
     this.grid = new Map();
@@ -203,6 +194,9 @@ export class Creatures {
         a.skin = new THREE.Color().setHSL(0.07, 0.35 + r() * 0.2, 0.42 + r() * 0.2);
         a.hat = !a.female && r() < 0.45; a.hatCol = pick(r, [0xd9c9a8, 0x8a7a64, 0x5a4a3a, 0xf0e8d8, 0x2a2a2a]);
         a.shawlCol = pick(r, [0xb83a5a, 0x3a5ab8, 0xe0a030, 0x2a7a5a, 0x6a2a7a, 0xf0e0d0, 0x1a1a1a]);
+        a.beard = !a.female && !a.child && r() < 0.55; a.vest = !a.female && !a.child && r() < 0.45;
+        a.vestCol = pick(r, [0x2a2a30, 0x3a2e24, 0x2e3a44, 0x4a3a2a, 0x1e2a22]); a.hairCol = pick(r, [0x14100e, 0x1c1612, 0x2a2018, 0x3a3a3a, 0x8a8a8a]);
+        if (a.hat && r() < 0.4) a.hatCol = 0xf2efe8; // white topi
         a.sleepAt = 22.5 + r() * 2 + a.offset; a.wakeAt = 5.5 + r() * 2 + a.offset;
         p = this.homeFor(a); a.home = p.slice();
         break;
@@ -223,13 +217,14 @@ export class Creatures {
     const P = S.parts, c = new THREE.Color(a.color).multiplyScalar(0.85 + a.seed * 0.3);
     const set = (name, col) => { const im = P[name]; if (im && im.instanceColor) for (let j = 0; j < im.userData.multi; j++) im.setColorAt(i * im.userData.multi + j, col); };
     if (S.def.rig === 'biped') {
-      const cloth = new THREE.Color(a.color);
-      set('torso', cloth); set('leg', cloth.clone().multiplyScalar(0.92)); set('arm', cloth); set('head', a.skin);
-      set('hat', new THREE.Color(a.hatCol)); set('shawl', new THREE.Color(a.female ? a.shawlCol : 0x8a7a64));
+      const cloth = new THREE.Color(a.color), hair = new THREE.Color(a.hairCol ?? 0x1c1612);
+      set('torso', cloth); set('legU', cloth.clone().multiplyScalar(0.95)); set('legL', cloth.clone().multiplyScalar(0.95)); set('armU', cloth); set('armL', cloth);
+      set('hand', a.skin); set('head', a.skin); set('hair', hair); set('beard', hair);
+      set('vest', new THREE.Color(a.vestCol ?? 0x2a2a30)); set('cap', new THREE.Color(a.hatCol)); set('veil', new THREE.Color(a.shawlCol));
     } else if (S.def.rig === 'quad') {
-      for (const k of ['body', 'neck', 'tail', 'hump']) set(k, c);
-      set('head', a.calf ? c : c.clone().multiplyScalar(0.9 + (S.id === 'sheep' && a.seed > 0.6 ? -0.6 : 0)));
-      set('leg', c.clone().multiplyScalar(S.id === 'sheep' ? 0.6 : 0.8));
+      for (const k of ['body', 'neck', 'tail', 'legU']) set(k, c);
+      set('head', a.calf ? c : c.clone().multiplyScalar(S.id === 'sheep' && a.seed > 0.6 ? 0.25 : 0.95));
+      set('legL', c.clone().multiplyScalar(S.id === 'sheep' ? 0.35 : 0.9));
     } else for (const k in P) set(k, c);
   }
   // ---------- environment for decisions ----------
@@ -290,48 +285,75 @@ export class Creatures {
         m2.compose(off, q2, s.set(sx, sy, sz)); m2.premultiply(m);
         this.setPart(P, name, m2, i, idx);
       };
+      // a part placed under a parent matrix (head -> horns), local offset, rotation and scale
+      const C = (name, parent, px, py, pz, rx, ry, rz, sx = 1, sy = 1, sz = 1, idx = 0) => {
+        e.set(rx, ry, rz, 'XYZ'); q2.setFromEuler(e); m2.compose(this.v2.set(px, py, pz), q2, s.set(sx, sy, sz)); m2.premultiply(parent); this.setPart(P, name, m2, i, idx);
+      };
+      const M = (px, py, pz, rx, ry, rz) => { e.set(rx, ry, rz, 'XYZ'); q2.setFromEuler(e); return this.m3.compose(this.v2.set(px, py, pz), q2, s.set(1, 1, 1)).premultiply(m); };
       if (def.rig === 'quad') {
-        const legH = def.leg * (1 - a.lie * 0.75), bodyY = legH + def.H * 0.4 - a.lie * def.H * 0.12;
-        const pitch = -a.rear * 0.9;
-        const swing = Math.sin(a.phase) * 0.5 * Math.min(1, a.speed);
-        L('body', 0, bodyY, 0, pitch, 0, a.lie * 0.08, 0, 0, 0);
-        if (P.hump) L('hump', 0, bodyY + def.H * 0.45, def.L * 0.25, pitch, 0, 0, 0, 0, 0);
-        const neckBase = [0, bodyY + def.H * 0.25, def.L * 0.42];
-        const nd = a.head * 1.1 - 0.35 + (a.state === 'alert' ? -0.4 : 0) + a.rut * 0.1;
-        L('neck', neckBase[0], neckBase[1] - a.rear * def.L * 0.35, neckBase[2] - a.rear * def.L * 0.1, nd + pitch, 0, 0, 0, 0, def.neck * 0.5);
-        const hx = 0, hy = neckBase[1] - a.rear * def.L * 0.35 - Math.sin(nd + pitch) * def.neck, hz = neckBase[2] + Math.cos(nd + pitch) * def.neck;
-        const headYaw = Math.sin(t * 0.3 + a.seed * 20) * 0.25 * (1 - a.head);
-        L('head', hx, hy, hz, nd * 0.6 + pitch, headYaw, 0, 0, 0, def.head[2] * 0.35);
+        // jointed legs in the walking order left hind, left fore, right hind, right fore
+        const { l1, l2 } = P.dims, lie = a.lie, H = def.H, Ld = def.L;
+        const amp = Math.min(1.25, a.speed / 0.9), stand = l1 + l2 - 0.04;
+        const attach = stand + (H * 0.32 - stand) * lie;               // shoulder and hip joint height
+        const bob = Math.abs(Math.sin(a.phase * 2)) * 0.025 * Math.min(1, amp);
+        const bodyY = attach + H * 0.12 + bob;
+        L('body', 0, bodyY, 0, 0, 0, lie * 0.05, 0, 0, 0);
+        const legs = [[1, -1, 0], [1, 1, Math.PI / 2], [-1, -1, Math.PI], [-1, 1, Math.PI * 1.5]]; // [side, fore(1)/hind(-1), phase]
+        legs.forEach(([side, fore, off], k) => {
+          const ph = a.phase + off, sw = Math.sin(ph), lift = Math.max(0, Math.cos(ph));
+          let t1 = 0.42 * amp * sw, t2 = t1 - (fore > 0 ? 0.95 : 0.75) * amp * lift;
+          if (fore > 0) { t1 += (-1.25 - t1) * lie; t2 += (1.55 - t2) * lie; t1 -= a.rear * 0.6; } else { t1 += (1.15 - t1) * lie; t2 += (-1.6 - t2) * lie; }
+          const hx = side * def.Wd * 0.3, hz = fore * Ld * 0.3, hy = attach + bob;
+          L('legU', hx, hy, hz, -t1, 0, 0, 0, 0, 0, 1, 1, 1, k);
+          L('legL', hx, hy - l1 * Math.cos(t1), hz + l1 * Math.sin(t1), -t2, 0, 0, 0, 0, 0, 1, 1, 1, k);
+        });
+        // neck and head: up and forward when standing, down to the grass when grazing, high when alert
+        let alpha = 0.7 + a.head * 1.55 + (a.state === 'alert' ? -0.35 : 0) + (a.rut || 0) * 0.25 + a.wallow * 0.6;
+        alpha += (0.4 - alpha) * lie; // lying down: the neck stands up, the head is held over the ground
+        const nl = def.neck + H * 0.3, nby = bodyY + H * 0.25, nbz = Ld * 0.38;
+        L('neck', 0, nby, nbz, alpha, 0, 0, 0, 0, 0);
+        const headYaw = Math.sin(t * 0.3 + a.seed * 20) * 0.3 * (1 - a.head) + Math.sin(t * 1.7 + a.seed * 7) * 0.05 * a.head;
+        const beta = 0.3 + a.head * 1.0 * (1 - lie) + (a.state === 'alert' ? -0.25 : 0), py = nby + nl * Math.cos(alpha), pz = nbz + nl * Math.sin(alpha);
+        L('head', 0, py, pz, beta, headYaw, 0, 0, 0, 0);
         if (P.horn) {
-          const hs = S.id === 'markhor' ? (a.male ? 1.6 : 0.4) : S.id === 'chital' ? (a.male ? 1 : 0) : a.calf ? 0 : 1;
-          for (const side of [-1, 1]) L('horn', hx + side * def.head[0] * 0.3, hy + def.head[1] * 0.35, hz, nd * 0.6 + pitch - 0.3, headYaw + side * 0.35, side * 0.3, 0, 0, 0, side * hs, hs, hs, side > 0 ? 1 : 0);
+          const hs = S.id === 'markhor' ? (a.male ? 1.6 : 0.45) : S.id === 'chital' ? (a.male ? 1 : 0) : a.calf ? 0 : 1;
+          const mh = M(0, py, pz, beta, headYaw, 0).clone(), [hw, hh, hl] = def.head;
+          for (const side of [-1, 1]) C('horn', mh, side * hw * 0.28, hh * 0.32, hl * 0.12, -0.35, side * 0.35, side * 0.3, side * hs, hs, hs, side > 0 ? 1 : 0);
         }
-        if (P.ruff) L('ruff', neckBase[0], neckBase[1] - 0.1, neckBase[2], nd + pitch, 0, 0, 0, 0, def.neck * 0.4, a.male ? 1 : 0.0, a.male ? 1 : 0, a.male ? 1 : 0);
-        if (P.beard) L('beard', hx, hy - def.head[1] * 0.5, hz + def.head[2] * 0.3, 0, 0, 0, 0, 0, 0);
-        L('tail', 0, bodyY + def.H * 0.2, -def.L * 0.48, 0.4 + Math.sin(t * 2 + a.seed * 30) * 0.2, Math.sin(t * 3.1 + a.seed * 10) * 0.4, 0, 0, 0, 0);
-        const lx = def.Wd * 0.28, lz = def.L * 0.28;
-        const fold = a.lie * 1.4;
-        const top = legH + def.H * 0.22, ls = top / def.leg * (1 - a.lie * 0.45);
-        L('leg', lx, top, lz - a.rear * def.L * 0.2, swing - fold - a.rear * 0.6, 0, 0, 0, 0, 0, 1, ls, 1, 0);
-        L('leg', -lx, top, lz - a.rear * def.L * 0.2, -swing - fold - a.rear * 0.6, 0, 0, 0, 0, 0, 1, ls, 1, 1);
-        L('leg', lx, top, -lz, -swing + fold * 0.8, 0, 0, 0, 0, 0, 1, ls, 1, 2);
-        L('leg', -lx, top, -lz, swing + fold * 0.8, 0, 0, 0, 0, 0, 1, ls, 1, 3);
+        // tail hangs from the rump and swishes at flies
+        L('tail', 0, bodyY + H * 0.3, -Ld * 0.5, 0.1 + Math.sin(t * 2 + a.seed * 30) * 0.12, 0, Math.sin(t * 3.1 + a.seed * 10) * 0.35, 0, 0, 0);
       } else if (def.rig === 'biped') {
-        const swing = Math.sin(a.phase) * 0.55 * Math.min(1, a.speed / 1.2);
-        const sit = a.lie, work = a.state === 'work' ? Math.min(1, a.head) : 0, pray = a.state === 'pray' && a.speed < 0.2 ? 1 : 0;
-        const hip = 0.85 - sit * 0.4;
+        // walking: hips, jointed legs, arms swinging against the legs, a little bob and turn
+        const amp = Math.min(1.3, a.speed / 1.2), sit = a.lie, ph = a.phase;
+        const work = a.state === 'work' ? Math.min(1, a.head) : 0, pray = a.state === 'pray' && a.speed < 0.2 ? 1 : 0;
         const bend = work * 0.9 + pray * (0.5 + 0.5 * Math.sin(t * 0.4 + a.seed * 3)) * 0.8;
-        L('leg', 0.1, hip, 0, swing - sit * 1.4, 0, 0, 0, 0, 0, 1, 1, 1, 0);
-        L('leg', -0.1, hip, 0, -swing - sit * 1.4, 0, 0, 0, 0, 0, 1, 1, 1, 1);
-        L('torso', 0, hip + 0.62, 0, bend, 0, 0, 0, 0, 0);
-        const sh = [0, hip + 0.62 + 0.0, 0];
-        const chestY = hip + 0.62 + Math.cos(bend) * 0.0;
-        L('arm', 0.24, chestY, Math.sin(bend) * 0.0, -swing * 0.8 + bend * 0.8 + (work ? Math.sin(t * 2 + a.seed * 9) * 0.4 : 0), 0, -0.08, 0, 0, 0, 1, 1, 1, 0);
-        L('arm', -0.24, chestY, 0, swing * 0.8 + bend * 0.8, 0, 0.08, 0, 0, 0, 1, 1, 1, 1);
-        const hy = chestY + Math.cos(bend) * 0.2, hz = Math.sin(bend) * 0.2;
-        L('head', 0, hy, hz, bend * 0.5, Math.sin(t * 0.5 + a.seed * 9) * 0.3 * (a.speed < 0.2 ? 1 : 0.2), 0, 0, 0.12, 0);
-        L('hat', 0, hy + 0.06, hz, bend * 0.5, 0, 0, 0, 0.12, 0, a.hat ? 1 : 0, a.hat ? 1 : 0, a.hat ? 1 : 0);
-        L('shawl', 0, chestY + 0.05, 0, bend, 0, 0, 0, 0, 0, a.female ? 1 : 0.0, a.female ? 1 : 0, a.female ? 1 : 0);
+        const hipY = 0.86 + (0.44 - 0.86) * sit + Math.abs(Math.cos(ph)) * 0.025 * Math.min(1, amp) - bend * 0.08;
+        [[1, 0], [-1, Math.PI]].forEach(([side, off], k) => {
+          const p2 = ph + off; let t1 = 0.48 * amp * Math.sin(p2), t2 = t1 - 1.0 * amp * Math.max(0, Math.cos(p2));
+          t1 += (1.5 - t1) * sit; t2 += (0 - t2) * sit; t1 += bend * 0.3; t2 -= bend * 0.2;
+          L('legU', side * 0.095, hipY, 0, -t1, 0, 0, 0, 0, 0, 1, 1, 1, k);
+          L('legL', side * 0.095, hipY - 0.44 * Math.cos(t1), 0.44 * Math.sin(t1), -t2, 0, 0, 0, 0, 0, 1, 1, 1, k);
+        });
+        const twist = Math.sin(ph) * 0.06 * amp;
+        L('torso', 0, hipY, 0, bend, twist, 0, 0, 0, 0);
+        L('vest', 0, hipY, 0, bend, twist, 0, 0, 0, 0, a.vest ? 1 : 0, a.vest ? 1 : 0, a.vest ? 1 : 0);
+        const shY = hipY + 0.49 * Math.cos(bend), shZ = 0.49 * Math.sin(bend);
+        [[1, Math.PI], [-1, 0]].forEach(([side, off], k) => {
+          let u = 0.36 * amp * Math.sin(ph + off) + bend * 0.9 + (work && side > 0 ? Math.sin(t * 2 + a.seed * 9) * 0.5 : 0) + sit * 0.5;
+          const l = u + 0.2 + 0.25 * amp + sit * 0.6 + pray * 0.4;
+          const sx = side * 0.215, ex = sx + side * 0.29 * Math.sin(0.07), ey = shY - 0.29 * Math.cos(u), ez = shZ + 0.29 * Math.sin(u);
+          L('armU', sx, shY, shZ, -u, 0, side * 0.07, 0, 0, 0, 1, 1, 1, k);
+          L('armL', ex, ey, ez, -l, 0, side * 0.05, 0, 0, 0, 1, 1, 1, k);
+          L('hand', ex, ey - 0.26 * Math.cos(l), ez + 0.26 * Math.sin(l), -l, 0, 0, 0, 0, 0, 1, 1, 1, k);
+        });
+        const look = Math.sin(t * 0.5 + a.seed * 9) * 0.35 * (a.speed < 0.2 ? 1 : 0.15);
+        const nY = hipY + 0.56 * Math.cos(bend), nZ = 0.56 * Math.sin(bend), hb = bend * 0.6;
+        L('head', 0, nY, nZ, hb, look, 0, 0, 0, 0);
+        const on = (b) => (b ? 1 : 0);
+        L('hair', 0, nY, nZ, hb, look, 0, 0, 0, 0, on(!a.female), on(!a.female), on(!a.female));
+        L('beard', 0, nY, nZ, hb, look, 0, 0, 0, 0, on(a.beard), on(a.beard), on(a.beard));
+        L('cap', 0, nY, nZ, hb, look, 0, 0, 0, 0, on(a.hat), on(a.hat), on(a.hat));
+        L('veil', 0, nY, nZ, hb, look * 0.5, 0, 0, 0, 0, on(a.female), on(a.female), on(a.female));
       } else if (def.rig === 'bird') {
         const bat = def.bat, hang = bat && (a.state === 'hang' || a.state === 'fan') && a.perched;
         const wingA = hang ? (a.state === 'fan' ? 0.6 + Math.sin(t * 6 + a.seed * 9) * 0.5 : 1.45) : Math.sin(a.flap) * 0.85 * (a.flapAmp ?? 1) + (a.perched ? 1.3 : 0.05);

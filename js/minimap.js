@@ -35,8 +35,10 @@ export function buildMinimap(W, app, { city, village }) {
   const line = (pts, color, w) => { b.strokeStyle = color; b.lineWidth = w; b.beginPath(); pts.forEach(([x, z], i) => { const [u, v] = toPx(x, z); i ? b.lineTo(u, v) : b.moveTo(u, v); }); b.stroke(); };
   // river
   line(W.river.pts, '#3a8fb0', 2);
-  // roads: the farm roads, the real Peshawar streets and the city grid where it is used
+  // roads: the farm roads, the real map's streets and the city grid where it is used
   for (const r of app.outerRoads || []) line(r.map((p) => [p[0], p[2]]), '#30333a', 1.6);
+  // the railway loop
+  if (app.rail) { const rp = app.rail.pts.filter((_, i) => i % 4 === 0).map((p) => [p.x, p.z]); rp.push(rp[0]); line(rp, '#6b4a2e', 2.2); }
   const osm = city.osm;
   if (osm && osm.drive) for (const d of osm.drive) line(d.pts.map((p) => [p[0], p[2]]), '#3b3e46', d.w > 7 ? 1.4 : 0.9);
   else for (let k = 0; k <= CITY.nx; k++) { line([[CITY.x0 + k * CITY.cell, CITY.z0], [CITY.x0 + k * CITY.cell, CITY.z0 + CITY.nz * CITY.cell]], '#3b3e46', 1); }

@@ -21,6 +21,8 @@ import { buildSeafront } from './seafront.js';
 import { buildQuayWall } from './quaywall.js';
 import { buildMinimap } from './minimap.js';
 import { planProps, loadProps } from './props.js';
+import { planRailway, buildRailway } from './railway.js';
+import { buildFleet } from './fleet.js';
 import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
@@ -120,12 +122,23 @@ scene.add(seafront.group); app.seafront = seafront;
 const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.colliders.push(...quay.colliders);
 // trees stay off the roads between the city and the village too
 const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
+// Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
+const rail = planRailway(W); app.rail = rail; roadFoot.push(...rail.foot);
 // OpenSCAD props and the map's facilities: placed now (so collisions know them), drawn once loaded
 const modelInfo = await fetch('models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 const props = params.has('noprops') ? [] : planProps(W, seed, { village, city, sizes: modelInfo, avoid: [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot] });
 const propFoot = props.filter((p) => !p.osm).map((p) => [p.x, p.z, Math.max(p.hw, p.hd) + 1, Math.max(p.hw, p.hd) + 1]);
 const propLoad = loadProps(props, W, city.G0); scene.add(propLoad.group);
-propLoad.done.then((g) => { app.propTris = g.userData.tris; app.propCount = props.length; });
+propLoad.done.then((g) => {
+  app.propTris = g.userData.tris; app.propCount = props.length;
+  const geos = g.userData.geos || {}, mat = g.userData.mat;
+  if (!mat) return;
+  // the railway and the train, ships, boats, dolphins and helicopters, and Imaad's trees
+  app.railway = buildRailway(rail, W, geos, mat); scene.add(app.railway.group);
+  app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail }); scene.add(app.fleet.group);
+  if (geos.cargo_ship) for (const m of city.oldShips || []) m.visible = false;
+  app.scadTrees = vegetation.useScad(geos);
+});
 app.props = props;
 const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot, ...propFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
 scene.add(vegetation.group);
@@ -142,8 +155,8 @@ scene.add(rain.mesh);
 app.city = city; app.village = village; app.beach = beach;
 // place names on signboards in the world
 const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels, ...seafront.labels,
-  { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Gilgit-Baltistan forest', x: -200, y: 0, z: 30, kind: 'nature' },
-  { name: 'Kalam mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Kumrat valley', x: -300, y: 0, z: -20, kind: 'nature' }, { name: 'Cholistan desert', x: -230, y: 0, z: 130, kind: 'nature' }],
+  { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
+  { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Valley', x: -300, y: 0, z: -20, kind: 'nature' }, { name: 'Desert', x: -230, y: 0, z: 130, kind: 'nature' }],
   [...city.footprints, ...village.footprints, ...beach.footprints]);
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
@@ -337,6 +350,8 @@ function frame() {
   vegetation.update?.(dt);
   city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
+  if (app.railway) app.railway.update(dt);
+  if (app.fleet) app.fleet.update(dt, app.G.uTime.value);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
   app.ui?.update(dt);

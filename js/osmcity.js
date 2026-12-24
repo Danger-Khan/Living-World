@@ -43,6 +43,7 @@ function bestWindow(osm, w, h) {
   return best;
 }
 
+const GENERIC_B = { school: 'School', hospital: 'Hospital', mosque: 'Mosque', office: 'Offices', commercial: 'Shops', retail: 'Shops', industrial: 'Workshops', warehouse: 'Warehouse', university: 'College', church: 'Church', temple: 'Temple' };
 export function buildOSMCity(osm, o) {
   const { G0, R, keep, r, facadeMats, kitStyle } = o;
   const onLand = o.onLand || (() => true), denseFill = o.fill !== false;
@@ -177,17 +178,18 @@ export function buildOSMCity(osm, o) {
     const cx = xs.reduce((s, x) => s + x, 0) / xs.length, cz = zs.reduce((s, z) => s + z, 0) / zs.length;
     if (b.type === 'house') places.residential.push([cx, cz]); else if (b.type === 'school') places.schools.push([cx, cz]); else places.offices.push([cx, cz]);
     // skip placeholder names some mappers left (house_12, single letters)
-    if (b.name && b.type !== 'house' && /^[\x20-\x7E]{4,}$/.test(b.name) && !/^house_\d+$/i.test(b.name) && labels.length < 10) labels.push({ name: b.name.slice(0, 34), x: cx, y: 0, z: cz, kind: b.type === 'hospital' ? 'service' : 'landmark' });
+    if (b.name && b.type !== 'house' && /^[\x20-\x7E]{4,}$/.test(b.name) && !/^house_\d+$/i.test(b.name) && labels.length < 10) labels.push({ name: GENERIC_B[b.type] || 'Landmark', x: cx, y: 0, z: cz, kind: b.type === 'hospital' ? 'service' : 'landmark' }); // the view shows a general name, never the real one
     mapped++;
   }
 
-  // ---- named places ----
+  // ---- named places (shown under general names) ----
   const KIND = { marketplace: 'market', place_of_worship: 'landmark', cinema: 'landmark', theatre: 'landmark', bank: 'service', restaurant: 'market', shop: 'market', school: 'education', hospital: 'service', police: 'service', fire_station: 'service', fuel: 'service' };
   const seen = new Set();
+  const GENERIC_P = { marketplace: 'Market', place_of_worship: 'Mosque', cinema: 'Cinema', theatre: 'Theatre', bank: 'Bank', restaurant: 'Restaurant', shop: 'Shop', school: 'School', hospital: 'Hospital', police: 'Police station', fire_station: 'Fire station', fuel: 'Gas station' };
   for (const p of osm.places) {
     const [x, z] = T([p.x, p.z]); if (!inRect([x, z], R)) continue;
     if (p.amenity === 'marketplace' || p.amenity === 'shop' || p.amenity === 'restaurant') places.markets.push({ x, z });
-    if (p.name && KIND[p.amenity] && !seen.has(p.name) && /^[\x20-\x7E]{4,}$/.test(p.name) && labels.length < 14) { seen.add(p.name); labels.push({ name: p.name.slice(0, 34), x, y: 0, z, kind: KIND[p.amenity] }); }
+    if (p.name && KIND[p.amenity] && !seen.has(p.name) && /^[\x20-\x7E]{4,}$/.test(p.name) && labels.length < 14) { seen.add(p.name); labels.push({ name: GENERIC_P[p.amenity] || 'Shop', x, y: 0, z, kind: KIND[p.amenity] }); }
   }
 
   // ---- fill unmapped plots along the streets with Blender buildings facing the street ----
@@ -248,6 +250,6 @@ export function buildOSMCity(osm, o) {
   if (marks.length) { const m = new THREE.Mesh(mergeGeometries(marks), flat); group.add(m); }
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
-  labels.push({ name: o.label || 'Qissa Khwani, Peshawar (OpenStreetMap)', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
+  labels.push({ name: o.label || 'Old city', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
   return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities };
 }

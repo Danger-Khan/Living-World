@@ -1,3 +1,4 @@
+import { CAPS } from './caps.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -49,10 +50,11 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
     }
   };
   const around = (x, z, ry, dx, dz) => [x + dx * Math.cos(ry) + dz * Math.sin(ry), z - dx * Math.sin(ry) + dz * Math.cos(ry)];
+  let tractors = 0; const bikes = { motorbike: 0, bicycle: 0 };
   // farmsteads: a barn, its silo, a fenced yard with a trough, a tractor or a cart
   tryPlace('barn', (m) => m.farm > 0.55 && m.village < 0.2 && m.city < 0.1, 3, 1, (x, z, ry) => {
     const [sx, sz] = around(x, z, ry, 7.5, 2); if (free(sx, sz, 2.6)) add('silo', sx, sz, 0);
-    const [tx, tz] = around(x, z, ry, -2, -10); if (free(tx, tz, 2.4)) add(r() < 0.5 ? 'tractor' : 'cart', tx, tz, ry + 0.4);
+    const [tx, tz] = around(x, z, ry, -2, -10); if (free(tx, tz, 2.4)) add(tractors < CAPS.tractor ? (tractors++, 'tractor') : 'cart', tx, tz, ry + 0.4);
     const [wx, wz] = around(x, z, ry, -9, 0); if (free(wx, wz, 1.2)) add('trough', wx, wz, ry);
     for (let k = -1; k <= 1; k++) { const [fx, fz] = around(x, z, ry, -12, k * 4); if (free(fx, fz, 0.3)) add('fence', fx, fz, ry + Math.PI / 2, 1, false); }
   }, 60);
@@ -74,7 +76,7 @@ export function planProps(W, seed, { village, city, sizes, avoid }) {
       const cx = h.x + sx * (h.w / 2 + 2.5), cz = h.z + sz * (h.w / 2 + 2.5);
       if (free(cx, cz, 1.4, true)) { add('coop', cx, cz, h.ry + Math.PI / 2); for (let k = 0; k < 4; k++) { const ax = cx + (r() - 0.5) * 5, az = cz + (r() - 0.5) * 5; if (free(ax, az, 0.2, true)) add('chicken', ax, az, r() * 6.28, 1, false); } }
     }
-    if (i % 5 === 3) { const bx = h.x + sx * (h.w / 2 + 1.6) + fx * 2, bz = h.z + sz * (h.w / 2 + 1.6) + fz * 2; if (free(bx, bz, 0.8, true)) add(r() < 0.5 ? 'motorbike' : 'bicycle', bx, bz, h.ry + 1.4, 1, false); }
+    if (i % 2 === 1) { const bx = h.x + sx * (h.w / 2 + 1.6) + fx * 2, bz = h.z + sz * (h.w / 2 + 1.6) + fz * 2; if (free(bx, bz, 0.8, true)) { const k = r() < 0.5 && bikes.motorbike < CAPS.motorbike ? 'motorbike' : 'bicycle'; if (bikes[k] < CAPS[k]) { bikes[k]++; add(k, bx, bz, h.ry + 1.4, 1, false); } } }
   });
   for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.5, x = VILLAGE.x + Math.cos(a) * 26, z = VILLAGE.z + Math.sin(a) * 26; if (free(x, z, 1.5, true)) add('well', x, z, a); }
   if (village.mosque) for (let k = 0; k < 4; k++) { const [mx, mz] = village.mosque, x = mx - 9 + k * 6, z = mz + 11; if (free(x, z, 1.0, true)) add('bench', x, z, 0, 1, false); }
@@ -106,7 +108,7 @@ export function loadProps(items, W, ground, url = './assets/scad_models.glb') {
       im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); group.add(im);
       tris += (geos[name].index ? geos[name].index.count : geos[name].attributes.position.count) / 3 * list.length;
     }
-    group.userData.tris = tris; resolve(group);
+    group.userData.tris = tris; group.userData.geos = geos; group.userData.mat = mat; resolve(group);
   }, undefined, () => resolve(group)));
   return { group, done };
 }

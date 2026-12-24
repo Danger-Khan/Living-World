@@ -21,7 +21,7 @@ PALETTE = {  # part name -> colour (sRGB 0-255)
   'fur_brown': (120, 80, 52), 'fur_white': (236, 232, 222), 'fur_black': (40, 38, 40), 'fur_tan': (190, 150, 100), 'horn': (220, 210, 180),
   'hoof': (50, 44, 40), 'nose': (200, 140, 140), 'feather_black': (35, 38, 44), 'feather_white': (236, 238, 240), 'beak': (240, 170, 40),
   'frog': (110, 150, 60), 'frog_belly': (220, 210, 160), 'eye': (20, 20, 22), 'gold': (220, 180, 60), 'purple': (130, 80, 170),
-  'light': (255, 240, 200), 'chrome': (210, 214, 220), 'brick': (170, 90, 66), 'green_dome': (60, 150, 100), 'cream': (240, 222, 180),
+  'light': (255, 240, 200), 'deck': (176, 136, 92), 'chrome': (210, 214, 220), 'brick': (170, 90, 66), 'green_dome': (60, 150, 100), 'cream': (240, 222, 180),
 }
 
 def models_in(path):

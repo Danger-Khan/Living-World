@@ -18,7 +18,7 @@ export async function fetchLive() {
     weather.live = { temp: c.temperature_2m, hum: c.relative_humidity_2m, rain: c.rain ?? c.precipitation, cloud: c.cloud_cover,
       code: c.weather_code, wind: c.wind_speed_10m, windDir: c.wind_direction_10m, vis: c.visibility, time: c.time };
     weather.source = 'Open-Meteo live';
-  } catch (e) { weather.live = null; weather.source = 'Typical Peshawar climate (offline)'; }
+  } catch (e) { weather.live = null; weather.source = 'Typical local climate (offline)'; }
   return weather;
 }
 

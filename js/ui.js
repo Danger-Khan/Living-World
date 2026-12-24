@@ -68,7 +68,7 @@ export function setupUI(app) {
   const bl = app.beach?.labels?.[0]; if (bl) TOUR.Beach = [[bl.x + 30, 18, bl.z + 35], [bl.x, 1, bl.z - 4]];
   TOUR['City wall'] = [[20, 60, 135], [110, 10, 40]];
   if (!app.flyover) delete TOUR.Flyover;
-  if (app.city?.osm) TOUR['Qissa Khwani'] = [[150, 45, -60], [200, 4, 20]];
+  if (app.city?.osm) TOUR['Old city'] = [[150, 45, -60], [200, 4, 20]];
   for (const k in TOUR) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => flyTo(...TOUR[k]); tourBox.appendChild(b); }
   app.flyTo = flyTo;
   // follow a creature
@@ -97,7 +97,7 @@ export function setupUI(app) {
   // place labels
   const labelBox = $('#labelsLayer');
   const all = [...app.city.labels, ...app.village.labels, ...(app.beach?.labels || []), { name: 'River', x: 30, y: 12, z: -20, kind: 'nature' }, { name: 'Forest', x: -250, y: 50, z: -60, kind: 'nature' },
-    { name: 'Mountains', x: -100, y: 170, z: -300, kind: 'nature' }, { name: 'Badlands', x: -290, y: 45, z: 170, kind: 'nature' }, { name: 'Arabian Sea (stylised)', x: 150, y: 6, z: 340, kind: 'nature' }];
+    { name: 'Mountains', x: -100, y: 170, z: -300, kind: 'nature' }, { name: 'Desert', x: -290, y: 45, z: 170, kind: 'nature' }, { name: 'Sea', x: 150, y: 6, z: 340, kind: 'nature' }];
   const labelEls = all.map((l) => { const d = document.createElement('div'); d.className = 'lbl ' + l.kind; d.textContent = l.name; labelBox.appendChild(d); return { l, d, v: new THREE.Vector3(l.x, l.y, l.z) }; });
   const v = new THREE.Vector3();
   let infoT = 0;

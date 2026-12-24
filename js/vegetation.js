@@ -150,6 +150,9 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     willow: { make: willow, n: 2, morph: 0.6 },
     toyGreen: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 3, morph: 0.3, toy: true }, toyPink: { make: (rr) => toyTree(rr, [0.98, 0.70, 0.80]), n: 2, morph: 0.3, toy: true },
     toyOrange: { make: (rr) => toyTree(rr, [0.98, 0.58, 0.18]), n: 2, morph: 0.3, toy: true }, toyPine: { make: toyPine, n: 2, morph: 0.2, toy: true },
+    // Imaad's OpenSCAD trees (models/scad/trees.scad): drawn with a simple stand-in until the models load
+    scadPalm: { make: palm, n: 1, morph: 0.2, toy: true, scad: 'tree_palm' }, scadPine: { make: toyPine, n: 1, morph: 0.2, toy: true, scad: 'tree_pine' },
+    scadRound: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_round' }, scadLow: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_lowpoly' },
     dead: { make: deadTree, n: 2, morph: 0 }, palm: { make: palm, n: 2, morph: 0.3 }, shrub: { make: shrub, n: 3, morph: 1.2 }, rock: { make: rock, n: 3, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
@@ -159,7 +162,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
       ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, rim: 0.7, morph: K.morph })
       : patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
         { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
-    K.items = [];
+    K.items = []; K.ims = [];
   }
   const avoid = [...(ctx.footprints || [])];
   const blocked = (x, z, rad) => avoid.some((f) => Math.abs(x - f[0]) < f[2] + rad && Math.abs(z - f[1]) < f[3] + rad);
@@ -167,7 +170,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const y = W.h(x, z);
     const ri = W.riverInfo(x, z);
     if (ri.d < ri.width * 0.5 + 1.5) return;
-    if (y < (kind === 'palm' ? 0.5 : 1.6)) return;
+    if (y < (kind === 'palm' || kind === 'scadPalm' ? 0.5 : 1.6)) return;
     if (!force && blocked(x, z, 2)) return;
     kinds[kind].items.push({ x, y, z, s, tint, v: Math.floor(r() * kinds[kind].n), rot: r() * Math.PI * 2, tilt: (r() - 0.5) * 0.12, sx: 0.85 + r() * 0.3, sz: 0.85 + r() * 0.3 });
   };
@@ -191,13 +194,13 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     // Gilgit-Baltistan forest by height band (world height stands in for 2,200-4,000 m):
     // holm oak low down, deodar and chilgoza pine above, then blue pine, spruce and fir,
     // birch at the tree line, and juniper scattered through all of it
-    if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
+    if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(r() < 0.3 ? 'scadPine' : gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
     if (m.mtn > 0.4 && slope > 0.35 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
     if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place('dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
     if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.04 * clump * 1.6) { // storybook trees, gathered in groves
       if (m.farm > 0.6 && m.village < 0.3 && r() < 0.7) continue;    // mostly on field edges, not in the crop
       const q2 = 0.5 + 0.5 * W.N.noise(x * 0.015 + 9, z * 0.015 - 3), kind = q2 < 0.5 ? 'toyGreen' : q2 < 0.62 ? 'toyPine' : q2 < 0.8 ? 'toyPink' : 'toyOrange';
-      place(r() < 0.25 ? 'toyGreen' : kind, x, z, 0.9 + r() * 0.5, 1); continue;
+      const k2 = kind === 'toyGreen' ? 'scadRound' : kind === 'toyPine' ? 'scadLow' : kind; place(r() < 0.25 ? (r() < 0.5 ? 'scadRound' : 'scadLow') : k2, x, z, (k2.startsWith('scad') ? 0.75 : 0.9) + r() * 0.45, 1); continue;
     }
   }
   // trees line the river banks and canals
@@ -206,12 +209,12 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     for (const side of [-1, 1]) if (r() < 0.6 * dens) place(r() < 0.45 ? 'willow' : r() < 0.6 ? 'poplar' : 'broad', p[0] + side * (wd + 4 + r() * 6), p[1] + (r() - 0.5) * 8, 0.8 + r() * 0.5, 1);
   }
   // palms along the back of the beach
-  for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('palm', sp[0], sp[1], 0.8 + r() * 0.4, 1);
+  for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('scadPalm', sp[0], sp[1], 0.75 + r() * 0.35, 1);
   // park trees inside the city
   for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) place(r() < 0.5 ? 'chinar' : 'broad', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1);
   for (const st of ctx.streetTrees || []) if (r() < 0.6) place('broad', st[0], st[1], 0.35 + r() * 0.12, 1);
   // seafront green belt: palms, shade trees and chinars, each a different size
-  for (const [x, z, k] of ctx.belt || []) place(k, x, z, k === 'palm' ? 0.75 + r() * 0.35 : 0.45 + r() * 0.2, 1, true);
+  for (const [x, z, k] of ctx.belt || []) place(k === 'palm' ? 'scadPalm' : k, x, z, k === 'palm' ? 0.7 + r() * 0.3 : 0.45 + r() * 0.2, 1, true);
 
   // build instanced meshes in spatial chunks so off-screen trees are culled
   const CH = 400, // fewer, larger chunks: fewer draw calls
@@ -231,8 +234,14 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
       });
       im.castShadow = true; im.receiveShadow = true;
       im.computeBoundingSphere();
-      group.add(im); total += list.length;
+      group.add(im); total += list.length; K.ims.push(im);
     }
   }
-  return { group, count: total, kinds };
+  // swap in the OpenSCAD trees once their models have loaded (same instances, new shape)
+  function useScad(geos) {
+    let n = 0;
+    for (const k in kinds) { const K = kinds[k]; if (!K.scad || !geos[K.scad]) continue; for (const im of K.ims) { im.geometry = geos[K.scad]; im.computeBoundingSphere(); n += im.count; } }
+    return n;
+  }
+  return { group, count: total, kinds, useScad };
 }

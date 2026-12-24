@@ -36,17 +36,12 @@ module truck() { // Pakistani truck: painted cab, tall decorated crown, wooden b
   for (x = [-1.0, 1.0], y = [-3.0, 1.0, 2.4]) wheel(x, y, 0.5, 0.32);
   P("chrome") B(2.3, 0.15, 0.25, 0, -4.05, 0.6); P("light") for (x = [-0.8, 0.8]) B(0.3, 0.05, 0.2, x, -4.04, 1.0);
 }
-module tractor() { P("red") { B(1.1, 2.2, 0.8, 0, -0.4, 0.8); translate([0, 0.6, 1.0]) B(1.2, 1.0, 0.3); } P("dark") B(0.9, 0.8, 0.2, 0, 0.6, 1.3);
-  P("dark") Cy(0.06, 0.9, 0.3, -1.1, 1.6); P("red") for (x = [-0.5, 0.5], y = [0.2, 1.0]) B(0.05, 0.05, 1.3, x, y, 1.3); P("red") B(1.2, 1.0, 0.06, 0, 0.6, 2.6);
-  translate([0, 0.7, 0]) for (x = [-0.85, 0.85]) wheel(x, 0, 0.75, 0.45); for (x = [-0.65, 0.65]) wheel(x, -1.2, 0.42, 0.25); P("light") for (x = [-0.4, 0.4]) B(0.2, 0.05, 0.12, x, -1.52, 1.2); }
 module motorbike() { wheel(0, -0.65, 0.3, 0.1); wheel(0, 0.65, 0.3, 0.1); P("red") translate([0, -0.1, 0.55]) hull() { B(0.3, 0.5, 0.25); B(0.2, 0.2, 0.2, 0, -0.35, 0.15); } P("dark") { B(0.26, 0.6, 0.12, 0, 0.3, 0.75); translate([0, -0.6, 0.35]) rotate([-25, 0, 0]) B(0.05, 0.05, 0.75); B(0.7, 0.04, 0.04, 0, -0.75, 1.0); } P("chrome") translate([0.12, 0.3, 0.38]) rotate([-80, 0, 0]) cylinder(r = 0.05, h = 0.7, $fn = 8); }
 module cart() { // bullock cart with spoked wheels
   P("wood") { B(1.6, 2.6, 0.12, 0, 0.3, 0.8); for (s = [-1, 1]) B(0.08, 2.6, 0.35, s * 0.8, 0.3, 0.9); translate([0, -1.0, 0.85]) rotate([-4, 0, 0]) B(0.15, 2.5, 0.12, 0, -1.2); B(1.2, 0.1, 0.1, 0, -2.2, 0.95); }
   for (s = [-1, 1]) translate([s * 0.95, 0.4, 0.75]) rotate([0, 90, 0]) { P("wood") difference() { cylinder(r = 0.75, h = 0.08, center = true, $fn = 24); cylinder(r = 0.65, h = 1, center = true, $fn = 24); } P("wood") for (a = [0 : 30 : 150]) rotate([0, 0, a]) cube([1.35, 0.05, 0.05], center = true); P("dark") cylinder(r = 0.1, h = 0.12, center = true, $fn = 10); }
   P("straw") B(1.4, 1.6, 0.4, 0, 0.6, 0.92);
 }
-module bicycle() { for (y = [-0.52, 0.52]) translate([0, y, 0.33]) rotate([0, 90, 0]) P("dark") difference() { cylinder(r = 0.33, h = 0.03, center = true, $fn = 20); cylinder(r = 0.3, h = 1, center = true, $fn = 20); }
-  P("blue") { translate([0, -0.1, 0.35]) rotate([40, 0, 0]) B(0.03, 0.03, 0.55); translate([0, 0.25, 0.33]) rotate([-30, 0, 0]) B(0.03, 0.03, 0.45); B(0.03, 0.75, 0.03, 0, -0.05, 0.7); } P("dark") { B(0.2, 0.25, 0.05, 0, 0.2, 0.82); B(0.5, 0.03, 0.03, 0, -0.45, 0.95); } }
 
 if (model == "car") car("blue");
 if (model == "car_red") car("red");
@@ -54,7 +49,5 @@ if (model == "taxi") car("yellow");
 if (model == "rickshaw") rickshaw();
 if (model == "bus") bus();
 if (model == "truck") truck();
-if (model == "tractor") tractor();
 if (model == "motorbike") motorbike();
 if (model == "cart") cart();
-if (model == "bicycle") bicycle();

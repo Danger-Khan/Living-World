@@ -152,7 +152,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const mc = new THREE.ConeGeometry(0.9, 2.2, 10); mc.translate(mx + 6.5, my + 17.1, mz - 5); solid.push(colored(mc, C(0x2c7a4b)));
   const mg = new THREE.SphereGeometry(0.4, 8, 6); mg.translate(mx + 6.5, my + 15.3, mz - 5); glow.push(colored(mg, C(0x7dffb0)));
   footprints.push([mx, mz, 8, 7]);
-  labels.push({ name: osm ? 'Jhagra village' : 'Village', x: VILLAGE.x, y: 26, z: VILLAGE.z, kind: 'district' });
+  labels.push({ name: 'Village', x: VILLAGE.x, y: 26, z: VILLAGE.z, kind: 'district' });
   if (laneGeo.length) { const lm = new THREE.Mesh(mergeGeometries(laneGeo), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wet: 1 })); lm.receiveShadow = true; group.add(lm); }
   // hujra (guest house) with a veranda
   const hx = VILLAGE.x - 20, hz = VILLAGE.z + 14, hy = W.h(hx, hz) - 0.3;
@@ -167,7 +167,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const lg = new THREE.SphereGeometry(0.35, 8, 6); lg.scale(1, 1.3, 1); lg.translate(x, y + 3.4, z); glow.push(colored(lg, C(0xff9a3c)));
     lamps.push([x, z, 5]);
   }
-  // haystacks and a tube-well hut in the fields
+  // haystacks in the fields
   const stacks = [];
   for (let k = 0; k < 22; k++) {
     const x = -190 + r() * 270, z = 60 + r() * 150; const m = W.masks(x, z); if (m.farm < 0.6) continue;
@@ -177,8 +177,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const b = new THREE.CylinderGeometry(2.2 * s, 2.0 * s, 1.2 * s, 9); b.translate(x, y + 0.6 * s, z); solid.push(colored(b, C(0xb8923a)));
     stacks.push([x, z]); footprints.push([x, z, 2.5 * s, 2.5 * s]);
   }
-  const tx = -110, tz = 130, ty = W.h(tx, tz);
-  box(4, 3, 4, tx, ty, tz, C(0xd8cfc0)); box(2, 0.6, 2.5, tx + 3, ty, tz, C(0x6a8fa8));
+  // (the tube-wells are OpenSCAD models now, placed with the farm props)
   labels.push({ name: 'Farmland', x: -80, y: 20, z: 140, kind: 'district' });
 
   const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { rim: 0.7, wet: 1 });

@@ -370,7 +370,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   // the waterfront row follows Gwadar Port: its mapped sheds, yards and port roads
   if (osm && opt.gwadar) {
     const P0 = places.port, R = { x0: CITY.x0 + CITY.cell + CITY.road / 2, x1: CITY.x0 + CITY.cell * CITY.nx - CITY.road / 2, z0: CITY.z0 + CITY.cell * 6 + CITY.road / 2, z1: CITY.z0 + CITY.cell * 7 + 30 };
-    const gw = buildOSMCity(opt.gwadar, { G0, R, keep: P0 ? [[P0.cx, P0.cz, 22]] : [], r, facadeMats, kitStyle: () => 'office', fill: false, scale: 0.35, onLand: (x, z) => W.land(x, z) > 4, label: 'Gwadar Port (OpenStreetMap, one third scale)' });
+    const gw = buildOSMCity(opt.gwadar, { G0, R, keep: P0 ? [[P0.cx, P0.cz, 22]] : [], r, facadeMats, kitStyle: () => 'office', fill: false, scale: 0.35, onLand: (x, z) => W.land(x, z) > 4, label: 'Port' });
     group.add(gw.group);
     footprints.push(...gw.footprints); labels.push(...gw.labels);
     if (osmCity) { osmCity.polys.push(...gw.polys); osmCity.drive.push(...gw.drive); osmCity.walk.push(...gw.walk); osmCity.gwadar = gw.mapped; osmCity.facilities.push(...gw.facilities.map((f) => ({ ...f, s: (f.s || 1) * 0.6 }))); }
@@ -474,7 +474,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   label('City wall', wallX, 14, (wallZ + zEnd) / 2 - 20, 'landmark');
 
   // ---- ships, boats, ferry, lighthouse ----
-  const sea = new THREE.Group(); group.add(sea);
+  const sea = new THREE.Group(); group.add(sea); const oldShips = []; // stand-ins until the OpenSCAD ships load
   const hullMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { rim: 0.8 });
   function ship(x, z, len, color, deckCont) {
     const parts = [];
@@ -482,7 +482,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const bow = new THREE.ConeGeometry(len * 0.09, len * 0.14, 4); bow.rotateX(Math.PI / 2); bow.rotateZ(Math.PI / 4); bow.scale(1, 0.45, 1); bow.translate(0, 0.9, len * 0.57); parts.push(colored(bow, C(color)));
     const br = new THREE.BoxGeometry(len * 0.16, 5, len * 0.08); br.translate(0, 4.5, -len * 0.38); parts.push(colored(br, C(0xf2f2f2)));
     if (deckCont) for (let k = 0; k < 6; k++) { const c = new THREE.BoxGeometry(len * 0.15, 2.6 * (1 + (k % 3)), len * 0.09); c.translate(0, 2 + 1.3 * (k % 3), -len * 0.22 + k * len * 0.1); parts.push(colored(c, C([0xc0392b, 0x2471a3, 0x1e8449, 0xd68910][k % 4]))); }
-    const m = new THREE.Mesh(mergeGeometries(parts), hullMat); m.position.set(x, 0, z); m.castShadow = true; sea.add(m);
+    const m = new THREE.Mesh(mergeGeometries(parts), hullMat); m.position.set(x, 0, z); m.castShadow = true; sea.add(m); oldShips.push(m);
     return m;
   }
   const P = places.port;
@@ -597,5 +597,5 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers };
 }

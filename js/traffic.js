@@ -1,3 +1,4 @@
+import { CAPS } from './caps.js';
 import * as THREE from 'three';
 import { mulberry32 } from './noise.js';
 import { CITY } from './world.js';
@@ -12,6 +13,7 @@ const TYPES = {
   taxi: { L: 4.2, Wd: 1.75, H: 1.0, cab: [2.1, 0.7, 1.6], speed: [10, 14] },
   rickshaw: { L: 2.7, Wd: 1.3, H: 0.6, cab: [1.9, 1.1, 1.25], speed: [6, 9] },
   bus: { L: 10, Wd: 2.5, H: 2.6, cab: [8.5, 0.5, 2.3], speed: [7, 10] },
+  truck: { L: 7.5, Wd: 2.4, H: 2.3, cab: [2.0, 0.9, 2.3], speed: [6, 9] },
 };
 export class Traffic {
   constructor(W, Q, seed, city, app) {
@@ -51,10 +53,15 @@ export class Traffic {
       }
     }
     for (const road of app.outerRoads) for (let k = 0; k < Math.floor(5 * Q.crowd); k++) {
-      const type = k % 3 === 0 ? 'rickshaw' : k % 3 === 1 ? 'car' : 'bus';
-      this.cars.push({ type, T: TYPES[type], mode: 'road', road, dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] + 2, color: new THREE.Color(type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : 0xe0e0e0), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
+      const type = k % 4 === 3 ? 'truck' : k % 3 === 0 ? 'rickshaw' : k % 3 === 1 ? 'car' : 'bus';
+      this.cars.push({ type, T: TYPES[type], mode: 'road', road, dir: k % 2 ? 1 : -1, s: r(), v: TYPES[type].speed[0] + 2, color: new THREE.Color(type === 'rickshaw' ? 0x1f7a3a : type === 'bus' ? new THREE.Color().setHSL(r(), 0.8, 0.5) : type === 'truck' ? new THREE.Color().setHSL(0.02 + r() * 0.1, 0.7, 0.45) : 0xe0e0e0), pos: new THREE.Vector3(), yaw: 0, nightOff: r() });
     }
     this.fo = fo;
+    { // keep to the caps in caps.js, spreading the kept vehicles over the roads
+      const left = { ...CAPS.vehicles }, kind = (c) => (c.type === 'taxi' ? 'car' : c.type);
+      const order = this.cars.map((c, i) => [((i * 2654435761) >>> 0) % 1000, c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      this.cars = order.filter((c) => (left[kind(c)] ?? 0) > 0 && left[kind(c)]-- > 0);
+    }
     const n = this.cars.length;
     const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.layers.set(1); m.castShadow = true; this.group.add(m); m.frustumCulled = false; return m; };
     const paint = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.3 }), { rim: 1 });

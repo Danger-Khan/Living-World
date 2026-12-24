@@ -13,7 +13,7 @@ function colored(geo, c) {
 export function buildBeach(W, Q, seed) {
   const r = mulberry32(seed * 57 + 11);
   const group = new THREE.Group(); group.name = 'beach';
-  const solid = [], glow = [], footprints = [], labels = [], lamps = [], spots = [];
+  const solid = [], glow = [], footprints = [], labels = [], lamps = [], spots = [], boats = [];
   const C = (h) => new THREE.Color(h);
   const put = (geo, x, y, z, c, ry = 0, list = solid) => { geo.rotateY(ry); geo.translate(x, y, z); list.push(colored(geo, typeof c === 'number' ? C(c) : c)); };
   // find points on the sand: between 6 and 34 m from the water, outside the city, west of the river mouth
@@ -47,8 +47,7 @@ export function buildBeach(W, Q, seed) {
   }
   for (let k = 0; k < 3 && near.length; k++) { // fishing boats pulled up on the sand
     const [x, z] = near[Math.floor(r() * near.length)], y = W.h(x, z);
-    const hull = new THREE.CylinderGeometry(0.9, 0.6, 5.5, 8, 1, false, 0, Math.PI); hull.rotateZ(Math.PI / 2); hull.rotateX(-Math.PI / 2); hull.rotateY(Math.PI / 2);
-    put(hull, x, y + 0.65, z, [0x2e86c1, 0xe74c3c, 0x16a085][k], r() * 6);
+    boats.push({ x, y, z, ry: r() * 6.3 }); footprints.push([x, z, 2.5, 2.5]); // drawn with the OpenSCAD beached_boat model
   }
   if (back.length) { // tea and corn stall with a lantern
     const [x, z] = back[0], y = W.h(x, z);
@@ -68,5 +67,5 @@ export function buildBeach(W, Q, seed) {
   if (solid.length) { const m = new THREE.Mesh(mergeGeometries(solid), mat); m.castShadow = m.receiveShadow = true; group.add(m); }
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });
   if (glow.length) group.add(new THREE.Mesh(mergeGeometries(glow), glowMat));
-  return { group, footprints, labels, lamps, spots, sand, setNight: (n) => { glowMat.emissiveIntensity = 0.1 + n * 5; } };
+  return { group, footprints, labels, lamps, spots, sand, boats, setNight: (n) => { glowMat.emissiveIntensity = 0.1 + n * 5; } };
 }
