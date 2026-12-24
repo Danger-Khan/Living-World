@@ -10,7 +10,7 @@ import { NOISE } from './glsl.js';
 //                      concrete formwork lines, brushed metal, glass panes (projected on world space)
 //   3. noise sheet   - low-frequency noise on top for weathering, dirt and stains, so no two walls look alike
 const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1, mud: 7, wood: 4, paint: 4, cloth: 1, goods: 1 };
-export const kitUniforms = { uLit: { value: 0 } };
+export const kitUniforms = { uLit: { value: 0 }, uLitFrac: { value: 0.6 } };
 
 export function kitMaterial(name, src) {
   const glass = name === 'glass';
@@ -24,14 +24,14 @@ export function kitMaterial(name, src) {
   const pat = PATTERN[name] ?? 1;
   m.onBeforeCompile = (sh) => {
     for (const k of ['uFxNoise', 'uFxNormal', 'uFxRough', 'uWet']) sh.uniforms[k] = G[k];
-    sh.uniforms.uLit = kitUniforms.uLit;
+    sh.uniforms.uLit = kitUniforms.uLit; sh.uniforms.uLitFrac = kitUniforms.uLitFrac;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vKW; varying vec3 vKN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvKW = (modelMatrix * vec4(transformed, 1.0)).xyz; vKN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 ${NOISE}
-uniform float uFxNoise, uFxNormal, uFxRough, uWet, uLit;
+uniform float uFxNoise, uFxNormal, uFxRough, uWet, uLit, uLitFrac;
 varying vec3 vKW; varying vec3 vKN;
 // planar coordinates on the face the pixel belongs to (wall faces use horizontal + height)
 vec2 faceUV(vec3 p, vec3 n){ vec3 a = abs(n); return a.y > 0.7 ? p.xz : (a.x > a.z ? p.zy : p.xy); }
@@ -81,10 +81,13 @@ float pattern(vec2 uv, out float bump){
     normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
   }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  ${glass ? `// some windows have the lights on at night, a different set for each room
-  { vec3 cell = floor((vKW + vKN * 0.3) / vec3(3.0, 3.3, 3.0)); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float on = step(0.62, h) * uLit; vec3 warm = mix(vec3(1.0, 0.68, 0.36), vec3(0.85, 0.92, 1.0), step(0.85, h));
-    totalEmissiveRadiance = warm * on * (0.3 + 0.35 * fract(h * 7.0)); }` : 'totalEmissiveRadiance *= 0.0;'}`)
+  ${glass ? `// one light per home or floor: every window of a flat (about 9 m across) on one floor, on all its
+  // sides, is lit or dark together, as if one light inside shone out through them; the share of
+  // lit flats follows the hour (uLitFrac), so the city goes dark floor by floor late at night
+  { vec3 cell = vec3(floor(vKW.x / 9.0), floor((vKW.y + 0.4) / 3.3), floor(vKW.z / 9.0)); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float on = step(1.0 - uLitFrac, h) * uLit; vec3 warm = mix(vec3(1.0, 0.68, 0.36), vec3(0.85, 0.92, 1.0), step(0.86, fract(h * 13.7)));
+    float curtain = 0.75 + 0.25 * step(0.5, fract((vKW.x + vKW.z) * 0.37 + h * 5.0));
+    totalEmissiveRadiance = warm * on * (0.42 + 0.3 * fract(h * 7.0)) * curtain; }` : 'totalEmissiveRadiance *= 0.0;'}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>`);
   };
   m.customProgramCacheKey = () => 'kit' + name;

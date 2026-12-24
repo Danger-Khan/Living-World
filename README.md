@@ -133,6 +133,24 @@ js/physics.js              the collision grid and crowd separation they all shar
 
 People, animals, frogs, birds and the camera don't pass through buildings, walls, trees, posts or props. Instead of a full physics engine (which would cost frame time for little gain here), everything solid is drawn once into a 0.5 m grid over the map that stores how tall the obstacle is (about 8 ms at load). Walkers test the ground just ahead, steer round what they meet by trying headings to one side and keep to that side so they follow a wall instead of dithering, and pick a new goal if they are stuck. A spatial hash in 2 m cells keeps walkers from walking through one another. Birds rise over roofs, frogs turn back at walls, and the camera slides along a wall instead of entering it and stays above the ground. Real buildings from the map use their real outline; buildings turned to face a street use a turned box. All this costs about 1 to 2 ms a frame on a laptop.
 
+## Packed city, roof tanks, lights per flat, car parks
+
+- **Packed blocks:** the old city is filled on a 3 m grid with 0.8 m between buildings, and low houses
+  stretch to fill their plots, so neighbours stand close. Filler houses may cover a mapped footpath
+  (the alleys between them take its place), never a street. A second pass of small fillers cost 13%
+  more triangles over the city and was left out; the version kept costs 9% more (0.79 to 0.85 M).
+- **Roofs:** each mapped roof has its own weathered concrete colour, and 1 to 3 round water tanks
+  stand on the homes and flats (one instanced mesh).
+- **One light per flat and floor:** each flat on each floor is lit or dark as one cell, on all its
+  sides, with warm or cool light and some curtains. The share that is on follows the hour: most in
+  the evening, fewer after 22:00, very few from 01:00 to 05:00 (`kitUniforms.uLitFrac`).
+- **Underground car parks (`js/underground.js`):** a ramp runs down off a street into a basement deck
+  with columns, painted bays, ceiling lamps that stay on, and parked cars. The ground is not drawn over
+  the ramp (`setGroundHoles` in `js/world.js`); the deck lies under the blocks and is drawn only when
+  the camera is near. The same module will carry the desert base's underground floors.
+- **Joined streets:** a street that stopped short of another one, or of the ring road round the old
+  city, gets a short link to it when no mapped building stands in the way, so lanes form loops.
+
 ## Village houses, bazaar, farmsteads and port
 
 - **Village houses** follow Imaad's photos of a KP village: reddish-brown brick or plastered walls (blue-grey or cream) on a low plinth, a concrete band at each floor, a flat roof with a low parapet and a pale coping, often a stair-head room or rebar stubs where a floor may come later, a courtyard with brick paving and a shut gate in front, or the house standing right on the lane. Every roof has solar panels on steel frames, tilted about 25 degrees and facing south, 4 to 16 a house (instanced). About one roof in five has a small round plastic water tank; the village has no big water towers. Houses go first along the real lanes, then more are built against them, side by side with their courtyards in line or back to back, so the village grows in joined clusters with shared walls and narrow paths between (about 230 houses). The ground between them is packed earth, with green only towards the fields. (They were once storybook houses with tiled gable roofs; Imaad asked for flat roofs with solar panels instead.)
@@ -422,6 +440,7 @@ js/vegetation.js  procedural trees, shrubs and rocks
 js/city.js        buildings, places, bridges, flyover, port, ships
 js/village.js     village houses with solar panels, bazaar, power lines, window lights, mosque, hujra
 js/farmsteads.js  farmsteads up the river with fenced pens, channels and troughs
+js/underground.js car park ramps cut into the ground and lit decks below
 js/beach.js       beach props: umbrellas, huts, lifeguard tower, boats, stall
 js/traffic.js     vehicles (left-hand traffic)
 js/creatures.js   13 species, body rigs and behaviour

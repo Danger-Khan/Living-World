@@ -8,6 +8,7 @@ import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
 import { work as craneWork } from './behaviours/crane.js';
 import { noGridUniform } from './world.js';
+import { buildUnderground } from './underground.js';
 
 // ---------- facade textures drawn on canvases (colour, emissive, normal, roughness) ----------
 function facadeSet(style, seed) {
@@ -144,7 +145,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const sz = inner / lots;
     for (let a = 0; a < lots; a++) for (let b = 0; b < lots; b++) {
       const x = cx - inner / 2 + sz * (a + 0.5), z = cz - inner / 2 + sz * (b + 0.5);
-      const w = sz - 1.5 - r() * 2, d = sz - 1.5 - r() * 2;
+      const w = sz - 0.6 - r() * 0.8, d = sz - 0.6 - r() * 0.8; // packed close: narrow gaps between neighbours
       let h;
       if (kind === 'office') h = 28 + r() * 70 * (lots === 1 ? 1.2 : 0.7);
       else if (kind === 'apartment') h = 12 + r() * 22;
@@ -333,7 +334,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   curList = solid;
   if (!osm) { label('Offices', bx(3), G0 + 120, bz(3), 'district'); label('Residential area', bx(1), G0 + 40, bz(0), 'district'); }
   // ---- real streets and buildings from OpenStreetMap ----
-  let osmCity = null;
+  let osmCity = null, underground = null;
   if (osm) {
     const R = { x0: CITY.x0 + CITY.road / 2, x1: CITY.x0 + CITY.cell * CITY.nx - CITY.road / 2, z0: CITY.z0 + CITY.road / 2, z1: CITY.z0 + CITY.cell * 6 - CITY.road / 2 };
     noGridUniform.value.set(R.x0, R.x1, R.z0, R.z1);
@@ -341,6 +342,8 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     osmCity = buildOSMCity(osm, { G0, R, keep, r, facadeMats, kitStyle });
     group.add(osmCity.group);
     for (const f of osmCity.fill) addBuilding(f.style, f.x, f.z, f.w, f.d, f.h, f.ry);
+    // basement car parks: ramps off the wider streets down to lit decks under the blocks
+    if (osmCity.parking?.length) { underground = buildUnderground(osmCity.parking, G0, { r }); group.add(underground.group); }
     footprints.push(...osmCity.footprints); labels.push(...osmCity.labels);
     places.markets.push(...osmCity.places.markets); places.residential.push(...osmCity.places.residential);
     places.offices.push(...osmCity.places.offices); places.schools.push(...osmCity.places.schools);
@@ -545,17 +548,31 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       (byCls[key] = byCls[key] || []).push(name);
     }
     for (const k in byCls) byCls[k].sort(() => r() - 0.5);
-    const used = {}, placements = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    const used = {}, placements = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), roofTanks = [];
     for (const L of lots) {
       const cls = L.w > 17 ? 'L' : L.w > 8.5 ? 'M' : 'S';
       const key = (L.style === 'house' ? 'house' : L.style) + '_' + (L.style === 'house' ? 'S' : cls);
       const list = byCls[key] || byCls[L.style + '_M']; if (!list) continue;
       used[key] = (used[key] || 0) + 1; const name = list[used[key] % list.length]; const v = kit.variants[name];
       const rot = L.ry != null ? L.ry : Math.floor(r() * 4) * Math.PI / 2, swap = L.ry == null && rot % Math.PI !== 0;
-      const sx = THREE.MathUtils.clamp(L.w / (swap ? v.D : v.W), 0.85, 1.1), sz = THREE.MathUtils.clamp(L.d / (swap ? v.W : v.D), 0.85, 1.1);
+      const top = L.style === 'house' ? 1.4 : 1.15; // low houses may stretch further to fill their plot, so neighbours stand close
+      const sx = THREE.MathUtils.clamp(L.w / (swap ? v.D : v.W), 0.85, top), sz = THREE.MathUtils.clamp(L.d / (swap ? v.W : v.D), 0.85, top);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
       m4.compose(new THREE.Vector3(L.x, G0 - 0.15, L.z), q, new THREE.Vector3(swap ? sz : sx, 1, swap ? sx : sz));
       placements.push({ name, matrix: m4.clone(), tint: L.tint });
+      // water tanks on the roof: one to three round plastic tanks on homes and shops (offices have none)
+      if (L.style !== 'office' && v.H) { const k = 1 + Math.floor(r() * 3), c = Math.cos(L.ry ?? rot), sn = Math.sin(L.ry ?? rot);
+        for (let i = 0; i < k; i++) { const a = (r() - 0.5) * Math.max(0.5, L.w - 2.4), b = (r() - 0.5) * Math.max(0.5, L.d - 2.4); roofTanks.push([L.x + a * c + b * sn, G0 - 0.15 + v.H, L.z - a * sn + b * c, r()]); } }
+    }
+    // and on the mapped buildings of the old city
+    for (const b of osmCity?.polys || []) { if (b.h < 6 || r() < 0.25) continue; const P = b.p, cx = P.reduce((q, p) => q + p[0], 0) / P.length, cz = P.reduce((q, p) => q + p[1], 0) / P.length; roofTanks.push([cx + (r() - 0.5) * 2, G0 + b.h - 1 + 0.05, cz + (r() - 0.5) * 2, r()]); }
+    if (roofTanks.length) {
+      const body = new THREE.CylinderGeometry(0.62, 0.62, 1.15, 12); body.translate(0, 0.58, 0); const lid = new THREE.CylinderGeometry(0.2, 0.62, 0.22, 12); lid.translate(0, 1.26, 0);
+      const tg = mergeGeometries([body, lid].map((q) => { q.deleteAttribute('uv'); return q; }));
+      const tm = new THREE.InstancedMesh(tg, patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.55 }), { wet: 1 }), roofTanks.length);
+      const cols = [0x1d1d1d, 0x1d1d1d, 0x1d1d1d, 0x2b6cb0, 0xe6e4de].map((c2) => new THREE.Color(c2)), mm = new THREE.Matrix4();
+      roofTanks.forEach(([x, y, z, q], i) => { tm.setMatrixAt(i, mm.makeTranslation(x, y, z)); tm.setColorAt(i, cols[Math.floor(q * cols.length)]); });
+      tm.castShadow = tm.receiveShadow = true; tm.name = 'cityRoofTanks'; group.add(tm); app.cityRoofTanks = roofTanks.length;
     }
     if (consSite && kit.variants.construction_tower) {
       placements.push({ name: 'construction_tower', matrix: new THREE.Matrix4().makeTranslation(consSite[0], G0, consSite[1]), tint: 0xffffff });
@@ -588,7 +605,11 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const off = n * (hour > 21 || hour < 6 ? 0.25 : 1.0);
     facadeMats.apartment.emissiveIntensity = res * 1.9; facadeMats.house.emissiveIntensity = res * 1.9; facadeMats.office.emissiveIntensity = off * 1.5;
     glowMat.emissiveIntensity = 0.15 + n * 5.5;
-    kitUniforms.uLit.value = n * (hour > 23 || hour < 5 ? 0.45 : 1.0);
+    kitUniforms.uLit.value = n;
+    // share of flats with a light on: most in the evening, fewer after eleven, a few all night, some at dawn
+    const hh = ((hour % 24) + 24) % 24;
+    kitUniforms.uLitFrac.value = hh >= 17 && hh < 22 ? 0.62 : hh >= 22 && hh < 23 ? 0.4 : hh >= 23 || hh < 1 ? 0.22 : hh < 5 ? 0.07 : hh < 6.5 ? 0.25 : 0.3;
+    app.cityLitFrac = kitUniforms.uLitFrac.value; // the share of flats with a light on, for the checks
   }
   function setMaps(fx) {
     for (const k in facadeMats) { const m = facadeMats[k]; m.normalMap = fx.normal ? sets[k].normalMap : null; m.roughnessMap = fx.rough ? sets[k].roughnessMap : null; m.roughness = fx.rough ? 1 : 0.6; m.needsUpdate = true; }
@@ -606,5 +627,5 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground };
 }

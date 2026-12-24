@@ -237,20 +237,28 @@ export function buildTerrain(W, seg) {
 
 export const lampUniform = { value: [] };
 export const noGridUniform = { value: new THREE.Vector4(1e5, -1e5, 1e5, -1e5) }; // inner city area drawn from a real map
+// openings cut out of the ground (car park ramps, base shafts): centre x, z, cos, sin of the turn and
+// half width, half length; the terrain is not drawn inside them, so what is built below shows through
+export const holeUniformA = { value: Array.from({ length: 6 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) };
+export const holeUniformB = { value: Array.from({ length: 6 }, () => new THREE.Vector2(0, 0)) };
+export function setGroundHoles(list) { list.slice(0, 6).forEach((h, i) => { holeUniformA.value[i].set(h.x, h.z, Math.cos(h.ry), Math.sin(h.ry)); holeUniformB.value[i].set(h.hw, h.hl); }); }
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
 function terrainShader(mat) {
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime','uSunColor','uSunI','uSnowLine','uGrass','uFoliage','uAutumn','uCrop','uWet','uDust','uFxNoise','uFxNormal','uFxRough','uFxAO','uFxCaustics','uLampGlow','uNight'])
       sh.uniforms[k] = G[k];
-    sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform; sh.uniforms.uNoGrid = noGridUniform;
+    sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform; sh.uniforms.uNoGrid = noGridUniform; sh.uniforms.uHoleA = holeUniformA; sh.uniforms.uHoleB = holeUniformB;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec4 aBiome; attribute vec4 aExtra; attribute float aBank; varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vBiome=aBiome; vExtra=aExtra; vBank=aBank; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=normalize(mat3(modelMatrix)*objectNormal);`);
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+for (int i = 0; i < 6; i++) { vec2 d = vW.xz - uHoleA[i].xy; float a = d.x * uHoleA[i].z - d.y * uHoleA[i].w, b = d.x * uHoleA[i].w + d.y * uHoleA[i].z; if (abs(a) < uHoleB[i].x && abs(b) < uHoleB[i].y) discard; }`)
       .replace('#include <common>', `#include <common>
+uniform vec4 uHoleA[6]; uniform vec2 uHoleB[6];
 ${NOISE}
 uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal, uFxRough, uFxAO, uFxCaustics, uLampGlow, uNight;
 uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;

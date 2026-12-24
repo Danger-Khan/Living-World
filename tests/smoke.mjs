@@ -303,6 +303,28 @@ if (ready) {
     check('farm animals live in fenced pens at the farmsteads by the river', fm.farm > 0 && fm.penned === fm.farm && fm.inside === fm.farm, `${fm.inside} of ${fm.farm} inside ${fm.pens} pens at ${fm.farms} farmsteads`);
     check('village windows: lit in the evening, dark when everyone is asleep', fm.lit[20.5] > fm.houses * 0.2 && fm.lit[2] < fm.houses * 0.05, `${fm.lit[20.5]} of ${fm.houses} houses lit at 20:30, ${fm.lit[2]} at 02:00`);
   }
+  { // city: roof tanks, one light per flat by the hour, car park ramps, joined streets, and the cost over the city
+    const cy = await page.evaluate(async () => {
+      const app = window.__app, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const frames = (n) => new Promise((res) => { let f = 0; setTimeout(res, 40000); const tick = () => (++f < n ? requestAnimationFrame(tick) : res()); requestAnimationFrame(tick); });
+      const keep = { ...app.state }, lit = {};
+      for (const h of [21, 1.5]) { Object.assign(app.state, { timeMode: 'custom', hour: h }); await frames(3); lit[h] = app.cityLitFrac; }
+      Object.assign(app.state, { timeMode: 'custom', hour: 12 });
+      const u = app.city.underground, far = u ? (u.update({ x: 1e4, z: 1e4 }), u.decks.every((d) => !d.near.visible)) : false;
+      const h0 = u?.holes[0]; if (u && h0) u.update({ x: h0.x, z: h0.z });
+      const nearOn = u ? u.decks[0].near.visible : false;
+      app.view.set([150, 120, 240], [220, 0, 80]); await frames(4); await wait(400);
+      let calls = 0, tris = 0; for (let i = 0; i < 6; i++) { await frames(1); calls += app.calls; tris += app.tris; }
+      Object.assign(app.state, keep);
+      return { tanks: app.cityRoofTanks || 0, lit, ramps: u?.count || 0, far, nearOn, joined: app.city.osm?.joinedStreets || 0, calls: Math.round(calls / 6), tris: Math.round(tris / 6) };
+    });
+    check('city: water tanks on the roofs', cy.tanks > 50, `${cy.tanks} tanks`);
+    check('city: one light per flat and floor, most on in the evening, few at night', cy.lit[21] >= 0.5 && cy.lit[1.5] <= 0.1, `${Math.round(cy.lit[21] * 100)}% at 21:00, ${Math.round(cy.lit[1.5] * 100)}% at 01:30`);
+    check('city: underground car park ramp, deck drawn only nearby', cy.ramps >= 1 && cy.far && cy.nearOn, `${cy.ramps} ramp(s)`);
+    check('city: dead-end streets joined up', cy.joined >= 1, `${cy.joined} links`);
+    // saved limit: the packed city measured 170-178 draw calls and 0.79-0.85 M triangles from this spot
+    check('city: drawing cost from above stays within the saved limit', cy.tris < 1.0e6 && cy.calls < 230, `${cy.calls} draw calls, ${(cy.tris / 1e6).toFixed(2)} M triangles`);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

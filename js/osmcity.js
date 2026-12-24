@@ -60,7 +60,10 @@ export function buildOSMCity(osm, o) {
 
   // occupancy at 1 m, used to fill empty plots without covering streets or buildings
   const OW = Math.ceil(w), OH = Math.ceil(h), occ = new Uint8Array(OW * OH);
-  const mark = (x, z, v = 1) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); if (i >= 0 && j >= 0 && i < OW && j < OH) occ[j * OW + i] = v; };
+  // 1 = taken for good (streets, buildings, kept places); 2 = a mapped footpath only, which the
+  // filler buildings of the packed old city may cover (the alleys between them take its place)
+  const mark = (x, z, v = 1) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); if (i >= 0 && j >= 0 && i < OW && j < OH) { const k = j * OW + i; occ[k] = occ[k] === 1 ? 1 : v; } };
+  const isHard = (x, z) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); return i < 0 || j < 0 || i >= OW || j >= OH || occ[j * OW + i] === 1; };
   const isOcc = (x, z) => { const i = Math.floor(x - R.x0), j = Math.floor(z - R.z0); return i < 0 || j < 0 || i >= OW || j >= OH || occ[j * OW + i] > 0; };
   for (const k of keep) for (let x = k[0] - k[2] - 2; x <= k[0] + k[2] + 2; x++) for (let z = k[1] - k[2] - 2; z <= k[1] + k[2] + 2; z++) mark(x, z);
   const markPoly = (P, pad) => { const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]); for (let x = Math.min(...xs) - pad; x <= Math.max(...xs) + pad; x++) for (let z = Math.min(...zs) - pad; z <= Math.max(...zs) + pad; z++) if (pointInPoly(x, z, P) || P.some((p) => Math.hypot(p[0] - x, p[1] - z) < pad)) mark(x, z); };
@@ -109,7 +112,7 @@ export function buildOSMCity(osm, o) {
       // terrain; mapped streets stop short of it so they never show through the pavement or the grass
       if (fine.some((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2)) { const cut = fine.findIndex((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2); fine.length = Math.max(0, cut); if (fine.length < 2) continue; }
       if (foot) ribbon(fine, wd, y, 0xb8ac98, roads); else driveRib.push({ fine, wd, y }); // streets get the asphalt surface below
-      for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x); }
+      for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x, foot ? 2 : 1); }
       const L3 = fine.map((p) => [p[0], G0 + 0.05, p[1]]);
       if (!foot && fine.length > 12) drive.push({ pts: L3, w: wd, type: rd.type, name: rd.name });
       // footpaths and the edges of streets are where people walk
@@ -119,6 +122,52 @@ export function buildOSMCity(osm, o) {
       }
       if (!foot) for (let i = 1; i < fine.length; i++) segs.push({ a: fine[i - 1], b: fine[i], w: wd, type: rd.type });
     }
+  }
+
+  // ---- join dead ends: a street that stops short of another one or the ring road (within 40 m, roughly straight
+  // ahead) gets a short link to it when no mapped building stands in the way, so the lanes form
+  // loops instead of stopping in the middle of a block ----
+  const linkSeg = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2)); return [a[0] + dx * t, a[1] + dz * t]; };
+  const bPolys = osm.buildings.filter((b) => b.p.length >= 4).map((b) => b.p.map(T));
+  const blockedLink = (a, b) => {
+    for (let t = 0.08; t <= 0.92; t += 0.06) {
+      const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+      if (!inRect([x, z], R) || inKeep(x, z, 2) || !onLand(x, z) || x > SEAFRONT.walk - 12) return true;
+      for (const P of bPolys) if (pointInPoly(x, z, P)) return true;
+    }
+    return false;
+  };
+  let joinedStreets = 0;
+  for (const D of driveRib.slice()) for (const end of [0, 1]) {
+    const f = D.fine; if (f.length < 2) continue;
+    const p = end ? f[f.length - 1] : f[0], q = end ? f[f.length - 2] : f[1];
+    if (p[0] < R.x0 + 4 || p[0] > R.x1 - 4 || p[1] < R.z0 + 4 || p[1] > R.z1 - 4) continue; // cut off by the map's edge, not a dead end
+    let open = true, best = null;
+    const ux0 = p[0] - q[0], uz0 = p[1] - q[1], ul = Math.hypot(ux0, uz0) || 1, ux = ux0 / ul, uz = uz0 / ul;
+    for (const D2 of driveRib) {
+      if (D2 === D) continue;
+      for (let i = 1; i < D2.fine.length; i++) {
+        const c = linkSeg(p, D2.fine[i - 1], D2.fine[i]), d = Math.hypot(c[0] - p[0], c[1] - p[1]);
+        if (d < D2.wd / 2 + D.wd / 2 + 1) { open = false; break; }
+        const cos = ((c[0] - p[0]) * ux + (c[1] - p[1]) * uz) / (d || 1);
+        if (d < 40 && cos > 0.5 && (!best || d < best.d)) best = { c, d, w: Math.min(D.wd, D2.wd) };
+      }
+      if (!open) break;
+    }
+    if (open) for (const [ex, ez] of [[R.x0 - 1, null], [R.x1 + 1, null], [null, R.z0 - 1], [null, R.z1 + 1]]) { // the ring road round the old city
+      const c = [ex ?? p[0], ez ?? p[1]], d = Math.hypot(c[0] - p[0], c[1] - p[1]), cos = ((c[0] - p[0]) * ux + (c[1] - p[1]) * uz) / (d || 1);
+      if (c[0] > SEAFRONT.walk - 12) continue;
+      if (d < 40 && cos > 0.5 && (!best || d < best.d)) best = { c, d, w: D.wd, edge: true };
+    }
+    if (!open || !best || blockedLink(p, best.edge ? [p[0] + (best.c[0] - p[0]) * 0.97, p[1] + (best.c[1] - p[1]) * 0.97] : best.c)) continue;
+    const n = Math.max(2, Math.ceil(best.d / 2)), fine = [];
+    for (let i = 0; i <= n; i++) fine.push([p[0] + (best.c[0] - p[0]) * i / n, p[1] + (best.c[1] - p[1]) * i / n]);
+    driveRib.push({ fine, wd: best.w, y: D.y });
+    const ldx = best.c[0] - p[0], ldz = best.c[1] - p[1], LL = Math.hypot(ldx, ldz) || 1;
+    for (const c of fine) for (let x = -best.w / 2 - 1.6; x <= best.w / 2 + 1.6; x += 1) mark(c[0] + ldz / LL * x, c[1] - ldx / LL * x);
+    for (let i = 1; i < fine.length; i++) segs.push({ a: fine[i - 1], b: fine[i], w: best.w, type: 'residential' });
+    for (const c of fine) { walk.push([c[0] + ldz / LL * (best.w / 2 + 1), c[1] - ldx / LL * (best.w / 2 + 1)]); }
+    joinedStreets++;
   }
 
   // ---- mapped buildings on their real footprints ----
@@ -182,7 +231,7 @@ export function buildOSMCity(osm, o) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     facade[style].push(colorize(g, tint.getHex()));
     const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
-    const roof = new THREE.ShapeGeometry(shape); roof.rotateX(-Math.PI / 2); roof.translate(0, G0 + ht, 0); roofs.push(colorize(roof, 0x8d877e));
+    const roof = new THREE.ShapeGeometry(shape); roof.rotateX(-Math.PI / 2); roof.translate(0, G0 + ht, 0); roofs.push(colorize(roof, new THREE.Color().setHSL(0.07 + r() * 0.05, 0.12 + r() * 0.14, 0.42 + r() * 0.16).getHex())); // each roof its own weathered concrete, darker than the street so the packed blocks read from above
     // parapet round the roof
     for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); const pg = new THREE.BoxGeometry(0.25, 0.9, L); pg.rotateY(Math.atan2(c[0] - a[0], c[1] - a[1])); pg.translate((a[0] + c[0]) / 2, G0 + ht + 0.45, (a[1] + c[1]) / 2); roofs.push(colorize(pg, 0x9a948a)); }
     markPoly(P, 1.5);
@@ -213,6 +262,12 @@ export function buildOSMCity(osm, o) {
     for (let a = -fw / 2; a <= fw / 2; a += 1) for (let b = -fd / 2; b <= fd / 2; b += 1) if (isOcc(cx + a * c + b * s, cz - a * s + b * c)) return false;
     return true;
   };
+  // the same, but a mapped footpath may be covered; another filler (3) may not
+  const fitsSoft = (cx, cz, ry, fw, fd) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    for (let a = -fw / 2; a <= fw / 2; a += 1) for (let b = -fd / 2; b <= fd / 2; b += 1) { const x = cx + a * c + b * s, z = cz - a * s + b * c; if (isHard(x, z) || occ[Math.floor(z - R.z0) * OW + Math.floor(x - R.x0)] === 3) return false; }
+    return true;
+  };
   // tagged points on open ground: build the model there, facing the nearest street, if it fits
   const SIZE = { mosque: [19, 21], shop: [7, 10], market_stall: [4, 3], restaurant: [10, 12], bank: [13, 13], cinema: [15, 21], hospital: [23, 16], school: [21, 13], police_station: [15, 13], fire_station: [17, 14], fuel_station: [15, 17] };
   for (const q of poi) {
@@ -228,6 +283,25 @@ export function buildOSMCity(osm, o) {
     markPoly(rect, 0.5); polys.push({ p: rect, h: 9 });
   }
   segs.sort((a, b) => b.w - a.w);
+  // underground car parks: a ramp running down off a street into a lit basement deck (the deck itself
+  // lies under the buildings; only the ramp opening is cut out of the ground). Up to two, far apart.
+  const parking = [];
+  for (const S of segs) {
+    if (parking.length >= 2 || S.w < 4) continue;
+    const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
+    const ux = dx / L, uz = dz / L, mx = (S.a[0] + S.b[0]) / 2, mz = (S.a[1] + S.b[1]) / 2;
+    if (parking.length < 2) for (const side of [1, -1]) {
+      const nx = -uz * side, nz = ux * side, off = S.w / 2 + 1.6 + 8; // pavement, then the 16 m ramp
+      const cx = mx + nx * off, cz = mz + nz * off, ry = Math.atan2(nx, nz); // ry: the way down, away from the street
+      if (parking.some((q) => Math.hypot(q.x - cx, q.z - cz) < 70)) continue;
+      // the ramp (6 x 17 m) and room for the deck beyond it must be open ground or plain filler space
+      if (!fits(cx, cz, ry, 7, 17)) continue;
+      parking.push({ x: cx, z: cz, ry, mouthX: mx + nx * (S.w / 2 + 1.6), mouthZ: mz + nz * (S.w / 2 + 1.6) });
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      for (let a2 = -3.5; a2 <= 3.5; a2 += 0.5) for (let b2 = -8.5; b2 <= 8.5; b2 += 0.5) mark(cx + a2 * c + b2 * sn, cz - a2 * sn + b2 * c);
+      break;
+    }
+  }
   if (denseFill) for (const S of segs) {
     const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
     const ux = dx / L, uz = dz / L;
@@ -247,12 +321,15 @@ export function buildOSMCity(osm, o) {
   // the old city is packed tight: fill what is left between the streets too, each building lined up
   // with the nearest street, leaving narrow lanes between them
   const nearestDir = (x, z) => { let best = 1e9, ang = 0; for (const S of segs) { const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - S.a[0]) * dx + (z - S.a[1]) * dz) / L2)); const d = Math.hypot(S.a[0] + dx * t - x, S.a[1] + dz * t - z); if (d < best) { best = d; ang = Math.atan2(dx, dz); } } return [ang, best]; };
-  if (denseFill) for (let z = R.z0 + 4; z < R.z1 - 4; z += 4) for (let x = R.x0 + 4; x < R.x1 - 4; x += 4) {
-    if (isOcc(x, z)) continue;
-    const [ang] = nearestDir(x, z), fw = 6 + r() * 5, fd = 6 + r() * 5;
-    if (!fits(x, z, ang, fw + 0.8, fd + 0.8)) continue;
+  // (a 3 m search grid and 0.8 m between buildings, so the old city reads as packed close with
+  // narrow lanes; a second pass of small fillers was tried and cost 13% more triangles over the
+  // city, so it was left out)
+  if (denseFill) for (const [step, lo, hi, pad] of [[3, 6, 11, 0.4]]) for (let z = R.z0 + 3; z < R.z1 - 3; z += step) for (let x = R.x0 + 3; x < R.x1 - 3; x += step) {
+    if (isHard(x, z) || occ[Math.floor(z - R.z0) * OW + Math.floor(x - R.x0)] === 3) continue;
+    const [ang] = nearestDir(x, z), fw = lo + r() * (hi - lo), fd = lo + r() * (hi - lo);
+    if (!fitsSoft(x, z, ang, fw + pad * 2, fd + pad * 2)) continue;
     const c = Math.cos(ang), s2 = Math.sin(ang);
-    for (let a = -fw / 2 - 0.6; a <= fw / 2 + 0.6; a += 0.5) for (let b = -fd / 2 - 0.6; b <= fd / 2 + 0.6; b += 0.5) mark(x + a * c + b * s2, z - a * s2 + b * c);
+    for (let a = -fw / 2 - pad; a <= fw / 2 + pad; a += 0.5) for (let b = -fd / 2 - pad; b <= fd / 2 + pad; b += 0.5) { const ii = Math.floor(x + a * c + b * s2 - R.x0), jj = Math.floor(z - a * s2 + b * c - R.z0); if (ii >= 0 && jj >= 0 && ii < OW && jj < OH && occ[jj * OW + ii] !== 1) occ[jj * OW + ii] = 3; }
     fill.push({ style: r() < 0.6 ? 'house' : 'apartment', x, z, w: fw, d: fd, ry: ang + (r() < 0.5 ? 0 : Math.PI), h: 6.4 + Math.floor(r() * 3) * 3.2 });
   }
 
@@ -299,5 +376,5 @@ export function buildOSMCity(osm, o) {
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
   labels.push({ name: o.label || 'Old city', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
-  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities };
+  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities, occ: { occ, OW, OH, R }, parking, joinedStreets };
 }

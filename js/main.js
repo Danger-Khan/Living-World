@@ -441,7 +441,7 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
   if (app.crossings) app.crossings.update(dt, G.uTime.value);
