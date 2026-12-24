@@ -6,6 +6,7 @@ import { CITY, parkUniform, SEAFRONT } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
+import { work as craneWork } from './behaviours/crane.js';
 import { noGridUniform } from './world.js';
 
 // ---------- facade textures drawn on canvases (colour, emissive, normal, roughness) ----------
@@ -595,7 +596,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   function update(dt, app) {
     const t = app.G.uTime.value;
     for (const a of anim) {
-      if (a.t === 'crane') { a.jib.rotation.y = Math.sin(t * 0.05) * 1.6; const tx = 14 + 22 * (0.5 + 0.5 * Math.sin(t * 0.11)); const drop = 20 + 25 * (0.5 + 0.5 * Math.sin(t * 0.07)); a.cable.position.set(tx, -drop / 2, 0); a.cable.scale.y = drop; a.load.position.set(tx, -drop, 0); a.tip.material.emissiveIntensity = (Math.sin(t * 3) > 0 ? 3 : 0.2); }
+      if (a.t === 'crane') craneWork(a, t); // js/behaviours/crane.js
       else if (a.t === 'bob') { a.m.position.y = Math.sin(t * 0.9 + a.ph) * a.amp; a.m.rotation.z = Math.sin(t * 0.7 + a.ph) * 0.03; }
       else if (a.t === 'trolley') { a.m.position.z = a.z0 + (a.z1 - a.z0) * (0.5 + 0.5 * Math.sin(t * 0.15 + a.ph)); }
       else if (a.t === 'ferry') { const ang = t * 0.012; a.m.position.set(a.cx + Math.cos(ang) * a.r, Math.sin(t) * 0.15, a.cz + Math.sin(ang) * a.r * 0.5); a.m.rotation.y = -ang + Math.PI; }

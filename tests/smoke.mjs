@@ -143,6 +143,10 @@ if (ready) {
     check('every creature has its own behaviour file', b.missing.length === 0, b.missing.length ? 'missing: ' + b.missing.join(', ') : `${b.ids} kinds`);
     check('people sleep from 20:00-23:00 to 06:00-08:00', b.bad === 0 && b.night === b.n && b.noon === 0 && b.late === b.n, `${b.night} of ${b.n} asleep at 02:00, ${b.late} at 23:30, ${b.noon} at noon; ${b.bad} outside the ranges`);
   }
+  { // every road mesh has the road surface, and nothing else (verges, grass strips) has it
+    const rd = await page.evaluate(() => { const out = { roads: 0, bad: [] }; window.__app.scene.traverse((o) => { if (!o.isMesh) return; const road = !!o.geometry.attributes.aRoad, asp = !!o.material?.userData?.asphalt; if (road) { out.roads++; if (!asp) out.bad.push('road without asphalt: ' + (o.name || o.parent?.name)); } else if (asp) out.bad.push('asphalt off the road: ' + (o.name || o.parent?.name)); }); return out; });
+    check('every road has the road surface, and no verge does', rd.roads > 0 && rd.bad.length === 0, rd.bad.length ? rd.bad.join(', ') : `${rd.roads} road meshes`);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

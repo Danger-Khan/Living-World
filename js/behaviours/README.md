@@ -24,6 +24,13 @@ Under it is one `decide` function (for birds, `fly`) that uses those numbers.
 | `bullfrog.js` | Indian bullfrogs | hide by day, hop at night, call in the monsoon |
 | `toad.js` | Asian common toads | shelter by day, catch insects under lamps, call in May and June |
 | `vehicles.js` | road traffic | car following, queuing and giving way |
+| `car.js`, `taxi.js`, `rickshaw.js`, `bus.js`, `truck.js` | road vehicles | size and speed |
+| `train.js` | the train | top speed and how fast it speeds up and slows (stop length is in caps.js) |
+| `helicopter.js` | helicopter | speed, height, its loop, how it tilts and banks |
+| `fishing_boat.js` | small ships | speed, how far off shore, how much they rock |
+| `cargo_ship.js` | the large ship | time at the quay, speed at sea, how it slows into the berth |
+| `dolphin.js` | dolphins | speed, depth, how often and how high they leap |
+| `crane.js` | tower crane | how far and fast the jib swings, the trolley and the hook |
 | `index.js` | | the list that links each creature to its file |
 
 Shared movement, used by many creatures, is in `shared/`:
@@ -35,9 +42,9 @@ Shared movement, used by many creatures, is in `shared/`:
 - `shared/util.js`: small helpers
 
 Creatures not in the world yet (dogs, cats, donkeys, chickens, crows, fish) get a file when they
-arrive. The dolphins and the machines (cars, buses, trucks, rickshaws, motorbikes, bicycles, the
-tractor, the train, the helicopter, cranes, ships) still live in `js/traffic.js`, `js/fleet.js`
-and `js/railway.js`.
+arrive. The tractor, bicycles and motorbikes stand parked for now, so they get files when they
+start to move. The machines' routes and models stay in `js/traffic.js`, `js/fleet.js`,
+`js/railway.js` and `js/city.js`; their files here hold the numbers and the motion.
 
 ## Reading the settings
 

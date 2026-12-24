@@ -1,4 +1,8 @@
 import { CAPS } from './caps.js';
+import * as FISHING from './behaviours/fishing_boat.js';
+import * as CARGO from './behaviours/cargo_ship.js';
+import * as DOLPHIN from './behaviours/dolphin.js';
+import * as HELI from './behaviours/helicopter.js';
 import * as THREE from 'three';
 
 // Boats, ships and helicopters made from the OpenSCAD models.
@@ -50,7 +54,8 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
   const P = city.places?.port;
   // Imaad's fishing boats, each on its own patch of water (caps.js: 5)
   const grounds = [[-240, 320], [-90, 350], [40, 320], [170, 345], [-300, 370], [100, 380]];
-  for (let k = 0; k < Math.min(CAPS.smallShips, grounds.length); k++) sail('fishing_boat', grounds[k][0] + r() * 40, grounds[k][1] + r() * 20, 35 + r() * 25, 18 + r() * 10, 3.2, 6, 0.25, -0.5);
+  const FB = FISHING.SETTINGS, PM = FB.PATCH_M;
+  for (let k = 0; k < Math.min(CAPS.smallShips, grounds.length); k++) sail('fishing_boat', grounds[k][0] + r() * 40, grounds[k][1] + r() * 20, PM[0][0] + r() * (PM[0][1] - PM[0][0]), PM[1][0] + r() * (PM[1][1] - PM[1][0]), FB.SPEED_MS, FB.KEEP_OFF_SHORE_M, FB.BOB_M, FB.SINK_M);
 
   // the one large ship (Imaad's coaster): lies at the quay, sails out to sea, comes round and
   // docks again. Its red hull is under water: the waterline is 2.5 m up its side.
@@ -60,7 +65,7 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     const way = [[bx, bz], [bx + 60, bz + 10], [bx + 115, bz + 70], [bx + 40, bz + 135], [bx - 120, bz + 120], [bx - 170, bz + 60], [bx - 90, bz + 14], [bx - 45, bz + 2]]
       .map(([x, z], k) => { if (k > 1 && k < 7) for (let t = 0; t < 40 && !deep(18)(x, z); t++) z += 8; return new THREE.Vector3(x, 0, z); });
     const c = new THREE.CatmullRomCurve3(way, true, 'centripetal'), Ln = c.getLength(), ln = { L: Ln, P: c.getSpacedPoints(Math.ceil(Ln / 2)) };
-    movers.push({ m, ln, s: 0, speed: 0, bob: 0.08, ph: 0, sink: -2.5, dock: { wait: 45, t: 45 } });
+    const CS = CARGO.SETTINGS; movers.push({ m, ln, s: 0, speed: 0, bob: CS.BOB_M, ph: 0, sink: CS.SINK_M, dock: { wait: CS.DOCK_WAIT_S, t: CS.DOCK_WAIT_S } });
   }
   // old boats pulled up on the sand, tilted on their keels
   if (beach?.boats?.length && geos.beached_boat) {
@@ -72,8 +77,8 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
   // the surface together and leap in arcs now and then
   const pod = [];
   if (geos.dolphin) {
-    const ND = Math.min(CAPS.dolphins, CAPS.fish), im = new THREE.InstancedMesh(geos.dolphin, mat, ND), ln = lane(-120, 300, 70, 26, r, deep(8));
-    for (let k = 0; k < ND; k++) pod.push({ off: k * 4 + r() * 3, side: (r() - 0.5) * 6, leap: 0, next: 3 + r() * 10 });
+    const ND = Math.min(CAPS.dolphins, CAPS.fish), im = new THREE.InstancedMesh(geos.dolphin, mat, ND), DK = DOLPHIN.SETTINGS, ln = lane(DK.WATER.x, DK.WATER.z, DK.WATER.rx, DK.WATER.rz, r, deep(8));
+    for (let k = 0; k < ND; k++) pod.push({ off: k * DK.SPACING_M[0] + r() * (DK.SPACING_M[1] - DK.SPACING_M[0]), side: (r() - 0.5) * DK.SPREAD_M, leap: 0, next: DK.FIRST_LEAP_S[0] + r() * (DK.FIRST_LEAP_S[1] - DK.FIRST_LEAP_S[0]) });
     im.castShadow = true; im.frustumCulled = false; group.add(im);
     pod.im = im; pod.ln = ln; pod.s = 0;
   }
@@ -107,7 +112,7 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     for (const [w, d, x] of [[0.6, 4, -1.2], [0.6, 4, 1.2], [2.4, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), hm); b.position.set(x, 0.09, 0); pad.add(b); }
     pad.add(disc, ring); pad.position.set(px, py, pz); group.add(pad);
     // the helicopter (caps.js allows one) flies a loop over the city and the coast
-    if (CAPS.helicopters > 0) { const flyer = make(), ln = lane(220, 85, 90, 115, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: 13 }); }
+    if (CAPS.helicopters > 0) { const L = HELI.SETTINGS.LOOP, flyer = make(), ln = lane(L.x, L.z, L.rx, L.rz, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: HELI.SETTINGS.SPEED_MS }); }
     if (CAPS.helicopters > 1) { const parked = make(); parked.g.position.set(px, py + 0.12, pz); parked.g.rotation.y = 0.6; heli.push({ ...parked, parked: true }); }
   }
   const app = { t: 0 };
@@ -115,36 +120,23 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     for (const v of movers) {
       const sw = Math.sin(t * 0.9 + v.ph);
       if (v.fixed) { v.m.position.y = sw * v.bob; continue; }
-      if (v.dock) { // slow into the berth, wait while the cranes work, then cast off
-        const toB = (v.ln.L - (v.s % v.ln.L)) % v.ln.L;
-        if (v.dock.t > 0) { v.dock.t -= dt; v.speed = 0; if (v.dock.t <= 0) v.s += 0.3; }
-        else { const tgt = toB < 120 ? Math.max(0.4, toB * 0.04) : 4.5; v.speed += Math.sign(tgt - v.speed) * Math.min(Math.abs(tgt - v.speed), dt * 0.25); if (toB < 0.3 || toB > v.ln.L - 0.05) v.dock.t = v.dock.wait; }
-      }
+      if (v.dock) CARGO.dock(v, dt); // js/behaviours/cargo_ship.js
       v.s += v.speed * dt; const a = along(v.ln, v.s), b = along(v.ln, v.s + 6);
       v.m.position.set(a.x, v.sink + sw * v.bob, a.z); // sink: how far the hull's base sits below the surface
       const yaw = Math.atan2(a.dx, a.dz), yaw2 = Math.atan2(b.dx, b.dz); let turn = yaw2 - yaw; if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
       v.m.rotation.set(Math.sin(t * 0.7 + v.ph) * v.bob * 0.12, yaw, Math.sin(t * 0.8 + v.ph * 2) * v.bob * 0.15 - turn * 0.4, 'YXZ');
     }
     if (pod.im) {
-      pod.s += 5.5 * dt; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+      pod.s += DOLPHIN.SETTINGS.SPEED_MS * dt; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       pod.forEach((d, k) => {
         const a = along(pod.ln, pod.s - d.off), yaw = Math.atan2(a.dx, a.dz), l = Math.hypot(a.dx, a.dz) || 1;
-        d.next -= dt; if (d.next <= 0 && d.leap <= 0) { d.leap = 1.4; d.next = 4 + Math.random() * 9; }
-        let y = -0.75 + Math.sin(t * 1.3 + k) * 0.18, pitch = -Math.cos(t * 1.3 + k) * 0.12;
-        if (d.leap > 0) { d.leap -= dt; const u = 1 - d.leap / 1.4; y = -0.6 + Math.sin(u * Math.PI) * 2.4; pitch = -Math.cos(u * Math.PI) * 0.75; }
+        const [y, pitch] = DOLPHIN.swim(d, k, dt, t); // js/behaviours/dolphin.js
         e.set(pitch, yaw, 0, 'YXZ'); q.setFromEuler(e);
         pod.im.setMatrixAt(k, m4.compose(v.set(a.x + a.dz / l * d.side, y, a.z - a.dx / l * d.side), q, one));
       });
       pod.im.instanceMatrix.needsUpdate = true;
     }
-    for (const h of heli) {
-      if (h.parked) { h.mr.rotation.y += dt * 0.3; continue; }
-      h.s += h.speed * dt; const a = along(h.ln, h.s), b = along(h.ln, h.s + 15);
-      const yaw = Math.atan2(a.dx, a.dz), yaw2 = Math.atan2(b.dx, b.dz); let turn = yaw2 - yaw; if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
-      h.g.position.set(a.x, 78 + Math.sin(t * 0.21) * 6, a.z);
-      h.g.rotation.set(0.12, yaw, -turn * 1.4, 'YXZ');               // nose down in forward flight, banked into the turn
-      h.mr.rotation.y += dt * 26; h.tp.rotation.x += dt * 70;
-    }
+    for (const h of heli) HELI.fly(h, dt, t, along); // js/behaviours/helicopter.js
   }
   return { group, update, movers, heli };
 }

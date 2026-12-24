@@ -13,6 +13,7 @@ import { patchStandard } from './globals.js';
 
 export function asphaltMaterial() {
   const mat = patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), { wet: 1 });
+  mat.userData.asphalt = true; // the smoke tests check every road has it and no verge does
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);

@@ -105,6 +105,8 @@ js/behaviours/cattle.js, buffalo.js, sheep.js, goat.js, markhor.js, deer.js   he
 js/behaviours/starling.js, gull.js, kite.js, bat.js                            birds and fruit bats
 js/behaviours/bullfrog.js, toad.js                                             frogs and toads
 js/behaviours/vehicles.js       car following, queuing and giving way
+js/behaviours/car.js, taxi.js, rickshaw.js, bus.js, truck.js, train.js     vehicles: size, speed
+js/behaviours/helicopter.js, fishing_boat.js, cargo_ship.js, dolphin.js, crane.js
 js/behaviours/shared/           walking, flying, hopping, herding, helpers
 js/behaviours/index.js          links each creature to its file
 ```

@@ -351,10 +351,13 @@ float farmField(vec2 p, out vec3 col, out float rough){
     vec3 block = mix(vec3(0.42,0.41,0.39), uGrass*(0.9+0.2*n1), park);
     vec3 c = block * (0.9 + 0.15*n2);
     c = mix(c, vec3(0.55,0.54,0.50)*(0.95+0.1*n2), roadSide);
-    c = mix(c, vec3(0.032,0.032,0.034)*(0.85+0.3*n2), road);
-    c = mix(c, vec3(0.75,0.52,0.06), roadEdge);
-    c = mix(c, vec3(0.78,0.78,0.76), roadMark);
     col = mix(col, c, city); rgh = mix(rgh, mix(0.8, 0.55, road), city);
+    // the grid roads are laid at full strength wherever the city is (also at its fading edge by the
+    // wall), so a road never shows grass through its asphalt; past the city's edge they stop
+    float rw = smoothstep(0.01, 0.08, city);
+    col = mix(col, vec3(0.032,0.032,0.034)*(0.85+0.3*n2), road * rw);
+    col = mix(col, vec3(0.75,0.52,0.06), roadEdge * rw);
+    col = mix(col, vec3(0.78,0.78,0.76), roadMark * rw); rgh = mix(rgh, 0.55, road * rw);
   }
   // rock on steep slopes, snow above the snow line
   // rock: noise taken across the cliff face as well (not only from above), so steep sides show

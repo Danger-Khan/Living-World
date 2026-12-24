@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchStandard } from './globals.js';
 import { CAPS } from './caps.js';
+import { SETTINGS as TRAIN } from './behaviours/train.js';
 
 // A railway loop for Imaad's toy train. The line is a closed, wandering loop (not a circle or an
 // ellipse) through four stations: from the city station outside the north wall it swings round
@@ -180,7 +181,7 @@ export function buildRailway(R, W, geos, mat) {
   // stand at the station for CAPS.trainStopMinutes. The position is worked out from the clock, so
   // a visitor can arrive mid-journey or mid-stop, a reload does not restart it, and a faster clock
   // in the Time menu moves the train faster too.
-  const VMAX = 11, ACC = 0.5, STOP = CAPS.trainStopMinutes * 60;
+  const VMAX = TRAIN.TOP_SPEED_MS, ACC = TRAIN.ACCELERATION, STOP = CAPS.trainStopMinutes * 60;
   const stopS = R.stations.map((st) => st.s + CAR * 1.5).map((v) => ((v % total) + total) % total);
   const order = stopS.map((v, k) => [v, k]).sort((a, b) => a[0] - b[0]);
   const legs = order.map(([s0, k], m) => { const [s1, k1] = order[(m + 1) % order.length]; const D = ((s1 - s0) + total) % total || total; const tAcc = VMAX / ACC, dAcc = 0.5 * ACC * tAcc * tAcc;

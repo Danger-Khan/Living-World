@@ -5,16 +5,17 @@ import { CITY } from './world.js';
 import { patchStandard } from './globals.js';
 import { VEHICLES, loadVehicle } from './polyfork.js';
 import { followTraffic } from './behaviours/vehicles.js';
+import * as car from './behaviours/car.js';
+import * as taxi from './behaviours/taxi.js';
+import * as rickshaw from './behaviours/rickshaw.js';
+import * as bus from './behaviours/bus.js';
+import * as truck from './behaviours/truck.js';
 
 // Cars, yellow taxis, auto-rickshaws and painted buses. Pakistan drives on the left,
 // so every vehicle keeps to the left lane of its road.
-const TYPES = {
-  car: { L: 4.3, Wd: 1.8, H: 1.0, cab: [2.2, 0.7, 1.6], speed: [9, 13] },
-  taxi: { L: 4.2, Wd: 1.75, H: 1.0, cab: [2.1, 0.7, 1.6], speed: [10, 14] },
-  rickshaw: { L: 2.7, Wd: 1.3, H: 0.6, cab: [1.9, 1.1, 1.25], speed: [6, 9] },
-  bus: { L: 10, Wd: 2.5, H: 2.6, cab: [8.5, 0.5, 2.3], speed: [7, 10] },
-  truck: { L: 7.5, Wd: 2.4, H: 2.3, cab: [2.0, 0.9, 2.3], speed: [6, 9] },
-};
+// size and speed of each kind of vehicle, from its own file in js/behaviours/
+const asType = (K) => ({ L: K.LENGTH_M, Wd: K.WIDTH_M, H: K.HEIGHT_M, cab: K.CABIN_M, speed: K.SPEED_MS });
+const TYPES = { car: asType(car.SETTINGS), taxi: asType(taxi.SETTINGS), rickshaw: asType(rickshaw.SETTINGS), bus: asType(bus.SETTINGS), truck: asType(truck.SETTINGS) };
 export class Traffic {
   constructor(W, Q, seed, city, app) {
     this.W = W; this.city = city; const r = mulberry32(seed * 3 + 77); this.r = r;
