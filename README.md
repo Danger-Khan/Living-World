@@ -146,7 +146,7 @@ natural. The lighthouse stands on a rubble-mound breakwater. The river has the s
 starts on land and stops at the coast. Cliff faces take their rock pattern from the face itself,
 so they read as grey stone rather than dark streaks.
 
-## Models from OpenSCAD code (80 models, each with an STL)
+## Models from OpenSCAD code (96 models, each with an STL)
 
 Every prop, farm building, facility, vehicle, person and animal in `models/scad/` is OpenSCAD code:
 `farm.scad` (barn, silo, greenhouse, windmill, market stall, four raised crop beds with single
@@ -172,6 +172,21 @@ beds, hen coops with chickens, wells, benches, motorbikes and bicycles sit besid
 houses. Everything placed is in the collision grid, so people and animals walk round it. The
 moving people, animals and traffic still use their animated bodies; the OpenSCAD versions of
 them are in the gallery and as STL files.
+
+## Trees
+
+Besides Imaad's four OpenSCAD trees (round, low-poly, pine and palm, kept as he designed them),
+the world has nine trees of our own in `models/scad/trees_wild.scad`, in the same low-poly style:
+an oak, a tall slender tree, a spreading shade tree, a layered pine, a birch, a weeping tree, a
+bare tree, a stump and a fallen log. Each tree has a visible branching trunk under faceted leaf
+clumps. Each of the seven standing trees also has a far version with about half the triangles,
+and every 0.4 s each tree is drawn with the near or the far version by its distance (90 m).
+Bark is drawn in the shader, with no picture files: brown bark gets long fissures and a little
+moss near the ground, and pale bark (birch, palm) gets dark marks and faint rings. Leaves turn
+yellow and red in autumn and some trees drop them in winter, following the world's seasons.
+Layered pines and birches grow in the forest with stumps and fallen logs on its floor, oaks and
+shade trees in the village groves, weeping and tall trees by the river, and bare trees on dry
+ground. Triangle counts stayed about the same as before (forest view 1.50 M before, 1.47 M after).
 
 ## Asphalt roads
 

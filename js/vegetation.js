@@ -171,7 +171,17 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     toyOrange: { make: (rr) => toyTree(rr, [0.98, 0.58, 0.18]), n: 2, morph: 0.3, toy: true }, toyPine: { make: toyPine, n: 2, morph: 0.2, toy: true },
     // Imaad's OpenSCAD trees (models/scad/trees.scad): drawn with a simple stand-in until the models load
     scadPalm: { make: palm, n: 1, morph: 0.2, toy: true, scad: 'tree_palm' }, scadPine: { make: toyPine, n: 1, morph: 0.2, toy: true, scad: 'tree_pine' },
-    scadRound: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_round' }, scadLow: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_lowpoly' },
+    scadRound: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_round', decid: true }, scadLow: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_lowpoly', decid: true },
+    // our own low-poly trees (models/scad/trees_wild.scad), each with a far version used past 90 m
+    scadOak: { make: (rr) => broadleaf(rr), n: 1, morph: 0.15, toy: true, scad: 'tree_oak', far: 'tree_oak_far', decid: true },
+    scadTall: { make: poplar, n: 1, morph: 0.15, toy: true, scad: 'tree_tall', far: 'tree_tall_far', decid: true },
+    scadSpread: { make: (rr) => broadleaf(rr, true), n: 1, morph: 0.15, toy: true, scad: 'tree_spread', far: 'tree_spread_far', decid: true },
+    scadLayered: { make: toyPine, n: 1, morph: 0.1, toy: true, scad: 'tree_layered', far: 'tree_layered_far' },
+    scadBirch: { make: birch, n: 1, morph: 0.15, toy: true, scad: 'tree_birch', far: 'tree_birch_far', decid: true },
+    scadWeeping: { make: willow, n: 1, morph: 0.15, toy: true, scad: 'tree_weeping', far: 'tree_weeping_far', decid: true },
+    scadBare: { make: deadTree, n: 1, morph: 0, toy: true, scad: 'tree_bare', far: 'tree_bare_far' },
+    stump: { make: (rr) => deadTree(rr).scale(0.3, 0.1, 0.3), n: 1, morph: 0, toy: true, scad: 'tree_stump', still: true },
+    log: { make: (rr) => deadTree(rr).scale(0.3, 0.1, 0.3), n: 1, morph: 0, toy: true, scad: 'tree_log', still: true },
     reed: { make: reed, n: 4, morph: 0, toy: true, matte: true }, pebbles: { make: pebbles, n: 3, morph: 0, toy: true, matte: true },
     dead: { make: deadTree, n: 2, morph: 0 }, palm: { make: palm, n: 2, morph: 0.3 }, shrub: { make: shrub, n: 3, morph: 1.2 }, rock: { make: rock, n: 3, morph: 1.4, rock: true },
   };
@@ -180,11 +190,13 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     K.geos = Array.from({ length: K.n }, () => K.make(r));
     K.mat = K.matte
       ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wind: true, sss: 0.15, rim: 0.25, morph: K.morph })
+      : K.scad
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wind: !K.still, sss: 0.5, rim: 0.6, morph: K.morph, scadTree: true, decid: !!K.decid, wet: 1 })
       : K.toy
       ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, rim: 0.7, morph: K.morph })
       : patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
         { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
-    K.items = []; K.ims = [];
+    K.items = []; K.ims = []; K.fars = [];
   }
   const avoid = [...(ctx.footprints || [])];
   const blocked = (x, z, rad) => avoid.some((f) => Math.abs(x - f[0]) < f[2] + rad && Math.abs(z - f[1]) < f[3] + rad);
@@ -216,12 +228,16 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     // Gilgit-Baltistan forest by height band (world height stands in for 2,200-4,000 m):
     // holm oak low down, deodar and chilgoza pine above, then blue pine, spruce and fir,
     // birch at the tree line, and juniper scattered through all of it
-    if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(r() < 0.3 ? 'scadPine' : gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
+    if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { const qf = r(); let kf = qf < 0.22 ? 'scadPine' : qf < 0.36 ? 'scadLayered' : gbSpecies(y, r); if (kf === 'birch' && r() < 0.6) kf = 'scadBirch';
+      place(kf, x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3);
+      if (r() < 0.05) { const a = r() * 6.28; place(r() < 0.5 ? 'stump' : 'log', x + Math.cos(a) * 3.5, z + Math.sin(a) * 3.5, 0.8 + r() * 0.5, 1); } // the forest floor: an old stump or a fallen log
+      continue; }
     if (m.mtn > 0.4 && slope > 0.35 && !snow && y < 70 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
-    if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place('dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
+    if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place(r() < 0.6 ? 'scadBare' : 'dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
     if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.04 * clump * 1.6) { // storybook trees, gathered in groves
       if (m.farm > 0.6 && m.village < 0.3 && r() < 0.7) continue;    // mostly on field edges, not in the crop
       const q2 = 0.5 + 0.5 * W.N.noise(x * 0.015 + 9, z * 0.015 - 3), kind = q2 < 0.5 ? 'toyGreen' : q2 < 0.62 ? 'toyPine' : q2 < 0.8 ? 'toyPink' : 'toyOrange';
+      const q3 = r(); if (q3 < 0.26) { place(q3 < 0.12 ? 'scadOak' : q3 < 0.2 ? 'scadSpread' : 'scadTall', x, z, 0.7 + r() * 0.4, 1); continue; } // oaks, shade trees and tall trees among the groves
       const k2 = kind === 'toyGreen' ? 'scadRound' : kind === 'toyPine' ? 'scadLow' : kind; place(r() < 0.25 ? (r() < 0.5 ? 'scadRound' : 'scadLow') : k2, x, z, (k2.startsWith('scad') ? 0.75 : 0.9) + r() * 0.45, 1); continue;
     }
   }
@@ -233,7 +249,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const q = W.river.pts[Math.min(i + 1, W.river.pts.length - 1)], p0 = W.river.pts[Math.max(i - 1, 0)];
     let dx = q[0] - p0[0], dz = q[1] - p0[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     for (const side of [-1, 1]) {
-      if (r() < 0.12 * dens) place(r() < 0.5 ? 'willow' : 'poplar', p[0] + side * dz * (wd + 8 + r() * 20), p[1] - side * dx * (wd + 8 + r() * 20), 0.8 + r() * 0.5, 1);
+      if (r() < 0.12 * dens) { const q4 = r(); place(q4 < 0.25 ? 'willow' : q4 < 0.5 ? 'scadWeeping' : q4 < 0.75 ? 'poplar' : 'scadTall', p[0] + side * dz * (wd + 8 + r() * 20), p[1] - side * dx * (wd + 8 + r() * 20), 0.8 + r() * 0.5, 1); }
       for (let k = 0; k < 10; k++) {
         const off = wd + 1.5 + Math.pow(r(), 1.6) * 46, along = (r() - 0.5) * 5;
         const x = p[0] + side * dz * off + dx * along, z = p[1] - side * dx * off + dz * along;
@@ -248,7 +264,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   // palms along the back of the beach
   for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('scadPalm', sp[0], sp[1], 0.75 + r() * 0.35, 1);
   // park trees inside the city
-  for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) place(r() < 0.5 ? 'chinar' : 'broad', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1);
+  for (const pk of ctx.parks || []) for (let i = 0; i < 6; i++) { const q5 = r(); place(q5 < 0.3 ? 'chinar' : q5 < 0.55 ? 'broad' : q5 < 0.8 ? 'scadOak' : 'scadTall', pk[0] + (r() - 0.5) * 16, pk[1] + (r() - 0.5) * 16, 0.6 + r() * 0.3, 1); }
   for (const st of ctx.streetTrees || []) if (r() < 0.6) place('broad', st[0], st[1], 0.35 + r() * 0.12, 1);
   // seafront green belt: palms, shade trees and chinars, each a different size
   for (const [x, z, k] of ctx.belt || []) place(k === 'palm' ? 'scadPalm' : k, x, z, k === 'palm' ? 0.7 + r() * 0.3 : 0.45 + r() * 0.2, 1, true);
@@ -256,7 +272,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   // build instanced meshes in spatial chunks so off-screen trees are culled
   const CH = 400, // fewer, larger chunks: fewer draw calls
    _ch = 0, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
-  let total = 0;
+  let total = 0; const lodSets = [];
   for (const k in kinds) {
     const K = kinds[k]; const buckets = new Map();
     for (const it of K.items) { const key = it.v + ':' + Math.floor((it.x + HALF) / CH) + ':' + Math.floor((it.z + HALF) / CH); if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(it); }
@@ -265,20 +281,44 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
       const im = new THREE.InstancedMesh(K.geos[v], K.mat, list.length);
       list.forEach((it, i) => {
         e.set(it.tilt, it.rot, it.tilt * 0.7); q.setFromEuler(e);
-        m4.compose(new THREE.Vector3(it.x, it.y - (K.rock ? it.s * 0.3 : 0.1), it.z), q, new THREE.Vector3(it.s * it.sx, it.s * (0.85 + r() * 0.3), it.s * it.sz));
+        m4.compose(new THREE.Vector3(it.x, it.y - (K.rock ? it.s * 0.3 : K.still ? 0.02 : 0.1), it.z), q, new THREE.Vector3(it.s * it.sx, it.s * (0.85 + r() * 0.3), it.s * it.sz));
         im.setMatrixAt(i, m4);
         const t = 0.85 + r() * 0.3; col.setRGB(t * (0.95 + r() * 0.1), t, t * (0.9 + r() * 0.1)); im.setColorAt(i, col);
       });
       im.castShadow = true; im.receiveShadow = true;
       im.computeBoundingSphere();
       group.add(im); total += list.length; K.ims.push(im);
+      if (K.far) { // a far copy of the chunk: each tree is drawn by one or the other, by its distance
+        const imFar = new THREE.InstancedMesh(K.geos[v], K.mat, list.length); imFar.count = 0; imFar.receiveShadow = true; imFar.castShadow = false;
+        const sph = im.boundingSphere.clone(); sph.radius += 14; im.boundingSphere = sph; imFar.boundingSphere = sph;
+        lodSets.push({ K, im, imFar, xz: list.map((it) => [it.x, it.z]), mats: im.instanceMatrix.array.slice(), cols: im.instanceColor.array.slice() });
+        group.add(imFar); K.fars.push(imFar);
+      }
     }
   }
   // swap in the OpenSCAD trees once their models have loaded (same instances, new shape)
   function useScad(geos) {
     let n = 0;
-    for (const k in kinds) { const K = kinds[k]; if (!K.scad || !geos[K.scad]) continue; for (const im of K.ims) { im.geometry = geos[K.scad]; im.computeBoundingSphere(); n += im.count; } }
-    return n;
+    for (const k in kinds) { const K = kinds[k]; if (!K.scad || !geos[K.scad]) continue; for (const im of K.ims) { im.geometry = geos[K.scad]; if (!K.far) im.computeBoundingSphere(); n += im.instanceMatrix.count; } if (K.far && geos[K.far]) for (const f of K.fars) f.geometry = geos[K.far]; }
+    lodT = -1; return n;
   }
-  return { group, count: total, kinds, useScad };
+  // near and far versions: every 0.4 s each tree goes to the near or the far copy of its chunk
+  const LOD2 = 90 * 90; let lodT = -1; const stats = { near: 0, far: 0 };
+  function update(cam, t) {
+    if (t - lodT < 0.4 && lodT >= 0) return; lodT = t; stats.near = 0; stats.far = 0;
+    const cx = cam.position.x, cz = cam.position.z;
+    for (const L of lodSets) {
+      const A = L.im.instanceMatrix.array, B = L.imFar.instanceMatrix.array, CA = L.im.instanceColor.array; let nN = 0, nF = 0;
+      const CB = L.imFar.instanceColor ? L.imFar.instanceColor.array : (L.imFar.setColorAt(0, col), L.imFar.instanceColor.array);
+      for (let i = 0; i < L.xz.length; i++) {
+        const dx = L.xz[i][0] - cx, dz = L.xz[i][1] - cz, near = dx * dx + dz * dz < LOD2;
+        const m = L.mats.subarray(i * 16, i * 16 + 16), c = L.cols.subarray(i * 3, i * 3 + 3);
+        if (near) { A.set(m, nN * 16); CA.set(c, nN * 3); nN++; } else { B.set(m, nF * 16); CB.set(c, nF * 3); nF++; }
+      }
+      L.im.count = nN; L.imFar.count = nF; L.im.visible = nN > 0; L.imFar.visible = nF > 0;
+      L.im.instanceMatrix.needsUpdate = true; L.imFar.instanceMatrix.needsUpdate = true; L.im.instanceColor.needsUpdate = true; L.imFar.instanceColor.needsUpdate = true;
+      stats.near += nN; stats.far += nF;
+    }
+  }
+  return { group, count: total, kinds, useScad, update, lodStats: stats };
 }

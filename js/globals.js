@@ -35,7 +35,7 @@ export const G = {
 // scattering (06) to a MeshStandardMaterial. opts: { wind, leafAttr, sss, rim, morph }
 import { NOISE } from './glsl.js';
 export function patchStandard(mat, opts = {}) {
-  const o = Object.assign({ wind: false, leafAttr: false, sss: 0, rim: 1, morph: 0, wet: 0 }, opts);
+  const o = Object.assign({ wind: false, leafAttr: false, sss: 0, rim: 1, morph: 0, wet: 0, scadTree: false, decid: false }, opts);
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime','uSunDir','uSunColor','uSunI','uWind','uRimColor','uFxRim','uFxSSS','uFoliage','uFoliage2','uAutumn','uBlossom','uBare','uNight','uWet','uFxNoise'])
       sh.uniforms[k] = G[k];
@@ -45,9 +45,11 @@ export function patchStandard(mat, opts = {}) {
 ${o.morph || o.wind ? NOISE : ''}
 uniform float uTime; uniform vec3 uWind; uniform float uFxNoise; uniform float uBare;
 ${o.leafAttr ? 'attribute float aLeaf;' : ''}
-varying float vLeaf; varying float vSeed; varying vec3 vWPosR;`)
+varying float vLeaf; varying float vSeed; varying vec3 vWPosR;
+${o.scadTree ? 'varying vec3 vOPos; varying float vPale;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vLeaf = ${o.leafAttr ? 'aLeaf' : '1.0'};
+      vLeaf = ${o.leafAttr ? 'aLeaf' : o.scadTree ? '(color.g > color.r * 1.12 && color.g >= color.b) ? 1.0 : 0.0' : '1.0'};
+      ${o.scadTree ? 'vOPos = position; vPale = step(0.5, min(color.r, min(color.g, color.b)));' : ''}
       vec3 ip = vec3(0.0);
       #ifdef USE_INSTANCING
         ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
@@ -64,7 +66,7 @@ varying float vLeaf; varying float vSeed; varying vec3 vWPosR;`)
       transformed.z += cos(uTime*1.3 + ip.z*0.29) * 0.05 * hgt * sway + uWind.y*0.05*hgt*sway;
       // leaf flutter
       transformed += normal * vLeaf * sin(uTime*9.0 + position.x*7.0 + position.z*5.0 + vSeed*30.0) * 0.04 * uWind.z;` : ''}
-      ${o.leafAttr ? `// winter: some deciduous trees drop their leaves, leaving bare branches
+      ${o.leafAttr || o.decid ? `// winter: some deciduous trees drop their leaves, leaving bare branches
       if (vLeaf > 0.9 && fract(vSeed*3.7) < uBare) transformed *= vec3(0.0, 1.0, 0.0);` : ''}
       `)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -74,8 +76,33 @@ varying float vLeaf; varying float vSeed; varying vec3 vWPosR;`)
 uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunI; uniform vec3 uRimColor;
 uniform float uFxRim; uniform float uFxSSS; uniform float uSSSAmt; uniform float uRimAmt;
 uniform vec3 uFoliage; uniform vec3 uFoliage2; uniform float uAutumn; uniform float uBlossom; uniform float uBare; uniform float uNight; uniform float uWet;
-varying float vLeaf; varying float vSeed; varying vec3 vWPosR;`)
+varying float vLeaf; varying float vSeed; varying vec3 vWPosR;
+${o.scadTree ? `varying vec3 vOPos; varying float vPale;
+float tHash(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
+float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tHash(i), tHash(i + vec2(1, 0)), f.x), mix(tHash(i + vec2(0, 1)), tHash(i + vec2(1, 1)), f.x), f.y); }` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      ${o.scadTree ? `
+      if (vLeaf < 0.5) {
+        // bark, drawn in the shader: brown bark gets long vertical fissures and a little moss low
+        // down; pale bark (birch, palm) gets dark horizontal marks and faint rings
+        float ang = atan(vOPos.z, vOPos.x) * 2.5;
+        float fis = tNoise(vec2(ang * 3.0, vOPos.y * 1.3)) * 0.6 + tNoise(vec2(ang * 9.0, vOPos.y * 4.0)) * 0.4;
+        float lent = step(0.72, tNoise(vec2(ang * 2.0, vOPos.y * 9.0))) * step(0.4, tNoise(vec2(ang * 6.0, vOPos.y * 1.5)));
+        float ring = smoothstep(0.85, 1.0, abs(sin(vOPos.y * 9.0)));
+        vec3 brown = diffuseColor.rgb * (0.62 + 0.62 * fis);
+        brown = mix(brown, vec3(0.06, 0.09, 0.03), smoothstep(0.9, 0.2, vOPos.y) * smoothstep(0.45, 0.8, tNoise(vec2(ang * 4.0, vOPos.y * 3.0))) * 0.6);
+        vec3 pale = diffuseColor.rgb * (0.92 + 0.1 * fis) * (1.0 - 0.18 * ring);
+        pale = mix(pale, vec3(0.05, 0.045, 0.04), lent * 0.85);
+        diffuseColor.rgb = mix(brown, pale, vPale);
+      } else {
+        // leaves: a little light and dark between facets' clumps, and the seasons
+        diffuseColor.rgb *= 0.82 + 0.36 * tNoise(vOPos.xz * 1.7 + vOPos.y * 0.9 + vSeed * 20.0);
+        ${o.decid ? `float turn = smoothstep(0.35, 0.9, uAutumn + (vSeed - 0.5) * 0.5);
+        vec3 aut = mix(vec3(0.55, 0.16, 0.05), vec3(0.75, 0.52, 0.06), fract(vSeed * 5.3));
+        diffuseColor.rgb = mix(diffuseColor.rgb, aut * (0.8 + 0.4 * fract(vSeed * 11.0)), turn);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.72, 0.80), uBlossom * step(0.7, vSeed) * 0.8);` : ''}
+      }` : ''}
       ${o.leafAttr ? `
       // seasons: leaves change colour per tree, some blossom in spring
       float decid = step(0.9, vLeaf);

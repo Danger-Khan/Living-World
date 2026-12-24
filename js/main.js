@@ -141,7 +141,7 @@ propLoad.done.then((g) => {
 });
 app.props = props;
 const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot, ...propFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
-scene.add(vegetation.group);
+scene.add(vegetation.group); app.vegetation = vegetation;
 // street lamps and lanterns light the ground at night
 const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
 lamps.forEach((l, i) => lampUniform.value[i].set(l[0], l[2] || 6, l[1]));
@@ -348,7 +348,7 @@ function frame() {
     camLast.copy(P);
   }
   if (app.follow) app.follow(dt);
-  vegetation.update?.(dt);
+  vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt);
