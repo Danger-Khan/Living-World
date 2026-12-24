@@ -9,6 +9,8 @@ export const SETTINGS = {
   RAIN_FOR_CHORUS: 0.3,            // rain (0 to 1) that starts the calling outside the monsoon
   CHORUS_S: [120, 600],            // how long it calls, seconds
   NIGHT_BOUT_S: [60, 300],         // how long a night bout of hopping lasts, seconds
+  COLD_SHELTER_C: 14,              // below this temperature at night, mostly hide/shelter
+  HOT_HIDE_C: 32,                  // above this temperature by day, hide more often
   SECONDS_BETWEEN_HOPS: [3, 12],
   WANDER_M: 10,                    // how far from its bit of bank it hops, metres
   HOP_RATE: 2.2,                   // hops a second while in the air (bigger is a quicker hop)
@@ -19,9 +21,31 @@ const K = SETTINGS;
 
 // what to do next: [state, seconds]
 export function decide(a, E, r) {
-  if (E.day) return [r() < K.HIDE_SHARE_BY_DAY ? 'hide' : 'rest', rnd(r, ...K.DAY_BOUT_S)];
-  if ((E.monsoon || E.rain > K.RAIN_FOR_CHORUS) && r() < K.CHORUS_SHARE) return ['chorus', rnd(r, ...K.CHORUS_S)];
-  return ['hop', rnd(r, ...K.NIGHT_BOUT_S)];
+  const prev = a.state;
+  const temp = E.temp ?? 25;
+  const wet = E.monsoon || E.rain > K.RAIN_FOR_CHORUS;
+
+  // Daytime: mostly hide (even more so in heat); heavy rain triggers 'shelter'
+  if (E.day) {
+    const hideChance = temp > K.HOT_HIDE_C ? Math.min(0.95, K.HIDE_SHARE_BY_DAY + 0.12) : K.HIDE_SHARE_BY_DAY;
+    if (E.rain > 0.6) return ['shelter', rnd(r, ...K.DAY_BOUT_S)];
+    return [r() < hideChance ? 'hide' : 'rest', rnd(r, ...K.DAY_BOUT_S)];
+  }
+
+  // Cold nights: stay tucked away instead of hopping or calling
+  if (temp < K.COLD_SHELTER_C && r() < 0.75) {
+    return ['shelter', rnd(r, ...K.NIGHT_BOUT_S)];
+  }
+
+  // Monsoon or rain: alternate calling in a chorus with short hops/foraging
+  if (wet && prev !== 'chorus' && r() < K.CHORUS_SHARE) {
+    return ['chorus', rnd(r, ...K.CHORUS_S)];
+  }
+
+  // Mix in occasional 'bugs' foraging alongside normal 'hop' bouts
+  const next = prev === 'hop' && r() < 0.35 ? 'bugs' : 'hop';
+  return [next, rnd(r, ...K.NIGHT_BOUT_S)];
 }
+
 // the place it keeps coming back to
 export const home = (a) => a.bank;
