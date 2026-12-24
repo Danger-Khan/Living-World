@@ -58,5 +58,8 @@ export const FogComposite = {
   uniforms: { tDiffuse: { value: null }, tColor: { value: null }, tFog: { value: null } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `uniform sampler2D tColor, tFog; varying vec2 vUv;
-void main(){ vec4 f = texture2D(tFog, vUv); gl_FragColor = vec4(texture2D(tColor, vUv).rgb * f.a + f.rgb, 1.0); }`,
+void main(){ vec4 f = texture2D(tFog, vUv); vec3 c = texture2D(tColor, vUv).rgb;
+  // one bad pixel (from any material) must not reach bloom, which would spread it as a black block
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); if (any(isnan(f)) || any(isinf(f))) f = vec4(0.0, 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(c * f.a + f.rgb, 1.0); }`,
 };

@@ -52,7 +52,7 @@ export class Collision {
 // Build the grid from everything placed in the world.
 export function buildCollision(ctx) {
   const C = new Collision();
-  const { city, village, beach, seafront, signs, vegetation } = ctx;
+  const { city, village, beach, seafront, signs, vegetation, props = [] } = ctx;
   // city buildings: the Blender models may be up to 10% bigger than the lot, so pad them
   const lotKey = new Set();
   for (const L of city.lots) {
@@ -65,6 +65,9 @@ export function buildCollision(ctx) {
   for (const f of village.footprints) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
   for (const f of beach.footprints) C.addBox(f[0], f[1], Math.max(0.3, f[2] - 1.2), Math.max(0.3, f[3] - 1.2), 3);
   for (const f of seafront.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);
+  // OpenSCAD props: barns, silos, wells, coops... (the map's facilities are in the city polygons)
+  for (const p of props) if (!p.osm && p.solid) C.addOriented(p.x, p.z, p.hw + 0.2, p.hd + 0.2, p.ry, p.h);
+  for (const p of props) if (!p.osm && !p.solid && p.hw > 0.5) C.addOriented(p.x, p.z, p.hw, p.hd, p.ry, Math.min(1.2, p.h));
   for (const f of signs.colliders) C.addBox(f[0], f[1], f[2], f[3], f[4]);
   // tree trunks and boulders
   for (const k in vegetation.kinds) {

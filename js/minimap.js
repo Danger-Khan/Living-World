@@ -1,0 +1,75 @@
+// Minimap in the top-left corner: the island drawn once from the world's own masks (sea, beach,
+// farms, village, forest, mountains, desert, city), with the roads, the river and the village
+// houses on top. Each frame only the marker for the camera (where you are and which way you face)
+// is redrawn. Tap or click the map to fly there.
+import { CITY } from './world.js';
+
+export function buildMinimap(W, app, { city, village }) {
+  const S = 192, R = 420, el = document.createElement('div');
+  el.id = 'minimap'; el.className = 'panel';
+  el.innerHTML = '<canvas width="' + S + '" height="' + S + '"></canvas><span class="mmN">N</span>';
+  document.body.appendChild(el);
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d');
+  const toPx = (x, z) => [(x + R) / (2 * R) * S, (z + R) / (2 * R) * S];
+  // ---- the base map, drawn once ----
+  const base = document.createElement('canvas'); base.width = base.height = S;
+  const b = base.getContext('2d'), img = b.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = -R + (i + 0.5) / S * 2 * R, z = -R + (j + 0.5) / S * 2 * R, land = W.land(x, z), k = (j * S + i) * 4;
+    let c;
+    if (land < 0.5) { const deep = Math.min(1, -land / 12); c = [40 - 20 * deep, 120 - 50 * deep, 150 - 40 * deep]; }
+    else {
+      const m = W.masks(x, z), h = W.h(x, z);
+      c = [96, 150, 70];                                                    // grass
+      if (h < 2.2) c = [222, 205, 160];                                     // beach
+      if (m.farm > 0.5) c = (Math.floor((x * 0.97 + z * 0.21) / 28) + Math.floor((z * 0.97 - x * 0.21) / 19)) % 2 ? [150, 190, 80] : [200, 180, 100];
+      if (m.village > 0.5) c = [170, 200, 120];
+      if (m.forest > 0.5) c = [46, 100, 52];
+      if (m.mtn > 0.4) { const t = Math.min(1, h / 120); c = [110 + 110 * t, 108 + 112 * t, 100 + 120 * t]; }
+      if (m.barren > 0.5) c = [214, 170, 110];
+      if (m.city > 0.5) c = [150, 150, 152];
+    }
+    img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+  }
+  b.putImageData(img, 0, 0);
+  const line = (pts, color, w) => { b.strokeStyle = color; b.lineWidth = w; b.beginPath(); pts.forEach(([x, z], i) => { const [u, v] = toPx(x, z); i ? b.lineTo(u, v) : b.moveTo(u, v); }); b.stroke(); };
+  // river
+  line(W.river.pts, '#3a8fb0', 2);
+  // roads: the farm roads, the real Peshawar streets and the city grid where it is used
+  for (const r of app.outerRoads || []) line(r.map((p) => [p[0], p[2]]), '#30333a', 1.6);
+  const osm = city.osm;
+  if (osm && osm.drive) for (const d of osm.drive) line(d.pts.map((p) => [p[0], p[2]]), '#3b3e46', d.w > 7 ? 1.4 : 0.9);
+  else for (let k = 0; k <= CITY.nx; k++) { line([[CITY.x0 + k * CITY.cell, CITY.z0], [CITY.x0 + k * CITY.cell, CITY.z0 + CITY.nz * CITY.cell]], '#3b3e46', 1); }
+  // village houses as little roofs
+  b.fillStyle = '#c0504a';
+  for (const h of village.houses || []) { const [u, v] = toPx(h.x, h.z); b.fillRect(u - 1.2, v - 1.2, 2.4, 2.4); }
+  // ---- live part: the camera marker ----
+  const cam = app.camera, tgt = app.controls.target;
+  let n = 0;
+  function update() {
+    if (++n % 3) return; // about 20 times a second is plenty
+    ctx.drawImage(base, 0, 0);
+    let x = cam.position.x, z = cam.position.z;
+    const off = Math.abs(x) > R || Math.abs(z) > R;
+    x = Math.max(-R, Math.min(R, x)); z = Math.max(-R, Math.min(R, z));
+    const [u, v] = toPx(x, z), a = Math.atan2(tgt.x - cam.position.x, tgt.z - cam.position.z);
+    // view cone
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.moveTo(u, v);
+    ctx.arc(u, v, 30, Math.PI / 2 - a - 0.45, Math.PI / 2 - a + 0.45); ctx.closePath(); ctx.fill();
+    // arrow
+    ctx.save(); ctx.translate(u, v); ctx.rotate(-a);
+    ctx.fillStyle = off ? '#ffcc33' : '#ffffff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(4.5, -4.5); ctx.lineTo(0, -2); ctx.lineTo(-4.5, -4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // tap or click to fly there, keeping the same view
+  cv.addEventListener('pointerdown', (ev) => {
+    const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 * R - R, z = (ev.clientY - r.top) / r.height * 2 * R - R;
+    const dx = x - tgt.x, dz = z - tgt.z;
+    tgt.x += dx; tgt.z += dz; cam.position.x += dx; cam.position.z += dz;
+    const g = W.h(cam.position.x, cam.position.z); if (cam.position.y < g + 8) cam.position.y = g + 8;
+    app.follow = null; const fc = document.getElementById('followCard'); if (fc) fc.hidden = true;
+    ev.preventDefault(); ev.stopPropagation();
+  });
+  return { update, el };
+}

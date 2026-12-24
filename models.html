@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Living World · model gallery</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #dfe8ef; font: 14px system-ui, sans-serif; color: #1d2430; overflow: hidden; }
+  #bar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: rgba(255,255,255,.85); padding: 8px 12px; border-radius: 12px; }
+  #bar b { margin-right: 6px; } select, a { font: inherit; } a { color: #2a6bd6; }
+  #info { position: fixed; bottom: 10px; left: 10px; background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 10px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head><body>
+<div id="bar"><b>Model gallery</b><span>Every model is OpenSCAD code (models/scad) rendered to STL (models/stl).</span>
+  <select id="pick"><option value="">All models</option></select> <a href="./index.html">Back to the world</a></div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xdfe8ef);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 2000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a70, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(30, 50, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 200 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x9cc77a })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const items = []; let gltfScene;
+const info = await (await fetch('./models/models.json')).json();
+new GLTFLoader().load('./assets/scad_models.glb', (g) => {
+  gltfScene = g.scene;
+  const meshes = []; g.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) { m.geometry = toCreasedNormals(m.geometry, 0.6); m.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); m.castShadow = m.receiveShadow = true; }
+  meshes.sort((a, b) => a.name.localeCompare(b.name));
+  const cols = Math.ceil(Math.sqrt(meshes.length)); let x = 0, z = 0, row = 0, rowD = 0;
+  meshes.forEach((m, i) => {
+    m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox, w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z;
+    if (i % cols === 0 && i) { z += rowD + 3; x = 0; rowD = 0; }
+    m.position.set(x + w / 2 - (bb.min.x + bb.max.x) / 2, 0, z + d / 2 - (bb.min.z + bb.max.z) / 2); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
+    scene.add(m); items.push(m); x += w + 3; rowD = Math.max(rowD, d);
+    const o = document.createElement('option'); o.value = m.name; o.textContent = m.name.replace(/_/g, ' '); document.getElementById('pick').appendChild(o);
+  });
+  const box = new THREE.Box3(); items.forEach((m) => box.expandByObject(m)); const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  scene.position.set(-c.x, 0, -c.z); camera.position.set(0, Math.max(s.x, s.z) * 0.55, Math.max(s.x, s.z) * 0.75); controls.target.set(0, 0, 0);
+  window.__ready = true;
+  const show = (name) => {
+    for (const m of items) m.visible = !name || m.name === name;
+    if (name) { const m = items.find((k) => k.name === name); const b = new THREE.Box3().setFromObject(m); const cc = b.getCenter(new THREE.Vector3()), ss = b.getSize(new THREE.Vector3()).length();
+      controls.target.copy(cc); camera.position.set(cc.x + ss * 0.8, cc.y + ss * 0.5, cc.z + ss * 1.0);
+      document.getElementById('info').textContent = name.replace(/_/g, ' ') + ' · ' + (info[name] ? info[name].tris + ' triangles · ' + info[name].size.join(' × ') + ' m' : '') + ' · STL: models/stl/' + name + '.stl'; }
+    else { controls.target.set(0, 0, 0); camera.position.set(0, Math.max(s.x, s.z) * 0.55, Math.max(s.x, s.z) * 0.75); document.getElementById('info').textContent = items.length + ' models'; }
+  };
+  document.getElementById('pick').onchange = (e) => show(e.target.value);
+  const q = new URLSearchParams(location.search).get('m'); show(q || '');
+  window.__show = show;
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script></body></html>

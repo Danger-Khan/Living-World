@@ -373,7 +373,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const gw = buildOSMCity(opt.gwadar, { G0, R, keep: P0 ? [[P0.cx, P0.cz, 22]] : [], r, facadeMats, kitStyle: () => 'office', fill: false, scale: 0.35, onLand: (x, z) => W.land(x, z) > 4, label: 'Gwadar Port (OpenStreetMap, one third scale)' });
     group.add(gw.group);
     footprints.push(...gw.footprints); labels.push(...gw.labels);
-    if (osmCity) { osmCity.polys.push(...gw.polys); osmCity.drive.push(...gw.drive); osmCity.walk.push(...gw.walk); osmCity.gwadar = gw.mapped; }
+    if (osmCity) { osmCity.polys.push(...gw.polys); osmCity.drive.push(...gw.drive); osmCity.walk.push(...gw.walk); osmCity.gwadar = gw.mapped; osmCity.facilities.push(...gw.facilities.map((f) => ({ ...f, s: (f.s || 1) * 0.6 }))); }
   }
 
   // ---- street lamps at every crossing, street trees along sidewalks ----

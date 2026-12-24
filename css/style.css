@@ -11,7 +11,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; col
 .brand { display: flex; flex-direction: column; } .brand b { font-size: 15px; letter-spacing: .3px; } .brand span { color: var(--acc); font-size: 11px; }
 .time { display: flex; flex-direction: column; } #clock { font: 600 22px/1 ui-monospace, monospace; color: #fff; } #date { color: var(--dim); font-size: 11px; }
 .meta { display: flex; flex-direction: column; font-size: 12px; } .dim { color: var(--dim); font-size: 11px; }
-.left { top: 84px; left: 10px; width: 250px; } .right { top: 84px; right: 10px; width: 270px; max-height: calc(100vh - 100px); overflow: auto; }
+.left { top: 226px; left: 10px; width: 250px; max-height: calc(100vh - 240px); overflow: auto; }
+#minimap { top: 10px; left: 10px; padding: 6px; border-radius: 12px; line-height: 0; }
+#minimap canvas { width: 192px; height: 192px; border-radius: 8px; cursor: crosshair; touch-action: none; }
+#minimap .mmN { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); font: 700 10px/1 system-ui; color: #fff; text-shadow: 0 1px 2px #000; } .right { top: 84px; right: 10px; width: 270px; max-height: calc(100vh - 100px); overflow: auto; }
 .ph { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-bottom: 1px solid var(--line); } .ph b { flex: 1; }
 .pb { padding: 8px 12px 12px; } .closed .pb { display: none; }
 .fx { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; cursor: pointer; opacity: .45; user-select: none; text-decoration: line-through; }
@@ -34,8 +37,10 @@ button:hover { border-color: var(--blue); } .mini { padding: 2px 8px; font-size:
   .left { top: auto; bottom: 10px; left: 10px; width: calc(50vw - 15px); max-height: 45vh; overflow: auto; }
   .right { top: auto; bottom: 10px; right: 10px; width: calc(50vw - 15px); max-height: 45vh; }
   .panel.left, .panel.right { font-size: 12px; } .card { bottom: auto; top: 74px; }
+  #minimap { top: 70px; padding: 4px; } #minimap canvas { width: 120px; height: 120px; } .card { top: 200px; }
 }
 .clean .panel, .clean #labelsLayer { display: none !important; }
+.clean #minimap { display: block !important; }
 @media (max-width: 460px) { .top { width: calc(100vw - 20px); justify-content: space-between; } .meta { white-space: normal; max-width: 120px; font-size: 11px; } .brand span { display: none; } }
 
 #touchUI { position: fixed; inset: auto 0 0 0; height: 0; z-index: 12; }

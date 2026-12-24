@@ -19,6 +19,8 @@ import { buildVillage } from './village.js';
 import { buildBeach } from './beach.js';
 import { buildSeafront } from './seafront.js';
 import { buildQuayWall } from './quaywall.js';
+import { buildMinimap } from './minimap.js';
+import { planProps, loadProps } from './props.js';
 import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
@@ -118,7 +120,14 @@ scene.add(seafront.group); app.seafront = seafront;
 const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.colliders.push(...quay.colliders);
 // trees stay off the roads between the city and the village too
 const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
-const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
+// OpenSCAD props and the map's facilities: placed now (so collisions know them), drawn once loaded
+const modelInfo = await fetch('models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+const props = params.has('noprops') ? [] : planProps(W, seed, { village, city, sizes: modelInfo, avoid: [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot] });
+const propFoot = props.filter((p) => !p.osm).map((p) => [p.x, p.z, Math.max(p.hw, p.hd) + 1, Math.max(p.hw, p.hd) + 1]);
+const propLoad = loadProps(props, W, city.G0); scene.add(propLoad.group);
+propLoad.done.then((g) => { app.propTris = g.userData.tris; app.propCount = props.length; });
+app.props = props;
+const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot, ...propFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
 scene.add(vegetation.group);
 // street lamps and lanterns light the ground at night
 const lamps = [...village.lamps, ...beach.lamps, ...city.lamps].slice(0, 48);
@@ -139,7 +148,7 @@ const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
 const tCol = performance.now();
-const collision = buildCollision({ city, village, beach, seafront, signs, vegetation });
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props });
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 // instanced grass and crops round the camera
@@ -331,6 +340,7 @@ function frame() {
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
   app.ui?.update(dt);
+  minimap.update();
   P.sim += (performance.now() - t0); t0 = performance.now();
   // shadows and the mirror image are redrawn every other frame (sun and water move slowly)
   frameN++;
@@ -351,6 +361,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 setupUI(app);
+const minimap = buildMinimap(W, app, { city, village });
 const movement = setupMovement(app);
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');

@@ -121,11 +121,37 @@ export function buildOSMCity(osm, o) {
   const places = { markets: [], residential: [], offices: [], schools: [] };
   const H_BY = { house: [2, 3], residential: [2, 3], apartments: [5, 8], commercial: [3, 5], retail: [2, 4], hospital: [4, 6], school: [2, 3], yes: [2, 4] };
   let mapped = 0;
+  // Buildings chosen from the map's own tags: a mapped point of interest (mosque, shop, bank,
+  // restaurant, cinema, clinic...) picks an OpenSCAD model; inside a mapped building that model
+  // takes the building's place, sized to its footprint; on open ground it is built at the point.
+  const MODEL_FOR = { place_of_worship: 'mosque', shop: 'shop', marketplace: 'market_stall', restaurant: 'restaurant', bank: 'bank', atm: 'bank', bureau_de_change: 'bank',
+    cinema: 'cinema', theatre: 'cinema', doctors: 'hospital', laboratory: 'hospital', clinic: 'hospital', hospital: 'hospital', school: 'school', police: 'police_station', fire_station: 'fire_station', fuel: 'fuel_station' };
+  const TYPE_MODEL = { hospital: 'hospital', school: 'school' };
+  const poi = (osm.places || []).map((p) => { const [x, z] = T([p.x, p.z]); return { x, z, model: MODEL_FOR[p.amenity], amenity: p.amenity, name: p.name, used: false }; }).filter((p) => p.model && inRect([p.x, p.z], R));
+  const facilities = [];
+  const obb = (P) => { // footprint's long side direction and its length and depth
+    let best = 0, ang = 0; for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L > best) { best = L; ang = Math.atan2(c[0] - a[0], c[1] - a[1]); } }
+    const ux = Math.sin(ang), uz = Math.cos(ang); let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    for (const p of P) { const a = p[0] * ux + p[1] * uz, b = -p[0] * uz + p[1] * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+    return { x: am * ux - bm * uz, z: am * uz + bm * ux, len: a1 - a0, dep: b1 - b0, ry: ang + Math.PI / 2 };
+  };
   for (const b of osm.buildings) {
     if (b.type === 'no' || b.p.length < 4) continue;
     let P = b.p.map(T); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P = P.slice(0, -1);
     if (!P.every((p) => inRect(p, R) && onLand(p[0], p[1])) || P.some((p) => inKeep(p[0], p[1], 1))) continue;
     if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < 12) continue;
+    { // a tagged point inside, or the building's own type, picks a model for it
+      const hit = poi.find((q) => !q.used && pointInPoly(q.x, q.z, P));
+      const model = hit ? hit.model : TYPE_MODEL[b.type];
+      if (model) {
+        if (hit) hit.used = true;
+        const o = obb(P);
+        facilities.push({ name: model, x: o.x, z: o.z, ry: o.ry, fitW: o.len, fitD: o.dep, label: (hit && hit.name) || b.name || '' });
+        markPoly(P, 1.5); polys.push({ p: P, h: 9 }); mapped++;
+        continue;
+      }
+    }
     const range = H_BY[b.type] || H_BY.yes, floors = b.levels || (range[0] + Math.floor(r() * (range[1] - range[0] + 1)));
     const fh = b.type === 'house' ? 3.1 : 3.4, ht = b.height ? parseFloat(b.height) || floors * fh : floors * fh;
     const style = b.type === 'house' ? 'house' : b.type === 'hospital' || b.type === 'apartments' ? 'apartment' : 'apartment';
@@ -171,6 +197,20 @@ export function buildOSMCity(osm, o) {
     for (let a = -fw / 2; a <= fw / 2; a += 1) for (let b = -fd / 2; b <= fd / 2; b += 1) if (isOcc(cx + a * c + b * s, cz - a * s + b * c)) return false;
     return true;
   };
+  // tagged points on open ground: build the model there, facing the nearest street, if it fits
+  const SIZE = { mosque: [19, 21], shop: [7, 10], market_stall: [4, 3], restaurant: [10, 12], bank: [13, 13], cinema: [15, 21], hospital: [23, 16], school: [21, 13], police_station: [15, 13], fire_station: [17, 14], fuel_station: [15, 17] };
+  for (const q of poi) {
+    if (q.used) continue;
+    let ry = 0, bd = 1e9; for (const S of segs) { if (!S.a) continue; const mx = (S.a[0] + S.b[0]) / 2, mz = (S.a[1] + S.b[1]) / 2, d = Math.hypot(mx - q.x, mz - q.z); if (d < bd) { bd = d; ry = Math.atan2(mx - q.x, mz - q.z); } }
+    const [fw, fd] = SIZE[q.model] || [8, 8];
+    const sc = q.model === 'hospital' && (q.amenity === 'doctors' || q.amenity === 'laboratory') ? 0.55 : 1;
+    if (!fits(q.x, q.z, ry, fw * sc, fd * sc)) continue;
+    q.used = true;
+    facilities.push({ name: q.model, x: q.x, z: q.z, ry, s: sc, label: q.name || '' });
+    const c = Math.cos(ry), sn = Math.sin(ry), hw = fw * sc / 2, hd = fd * sc / 2;
+    const rect = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [q.x + a * c + b * sn, q.z - a * sn + b * c]);
+    markPoly(rect, 0.5); polys.push({ p: rect, h: 9 });
+  }
   segs.sort((a, b) => b.w - a.w);
   if (denseFill) for (const S of segs) {
     const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
@@ -209,5 +249,5 @@ export function buildOSMCity(osm, o) {
   for (const k in facade) if (facade[k].length) { const m = new THREE.Mesh(mergeGeometries(facade[k]), facadeMats[k]); m.castShadow = m.receiveShadow = true; group.add(m); }
   if (roofs.length) { const m = new THREE.Mesh(mergeGeometries(roofs), flat); m.castShadow = m.receiveShadow = true; group.add(m); }
   labels.push({ name: o.label || 'Qissa Khwani, Peshawar (OpenStreetMap)', x: R.x0 + 40, y: 0, z: R.z0 + 30, kind: 'district' });
-  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win };
+  return { group, drive, walk, fill, polys, footprints, labels, places, mapped, window: win, facilities };
 }
