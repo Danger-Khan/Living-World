@@ -38,15 +38,14 @@ export function planRailway(W, roads = []) {
   const smooth = (a, R) => a.map((_, i) => { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n]; return s / (2 * R + 1); });
   for (let it = 0; it < 4; it++) { y = smooth(y, 18); y = y.map((v, i) => Math.max(v, need[i])); }
   y = smooth(y, 4);
-  // level crossings: where a road crosses the line, the track dips so the rail tops sit just above
-  // the road surface (the road then covers the sleepers), with a gentle grade either side
+  // level crossings: where a road crosses the line
   const crossings = [];
   for (const road of roads) {
     let best = null;
     for (let i = 0; i < n; i++) { const p = pts[i]; for (let k = 0; k < road.length; k++) { const q = road[k], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d < 3 && (!best || d < best.d)) best = { i, d, y: q[1], x: q[0], z: q[2], k, road }; } }
     if (best) crossings.push(best);
   }
-  for (const c of crossings) { const yc = c.y - 0.95; for (let k = -45; k <= 45; k++) { const i = (c.i + k + n) % n, w = 1 - THREE.MathUtils.smoothstep(Math.abs(k), 8, 45); if (y[i] > yc) y[i] = y[i] + (yc - y[i]) * w; } }
+  // (the road is raised to the rail tops at each crossing: see raiseRoadsAtCrossings below)
   const bridge = pts.map((p) => { const ri = W.riverInfo(p.x, p.z); return ri.d < ri.width * 0.5 + 9; });
   const at = (s) => { // position and heading at distance s along the loop
     s = ((s % total) + total) % total; const f = s / total * n, i = Math.floor(f) % n, j = (i + 1) % n, u = f - Math.floor(f);
@@ -229,4 +228,30 @@ function paint(g, hex) {
   const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+
+// Level crossings: the road rises on short ramps (10 m) to the rail tops, so the track bed and
+// sleepers stay at their height right up to the road's edge, and the road covers them only where it
+// crosses. The road's own points move too, so traffic drives over the hump. Kerbs fill the side of
+// the raised stretch down to the ground.
+export function raiseRoadsAtCrossings(rail, roads, meshes, W) {
+  const skirts = [];
+  for (const c of rail.crossings) {
+    const k0 = roads.indexOf(c.road); if (k0 < 0) continue;
+    const pts = roads[k0], mesh = meshes[k0], top = rail.y[c.i] + 1.0 + 0.02;
+    const P = mesh ? mesh.geometry.attributes.position : null;
+    for (let k = 0; k < pts.length; k++) {
+      const d = Math.abs(pts[k][0] - c.x); if (d > 16) continue;
+      const w = d < 6 ? 1 : 1 - (d - 6) / 10, ny = Math.max(pts[k][1], pts[k][1] + (top - pts[k][1]) * w);
+      pts[k][1] = ny; if (P) { P.setY(k * 2, ny); P.setY(k * 2 + 1, ny); }
+      if (ny - W.h(pts[k][0], pts[k][2]) > 0.15 && k + 1 < pts.length) for (const e of [-4, 4]) { const x0 = pts[k][0], x1 = pts[k + 1][0]; skirts.push([x0, x1, pts[k][2] + e, ny]); }
+    }
+    if (P) { P.needsUpdate = true; mesh.geometry.computeVertexNormals(); mesh.geometry.computeBoundingSphere(); }
+  }
+  // side walls of the raised road, in the colour of the bridge kerbs
+  const parts = [];
+  for (const [x0, x1, z, y] of skirts) { const h = y - Math.min(W.h(x0, z), W.h(x1, z)) + 0.3; const g = new THREE.BoxGeometry(Math.abs(x1 - x0) + 0.2, h, 0.35); g.translate((x0 + x1) / 2, y - h / 2, z); parts.push(paint(g, 0x9d968a)); }
+  if (!parts.length) return null;
+  const m = new THREE.Mesh(mergeGeometries(parts.map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), {}));
+  m.receiveShadow = true; return m;
 }

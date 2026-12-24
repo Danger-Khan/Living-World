@@ -105,6 +105,9 @@ export function buildOSMCity(osm, o) {
       for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 3)); for (let k = 1; k <= n; k++) fine.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
       const y = G0 + 0.03 + pri * 0.004;
       const foot = !DRIVE.has(rd.type);
+      // the coastal strip (coastal road, walkway, green belt, sea wall) is drawn by the seafront and the
+      // terrain; mapped streets stop short of it so they never show through the pavement or the grass
+      if (fine.some((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2)) { const cut = fine.findIndex((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2); fine.length = Math.max(0, cut); if (fine.length < 2) continue; }
       if (foot) ribbon(fine, wd, y, 0xb8ac98, roads); else driveRib.push({ fine, wd, y }); // streets get the asphalt surface below
       for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x); }
       const L3 = fine.map((p) => [p[0], G0 + 0.05, p[1]]);

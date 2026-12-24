@@ -407,7 +407,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   app.flyover = osm ? null : flyover;
 
   // ---- roads from the city west to the village, crossing the river on two bridges ----
-  const roads = [];
+  const roads = [], roadMeshes = [];
   const roadMat = asphaltMaterial();
   function road(z, x0, x1, name) {
     const pts = [];
@@ -423,7 +423,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const { along, mark } = roadAlong(pts.map((p) => [p[0], p[2]]), 8); const ar = [];
     pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); ar.push(-4, along[k], 4, mark[k], 4, along[k], 4, mark[k]); if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); // wound to face up (it faced down, so the road was invisible from above)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(ar, 4)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; group.add(m);
+    const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; group.add(m); roadMeshes.push(m);
     // bridge: deck sides, railings, piers and arches
     const over = pts.filter((p) => p[3]);
     if (over.length) {
@@ -437,7 +437,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   }
   road(CITY.z0 + CITY.cell * 2, 0, CITY.x0, 'Old bridge');
   road(CITY.z0 + CITY.cell * 5, -150, CITY.x0, 'New bridge');
-  app.outerRoads = roads;
+  app.outerRoads = roads; app.outerRoadMeshes = roadMeshes;
 
   // ---- city wall: the boundary between the countryside and the city, with gates where the roads leave ----
   // (Peshawar's old walled city had gates on its roads; this wall is an original take on that idea)

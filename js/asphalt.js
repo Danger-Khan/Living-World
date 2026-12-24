@@ -62,6 +62,9 @@ float aLine(float d, float halfW, float px) { return 1.0 - smoothstep(halfW - px
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(0.86, 0.3, uWet);`);
   };
+  // its own program: patchStandard keys programs by its options alone, so without this, any other
+  // material with the same options (the seafront grass, pavements) was drawn with the asphalt shader
+  const key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => 'asphalt:' + key();
   return mat;
 }
 

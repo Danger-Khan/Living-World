@@ -38,7 +38,7 @@ export function buildCrossings(rail, railway) {
     const head = railway && railway.headS ? railway.headS() : null, moving = railway && railway.state ? railway.state.moving : false;
     for (const X of list) {
       let closed = false;
-      if (head != null) { let d = X.s - head; d = ((d % total) + total) % total; if (d > total / 2) d -= total; closed = (moving && d > -60 && d < 90) || (d > -55 && d < 6); }
+      if (head != null) { let d = X.s - head; d = ((d % total) + total) % total; if (d > total / 2) d -= total; closed = moving && d > -60 && d < 90; } // only for a train coming or leaving; a train standing at a station never holds the road
       X.closed = closed;
       X.down += ((closed ? 1 : 0) - X.down) * Math.min(1, dt * 1.2);
       for (const a of X.arms) a.children[0].rotation.z = (1 - X.down) * Math.PI / 2; // up when open, flat across the road when closed

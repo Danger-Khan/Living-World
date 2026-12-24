@@ -35,12 +35,12 @@ export function buildSeafront(W, Q, seed, G0) {
 
   // green belt with an edging kerb on both sides
   const beltW = S.wallIn - S.belt;
-  const grass = new THREE.BoxGeometry(beltW, 0.25, len); grass.translate((S.belt + S.wallIn) / 2, G0 - 0.1, zc);
-  box(0.2, 0.3, len, S.belt + 0.1, G0 - 0.1, zc, 0xbab6ad); box(0.2, 0.3, len, S.wallIn - 0.1, G0 - 0.1, zc, 0xbab6ad);
+  const grass = new THREE.BoxGeometry(beltW, 0.4, len); grass.translate((S.belt + S.wallIn) / 2, G0, zc); // top 0.2 m above the road, clear of the ground below
+  box(0.2, 0.45, len, S.belt + 0.1, G0 - 0.2, zc, 0xbab6ad); box(0.2, 0.45, len, S.wallIn - 0.1, G0 - 0.2, zc, 0xbab6ad);
 
   // walkway: paving, kerb to the road
   const walkW = S.belt - S.walk;
-  const walk = new THREE.BoxGeometry(walkW, 0.3, len); walk.translate((S.walk + S.belt) / 2, G0 - 0.15, zc);
+  const walk = new THREE.BoxGeometry(walkW, 0.4, len); walk.translate((S.walk + S.belt) / 2, G0 - 0.05, zc); // top 0.15 m above the road
   const uv = walk.attributes.uv; // pavers: repeat the pattern every 2 m along and across
   const pos = walk.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - S.walk) / 2, (pos.getZ(i) - z0) / 2);

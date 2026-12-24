@@ -85,12 +85,23 @@ if (ready) {
     // road surface meets the rail tops on purpose)
     const R2 = a.rail; let buried = 0, samples = 0;
     for (let i = 0; i < R2.n; i += 4) {
-      if (R2.crossings.some((c) => Math.min(Math.abs(i - c.i), R2.n - Math.abs(i - c.i)) < 46) || R2.bridge[i]) continue;
+      if (R2.crossings.some((c) => Math.min(Math.abs(i - c.i), R2.n - Math.abs(i - c.i)) < 6) || R2.bridge[i]) continue; // only the road's own width is covered at a crossing
       const p = R2.pts[i], q = R2.pts[(i + 1) % R2.n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
-      for (const o of [-2.8, 2.8]) { samples++; if (a.W.h(p.x + dz / l * o, p.z - dx / l * o) > R2.y[i] + 0.45) buried++; }
+      for (const o of [-3.4, -2.8, 0, 2.8, 3.4]) { samples++; if (a.W.h(p.x + dz / l * o, p.z - dx / l * o) > R2.y[i] + 0.3) buried++; } // rails and the sleepers' tops (0.4 m) above the ground
     }
     const xing = { n: (a.crossings && a.crossings.list.length) || 0, arms: a.crossings ? a.crossings.list.reduce((t, c) => t + c.arms.length, 0) : 0 };
-    return { buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // every station: its platform, shelter and board keep 15 m from any road, street or village lane,
+    // and the standing train (locomotive and cars) keeps 15 m from every level crossing
+    const roadPts = [...(a.outerRoads || []).flatMap((R) => R.map((p) => [p[0], p[2]])), ...(a.city.osm ? a.city.osm.drive.flatMap((d) => d.pts.map((p) => [p[0], p[2]])) : []), ...(a.village.lanePts || [])];
+    const stClear = a.rail.stations.map((st) => {
+      let road = 1e9; const P = [st.platform, { x: st.signX, z: st.signZ }];
+      for (let k = -20; k <= 20; k += 2) { const p = a.rail.pts[(st.i + k + a.rail.n) % a.rail.n]; P.push({ x: p.x, z: p.z }); }
+      for (const q of P) for (const r of roadPts) road = Math.min(road, Math.hypot(q.x - r[0], q.z - r[1]));
+      const head = st.s + 12.2 * 1.5, tail = head - 12.2 * (a.railway.cars.length) - 2; let xing = 1e9;
+      for (const c of a.rail.crossings) { const T = a.rail.total; for (const s0 of [tail, head]) { let d = ((c.s - s0) % T + T) % T; if (d > T / 2) d -= T; } let mid = ((c.s - (head + tail) / 2) % T + T) % T; if (mid > T / 2) mid -= T; xing = Math.min(xing, Math.abs(mid) - (head - tail) / 2); }
+      return { name: st.name, road: +road.toFixed(1), xing: +xing.toFixed(1) };
+    });
+    return { stClear, buried, samples, xing, wallGap, onLine, onList: onList.slice(0, 5), timetable, menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -110,8 +121,9 @@ if (ready) {
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
-  check('both rails above the ground round the loop', s.buried === 0, `${s.samples - s.buried} of ${s.samples} rail points clear`);
+  check('rails and sleepers above the ground round the loop', s.buried === 0, `${s.samples - s.buried} of ${s.samples} points clear`);
   check('level crossings with barriers where roads cross the line', s.xing.n >= 2 && s.xing.arms === s.xing.n * 4, `${s.xing.n} crossings, ${s.xing.arms} barrier arms`);
+  check('stations clear of roads, and standing trains clear of crossings', s.stClear.every((q) => q.road > 15 && q.xing > 15), s.stClear.map((q) => `${q.name}: road ${q.road} m, crossing ${q.xing} m`).join('; '));
   check('city wall clear of the railway', s.wallGap > 9, `${s.wallGap.toFixed(1)} m from the line`);
   check('no people or animals on the railway', s.onLine === 0, s.onLine ? `${s.onLine}: ${s.onList.join(', ')}` : 'track and platform edges clear');
   { const T = s.timetable; check('train follows its timetable on the world clock', !T.atStop.moving && T.atStop.departsIn > 14 * 60 && T.running.moving && Math.abs(T.running.x - T.atStop.x) > 1,

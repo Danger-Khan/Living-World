@@ -21,7 +21,7 @@ import { buildSeafront } from './seafront.js';
 import { buildQuayWall } from './quaywall.js';
 import { buildMinimap } from './minimap.js';
 import { planProps, loadProps } from './props.js';
-import { planRailway, buildRailway } from './railway.js';
+import { planRailway, buildRailway, raiseRoadsAtCrossings } from './railway.js';
 import { buildCrossings } from './crossings.js';
 import { buildFleet } from './fleet.js';
 import { loadKit, bakePlacements } from './kit.js';
@@ -124,7 +124,8 @@ const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.collider
 // trees stay off the roads between the city and the village too
 const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
-const rail = planRailway(W, app.outerRoads || []); app.rail = rail; roadFoot.push(...rail.foot);
+const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
+{ const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
 // OpenSCAD props and the map's facilities: placed now (so collisions know them), drawn once loaded
 const modelInfo = await fetch('models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 const props = params.has('noprops') ? [] : planProps(W, seed, { village, city, sizes: modelInfo, avoid: [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot] });
