@@ -58,12 +58,14 @@ def main(only):
     if os.path.exists(fp): trimesh.load(fp).export(fp)
   glb_path = os.path.join(ROOT, 'assets/scad_models.glb')
   scene = trimesh.Scene()
-  if only and os.path.exists(glb_path):  # keep the models not rebuilt this time
+  info = {}
+  if only and os.path.exists(glb_path):  # keep the models not rebuilt this time (and their sizes)
     old = trimesh.load(glb_path, force='scene')
     for name, g in old.geometry.items():
-      if name not in plan: scene.add_geometry(g, geom_name=name, node_name=name)
+      if name not in plan:
+        scene.add_geometry(g, geom_name=name, node_name=name)
+        lo, hi = g.bounds; info[name] = {'tris': int(len(g.faces)), 'size': [round(float(v), 2) for v in (hi - lo)]}
   rot = trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0])  # z-up, front -Y  ->  y-up, front +Z
-  info = {}
   for m, (path, parts) in plan.items():
     meshes = []
     for p in parts:
@@ -81,7 +83,7 @@ def main(only):
     info[m] = {'tris': int(len(mm.faces)), 'size': [round(float(v), 2) for v in (hi - lo)]}
     print(f'{m:16s} {len(mm.faces):6d} tris  size {info[m]["size"]}')
   scene.export(glb_path)
-  json.dump(info, open(os.path.join(ROOT, 'models/models.json'), 'w'), indent=1)
+  json.dump(dict(sorted(info.items())), open(os.path.join(ROOT, 'models/models.json'), 'w'), indent=1)
   print('wrote', glb_path, os.path.getsize(glb_path), 'bytes')
 
 if __name__ == '__main__':

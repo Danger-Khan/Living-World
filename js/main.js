@@ -155,6 +155,7 @@ scene.add(rain.mesh);
 app.city = city; app.village = village; app.beach = beach;
 // place names on signboards in the world
 const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels, ...seafront.labels,
+  ...rail.stations.map((st) => ({ name: st.name, x: st.signX, y: 0, z: st.signZ, kind: 'transport' })),
   { name: 'River', x: 30, y: 0, z: -20, kind: 'nature' }, { name: 'Forest', x: -200, y: 0, z: 30, kind: 'nature' },
   { name: 'Mountains', x: -60, y: 0, z: -170, kind: 'nature' }, { name: 'Valley', x: -300, y: 0, z: -20, kind: 'nature' }, { name: 'Desert', x: -230, y: 0, z: 130, kind: 'nature' }],
   [...city.footprints, ...village.footprints, ...beach.footprints]);

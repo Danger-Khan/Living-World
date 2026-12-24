@@ -3,7 +3,7 @@ include <lib.scad>
 // Animals stand on four legs; front faces -Y.
 module leg4(lx, ly0, ly1, h, r, c) { P(c) for (x = [-lx, lx], y = [ly0, ly1]) Cy(r, h, x, y, 0, r2 = r * 0.8, fn = 10); P("hoof") for (x = [-lx, lx], y = [ly0, ly1]) Cy(r * 1.05, 0.08, x, y, 0, fn = 10); }
 module quad(L, W, H, legH, c, headR, neck, tail = 0.5) { // generic four-legged body
-  leg4(W * 0.32, -L * 0.32, L * 0.32, legH + 0.1, W * 0.12, c);
+  leg4(W * 0.32, -L * 0.32, L * 0.32, legH + H * 0.45, W * 0.12, c); // legs reach well up into the body
   P(c) Sp(1, 0, 0, legH + H * 0.5, W / 2, L / 2, H / 2, fn = 18);
   P(c) translate([0, -L * 0.45, legH + H * 0.6]) rotate([35, 0, 0]) Cy(headR * 0.6, neck, 0, 0, 0, fn = 10);
   P(c) Sp(headR, 0, -L * 0.45 - neck * 0.55, legH + H * 0.6 + neck * 0.85, 0.85, 1.25, 0.9, fn = 14);

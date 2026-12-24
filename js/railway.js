@@ -4,17 +4,24 @@ import { patchStandard } from './globals.js';
 import { CAPS } from './caps.js';
 
 // A railway loop for Imaad's toy train. The line is a closed, wandering loop (not a circle or an
-// ellipse): west from the station outside the city's north wall, over the river on a bridge, along
-// the north side of the farms, round the west end, back east under the hills, over the river on a
-// second bridge, and round to the station again.
+// ellipse) through four stations: from the city station outside the north wall it swings round
+// under the hills, crosses the river on a bridge to the mountain station, runs down through the
+// forest to the desert station, along the south of the farms, over the river mouth on a second
+// bridge to the port station, and north beside the city wall back to the city.
 // The track is his track_straight model, bent piece by piece along the curve so the rails run
 // on without gaps; the train (locomotive, two coaches, a wagon) runs round it for ever.
 
-// waypoints of the loop (x, z) over the open plain north of the city and the farms; the curve through them is smooth
+// waypoints of the loop (x, z): it runs through four stations (city, mountain, desert, port)
+// and the curve through the waypoints is smooth, with no two stretches close together
 const WAY = [
-  [220, -80], [150, -75], [95, -82], [55, -96], [20, -90], [-15, -101], [-55, -92], [-95, -102], [-117, -128],
-  [-92, -152], [-50, -166], [-10, -150], [30, -172], [70, -152], [110, -168], [160, -150], [205, -162], [242, -124],
-]
+  [150, -80], [205, -92], [228, -128], [180, -160], [120, -148], [60, -160], [10, -140], [-40, -168], [-80, -174],
+  [-125, -152], [-170, -96], [-200, -22], [-228, 55], [-265, 110], [-290, 150], [-276, 196], [-228, 214], [-150, 212],
+  [-60, 214], [20, 214], [62, 220], [94, 196], [95, 140], [94, 60], [93, -8], [88, -52], [108, -86],
+];
+export const STATIONS = [
+  { name: 'City station', x: 150, z: -80 }, { name: 'Mountain station', x: -60, z: -172 },
+  { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 95, z: 165 },
+];
 
 export function planRailway(W) {
   const curve = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
@@ -35,7 +42,14 @@ export function planRailway(W) {
   };
   // footprints so trees, props and buildings keep off the line (a box every 6 m)
   const foot = []; for (let i = 0; i < n; i += 6) foot.push([pts[i].x, pts[i].z, 6, 6]);
-  return { curve, total, n, pts, y, g, bridge, at, foot, station: { x: 150, z: -75 } };
+  const near = (x, z) => { let b = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.hypot(pts[i].x - x, pts[i].z - z); if (d < bd) { bd = d; b = i; } } return b; };
+  const stations = STATIONS.map((st) => {
+    const i = near(st.x, st.z), p = pts[i], a = pts[(i - 15 + n) % n], b = pts[(i + 15) % n];
+    const turn = (b.x - p.x) * (p.z - a.z) - (b.z - p.z) * (p.x - a.x), side = turn > 0 ? 1 : -1, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
+    return { ...st, i, s: i / n * total, x: p.x, z: p.z, signX: p.x + dz * 13 * side, signZ: p.z - dx * 13 * side };
+  });
+  for (const st of stations) for (let k = -20; k <= 20; k += 5) { const p = pts[(st.i + k + n) % n]; foot.push([p.x, p.z, 11, 11]); }
+  return { curve, total, n, pts, y, g, bridge, at, foot, stations };
 }
 
 // track, embankment, bridges, the station platform and the train itself
@@ -70,7 +84,7 @@ export function buildRailway(R, W, geos, mat) {
   for (let i = 0; i <= n; i++) {
     const k = i % n, p = pts[k], [dx, dz] = dir(k), nx = dz, nz = -dx, top = y[k] - 0.02, foot = Math.min(R.g[k] - 0.4, top - 0.3);
     const br = R.bridge[k], c = br ? deck : ballast;
-    const prof = br ? [[-4.4, top - 1.2], [-4.4, top], [4.4, top], [4.4, top - 1.2]] : [[-6.5, foot], [-4.2, top], [4.2, top], [6.5, foot]];
+    const w = Math.min(6.5, 4.4 + (top - foot) * 1.2), prof = br ? [[-4.4, top - 1.2], [-4.4, top], [4.4, top], [4.4, top - 1.2]] : [[-w, foot], [-4.2, top], [4.2, top], [w, foot]];
     for (const [o, yy] of prof) { pos.push(p.x + nx * o, yy, p.z + nz * o); col.push(c.r, c.g, c.b); }
     if (i > 0) { const a = (i - 1) * 4, b = i * 4; for (let q = 0; q < 3; q++) idx.push(a + q, b + q, a + q + 1, a + q + 1, b + q, b + q + 1); }
   }
@@ -83,15 +97,19 @@ export function buildRailway(R, W, geos, mat) {
   for (let i = 0; i < n; i += 2) if (R.bridge[i]) for (const s of [-1, 1]) {
     const p = pts[i], [dx, dz] = dir(i); const rg = new THREE.BoxGeometry(0.15, 1.0, 2.1); rg.rotateY(Math.atan2(dx, dz)); rg.translate(p.x + dz * 4.3 * s, y[i] + 0.5, p.z - dx * 4.3 * s); parts.push(paint(rg, 0x4a4a50));
   }
-  // station platform and shelter beside the line, on the side away from the city road
-  { const S = R.station; let best = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.hypot(pts[i].x - S.x, pts[i].z - S.z); if (d < bd) { bd = d; best = i; } }
-    const [dx, dz] = dir(best), yaw = Math.atan2(dx, dz), p = pts[best], side = -1, ox = dz * 7.2 * side, oz = -dx * 7.2 * side;
-    const pl = new THREE.BoxGeometry(4.5, 1.1, 40); pl.rotateY(yaw); pl.translate(p.x + ox, y[best] + 0.55, p.z + oz); parts.push(paint(pl, 0xcfc8b8));
-    const ed = new THREE.BoxGeometry(0.4, 0.06, 40); ed.rotateY(yaw); ed.translate(p.x + ox * 0.72, y[best] + 1.13, p.z + oz * 0.72); parts.push(paint(ed, 0xf2c230));
-    const rf = new THREE.BoxGeometry(4.2, 0.25, 14); rf.rotateY(yaw); rf.translate(p.x + ox * 1.05, y[best] + 4.3, p.z + oz * 1.05); parts.push(paint(rf, 0xb8482e));
-    for (const t of [-6, 6]) { const c = new THREE.CylinderGeometry(0.15, 0.15, 3.2, 6); c.translate(p.x + ox * 1.15 + dx * t, y[best] + 2.7, p.z + oz * 1.15 + dz * t); parts.push(paint(c, 0x3a3a40)); }
-    R.platform = { x: p.x + ox, z: p.z + oz, yaw, y: y[best] + 1.1 };
+  // a platform, a yellow edge line and a shelter at every station, on the outside of the curve
+  for (const st of R.stations) {
+    const best = st.i, [dx, dz] = dir(best), yaw = Math.atan2(dx, dz), p = pts[best];
+    const a = pts[(best - 15 + n) % n], b = pts[(best + 15) % n], turn = (b.x - p.x) * (p.z - a.z) - (b.z - p.z) * (p.x - a.x), side = turn > 0 ? 1 : -1;
+    const ox = dz * 7.2 * side, oz = -dx * 7.2 * side, py = y[best];
+    const pl = new THREE.BoxGeometry(4.5, 1.1 + 3, 40); pl.rotateY(yaw); pl.translate(p.x + ox, py + 0.55 - 1.5, p.z + oz); parts.push(paint(pl, 0xcfc8b8));
+    const ed = new THREE.BoxGeometry(0.4, 0.06, 40); ed.rotateY(yaw); ed.translate(p.x + ox * 0.72, py + 1.13, p.z + oz * 0.72); parts.push(paint(ed, 0xf2c230));
+    const rf = new THREE.BoxGeometry(4.2, 0.25, 14); rf.rotateY(yaw); rf.translate(p.x + ox * 1.05, py + 4.3, p.z + oz * 1.05); parts.push(paint(rf, 0xb8482e));
+    for (const t of [-6, 6]) { const c = new THREE.CylinderGeometry(0.15, 0.15, 3.2, 6); c.translate(p.x + ox * 1.15 + dx * t, py + 2.7, p.z + oz * 1.15 + dz * t); parts.push(paint(c, 0x3a3a40)); }
+    const bench = new THREE.BoxGeometry(0.6, 0.45, 3); bench.rotateY(yaw); bench.translate(p.x + ox * 1.2, py + 1.33, p.z + oz * 1.2); parts.push(paint(bench, 0x7a5232));
+    st.platform = { x: p.x + ox, z: p.z + oz, yaw, y: py + 1.1 };
   }
+  R.platform = R.stations[0].platform;
   const em = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })),
     patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { rim: 0.3 }));
   em.receiveShadow = true; em.castShadow = true; group.add(em);
@@ -108,18 +126,18 @@ export function buildRailway(R, W, geos, mat) {
     e.set(pitch, yaw, 0, 'YXZ'); q.setFromEuler(e); m.matrix.compose(v1, q, one);
   });
   place();
-  // the train slows into the station, waits, then sets off again
-  const stS = (() => { let best = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.hypot(pts[i].x - R.station.x, pts[i].z - R.station.z); if (d < bd) { bd = d; best = i; } } return best / n * total + CAR * 1.5; })();
+  // the train slows into each station, waits while people get on and off, then sets off again
+  const stops = R.stations.map((st) => st.s + CAR * 1.5);
   let wait = 0;
   function update(dt) {
     if (!cars.length) return;
-    const toSt = ((stS - s) % total + total) % total;
-    if (wait > 0) { wait -= dt; speed = 0; if (wait <= 0) s += 0.5; }
+    const toSt = Math.min(...stops.map((ss) => ((ss - s) % total + total) % total));
+    if (wait > 0) { wait -= dt; speed = 0; if (wait <= 0) s += 0.6; }
     else {
       const target = toSt < 60 ? Math.max(1.2, toSt * 0.18) : 11;
       speed += Math.sign(target - speed) * Math.min(Math.abs(target - speed), dt * 1.6);
       s += speed * dt;
-      if (toSt < 0.6 || toSt > total - 0.2) { wait = 12; }
+      if (toSt < 0.6) wait = 10;
     }
     place();
   }

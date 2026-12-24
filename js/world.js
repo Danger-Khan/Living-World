@@ -185,7 +185,7 @@ export function buildTerrain(W, seg) {
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
-  const biome = new Float32Array(pos.count * 4), extra = new Float32Array(pos.count * 4);
+  const biome = new Float32Array(pos.count * 4), extra = new Float32Array(pos.count * 4), bank = new Float32Array(pos.count);
   for (let k = 0; k < pos.count; k++) {
     const x = pos.getX(k), z = pos.getZ(k);
     const i = Math.round((x + HALF) / step), j = Math.round((z + HALF) / step);
@@ -207,9 +207,12 @@ export function buildTerrain(W, seg) {
     const wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d);
     const waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
     extra.set([m.village, ao, wet, waterY], k * 4);
+    // the river's floodplain: pale dusty ground out to about 50 m from the water
+    bank[k] = smoothstep(ri.width * 0.5 + 55, ri.width * 0.5 + 8, ri.d) * (1 - m.city) * (1 - m.village) * (1 - Math.min(1, m.mtn * 1.6));
   }
   geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4));
   geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 4));
+  geo.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
   geo.computeVertexNormals();
 
   // height texture for the water shader (shore foam, depth colour)
@@ -243,16 +246,16 @@ function terrainShader(mat) {
     sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform; sh.uniforms.uNoGrid = noGridUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aBiome; attribute vec4 aExtra; varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;`)
+attribute vec4 aBiome; attribute vec4 aExtra; attribute float aBank; varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vBiome=aBiome; vExtra=aExtra; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=normalize(mat3(modelMatrix)*objectNormal);`);
+vBiome=aBiome; vExtra=aExtra; vBank=aBank; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=normalize(mat3(modelMatrix)*objectNormal);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 ${NOISE}
 uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal, uFxRough, uFxAO, uFxCaustics, uLampGlow, uNight;
 uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;
 uniform vec3 uLamps[48]; uniform vec2 uParks[6]; uniform vec4 uNoGrid;
-varying vec4 vBiome; varying vec4 vExtra; varying vec3 vW; varying vec3 vNW;
+varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;
 float roadMask(vec2 p, out float side, out float mark){
   if (p.x > uNoGrid.x && p.x < uNoGrid.y && p.y > uNoGrid.z && p.y < uNoGrid.w) { side = 0.0; mark = 0.0; return 0.0; }
   vec2 q = (p - vec2(${CITY.x0.toFixed(1)}, ${CITY.z0.toFixed(1)})) / ${CITY.cell.toFixed(1)};
@@ -303,7 +306,7 @@ float farmField(vec2 p, out vec3 col, out float rough){
     // Cholistan sand: pale ochre, lighter on dune crests, with wind ripples
     float rip = sin(dot(wp.xz, vec2(0.9, 0.35)) * 3.0 + n1 * 3.0);
     vec3 bc = mix(vec3(0.72,0.55,0.34), vec3(0.88,0.74,0.52), clamp(0.5 + 0.08*(wp.y-12.0) + 0.15*rip, 0.0, 1.0));
-    col = mix(col, bc * (0.9+0.2*n2), barren);
+    col = mix(col, bc * (0.95+0.05*n2+0.05*n3), barren);
   }
   // village lanes
   float laneV = 0.0;
@@ -321,6 +324,17 @@ float farmField(vec2 p, out vec3 col, out float rough){
       sat = mix(sat, tg, clamp(1.0 - farm * 1.6, 0.0, 1.0) * (1.0 - laneV * 0.9) * 0.85);
       col = mix(col, sat, toy);
     }
+  }
+  // river floodplain: pale tan dust in broad soft patches (no fine grain), worn footpaths
+  // and faint tyre tracks winding across it, as on the winter river flats
+  if (vBank > 0.01) {
+    float fb = vBank * (1.0 - 0.75 * farm * smoothstep(0.6, 0.2, vBank));
+    float mott = fbm2l(wp.xz * 0.012) * 0.5 + 0.5;
+    vec3 dust = mix(vec3(0.27, 0.22, 0.155), vec3(0.40, 0.335, 0.245), mott) * (0.96 + 0.05 * n3); // linear colour, sRGB about #9c8f7a to #aea18c
+    dust = mix(dust, vec3(0.30, 0.26, 0.16), smoothstep(0.55, 0.8, fbm2l(wp.xz * 0.05 + 7.0) * 0.5 + 0.5) * 0.5); // dry grass patches
+    float path = smoothstep(0.035, 0.0, abs(snoise(wp.xz * vec2(0.010, 0.016) + 3.0))) + smoothstep(0.02, 0.0, abs(snoise(wp.zx * vec2(0.008, 0.02) - 5.0)));
+    dust = mix(dust, vec3(0.46, 0.41, 0.33), clamp(path, 0.0, 1.0) * 0.7);
+    col = mix(col, dust, fb); rgh = mix(rgh, 0.97, fb);
   }
   // city: asphalt, sidewalks, concrete
   float roadSide = 0.0, roadMark = 0.0, road = 0.0;
@@ -340,14 +354,14 @@ float farmField(vec2 p, out vec3 col, out float rough){
   // strata and boulders instead of long vertical streaks; lighter stone so cliffs are not black
   vec2 face = abs(vNW.x) > abs(vNW.z) ? wp.zy : wp.xy;
   float rn1 = mix(n1, fbm2l(face*0.05)*nz, slope), rn2 = mix(n2, snoise(face*vec2(0.25, 0.9))*nz, slope);
-  vec3 rock = mix(vec3(0.44,0.41,0.37), vec3(0.62,0.58,0.52), 0.5+0.5*rn1) * (0.85+0.3*rn2);
+  vec3 rock = mix(vec3(0.50,0.47,0.42), vec3(0.64,0.60,0.54), 0.5+0.5*rn1) * (0.9+0.2*rn2);
   float rockF = smoothstep(0.32, 0.55, slope + n1*0.05) * (1.0 - city);
   col = mix(col, rock, rockF);
   float snow = smoothstep(uSnowLine - 6.0, uSnowLine + 6.0, wp.y + n1*14.0) * (1.0 - smoothstep(0.55, 0.8, slope));
   col = mix(col, vec3(0.92,0.94,0.98) * (0.94 + 0.06*n1), snow);
   // beaches
   float beach = smoothstep(2.9, 2.2, wp.y + n1*0.4) * (1.0 - city) * (1.0 - smoothstep(0.1, 0.5, vExtra.z)) * (1.0 - smoothstep(0.35, 0.6, slope));
-  col = mix(col, vec3(0.80,0.71,0.52)*(0.92+0.1*n2) * (1.0 + 0.04*sin(wp.x*0.9 + n1*6.0)), beach); // sand with wind ripples
+  col = mix(col, vec3(0.80,0.71,0.52)*(0.97+0.04*n3+0.02*n2) * (1.0 + 0.03*sin(wp.x*0.9 + n1*6.0)), beach); // sand with soft wind ripples, no grain
   rgh = mix(rgh, 0.95, beach);
   // wet river banks and wet ground in rain
   float wet = max(vExtra.z, beach * smoothstep(1.4, 0.5, wp.y));
@@ -370,7 +384,8 @@ float farmField(vec2 p, out vec3 col, out float rough){
     float e = 0.15;
     bool steep = vNW.y < 0.6; // cliffs: bumps from the face itself, so they don't smear into vertical streaks
     vec2 p = steep ? (abs(vNW.x) > abs(vNW.z) ? vW.zy : vW.xy) : vW.xz;
-    float amp = (0.08 + 0.35*barren + 0.3*rockF + 0.05*road) * (steep ? 0.6 : 1.0);
+    // gentle on sand (no grainy blotches), fading out with distance so far ground stays calm
+    float amp = (0.06 + 0.1*barren + 0.3*rockF + 0.05*road) * (steep ? 0.6 : 1.0) * (1.0 - 0.7*beach) * (1.0 - 0.7*snow) * smoothstep(170.0, 25.0, length(vW - cameraPosition));
     float hC = snoise(p*2.2);
     float hX = snoise((p+vec2(e,0.0))*2.2);
     float hZ = snoise((p+vec2(0.0,e))*2.2);

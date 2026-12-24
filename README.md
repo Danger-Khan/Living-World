@@ -146,7 +146,7 @@ natural. The lighthouse stands on a rubble-mound breakwater. The river has the s
 starts on land and stops at the coast. Cliff faces take their rock pattern from the face itself,
 so they read as grey stone rather than dark streaks.
 
-## Models from OpenSCAD code (62 models, each with an STL)
+## Models from OpenSCAD code (80 models, each with an STL)
 
 Every prop, farm building, facility, vehicle, person and animal in `models/scad/` is OpenSCAD code:
 `farm.scad` (barn, silo, greenhouse, windmill, market stall, four raised crop beds with single
@@ -172,6 +172,57 @@ beds, hen coops with chickens, wells, benches, motorbikes and bicycles sit besid
 houses. Everything placed is in the collision grid, so people and animals walk round it. The
 moving people, animals and traffic still use their animated bodies; the OpenSCAD versions of
 them are in the gallery and as STL files.
+
+## Imaad's own models in the world
+
+These OpenSCAD models are Imaad's designs, kept as he wrote them (only scaled to metres, coloured with
+the library's `P()` parts, and joined where a part floated): `trees.scad` (pine, round, palm,
+low-poly), `train.scad` (locomotive, coach, wagon, straight track), `helicopter.scad`,
+`dolphin.scad`, `tractor.scad` (cab tractor), `bicycle.scad`, `fishing_boat.scad`,
+`cargo_ship.scad` and `star_container.scad`. Each has its STL in `models/stl/` and shows in
+`models.html`.
+
+- **Trees:** palms along the beach and seafront, pines through the forest and up the hills,
+  round and low-poly trees in the groves round the village and farms (`js/vegetation.js`).
+- **Railway** (`js/railway.js`): a 1.6 km closed loop that wanders (not a circle or an ellipse)
+  through four stations: City, Mountain, Desert and Port. The track is `track_straight` bent piece
+  by piece along the curve, so the rails run on without gaps; it rides on a ballast bank, crosses
+  the river twice on bridges with piers and railings, and each station has a platform, a shelter
+  and a sign. The train (locomotive and three cars) slows into each station, waits, and sets off.
+- **Sea** (`js/fleet.js`): five fishing boats, each on its own wandering loop over open water; the
+  cargo ship sails out from the quay, round the bay and back to dock; old boats lie on the beach; a
+  pod of dolphins swims offshore and leaps now and then; star containers sit on the port stacks.
+- **Air:** the helicopter flies a slow loop over the city with its main and tail rotors turning;
+  a helipad sits on the hospital roof.
+
+## How many things move: `js/caps.js`
+
+Every moving thing is capped in one place: 200 people, 100 animals, 25 birds, 5 dolphins, 5 cars,
+3 buses, 2 trucks, 5 rickshaws, 1 tractor, 10 bicycles, 10 motorbikes, 5 small boats, 1 large ship,
+1 helicopter, and a train of a locomotive and 3 cars. Change a number there and every system
+follows. Trees, buildings and crops are not capped.
+
+## River flats
+
+The river's banks look like the winter river flats near the city: a pale dusty floodplain in broad
+soft patches, worn footpaths and faint tracks winding across it, dry kans reed in loose clumps that
+thicken into a dense belt along the water, a few dark shrubs, and small pink and white stones.
+
+## Smoke test
+
+`tests/smoke.mjs` loads the site in a headless browser and checks that it starts with no errors,
+that every moving thing keeps to its cap, that the railway has its four stations and the train its
+cars, that the OpenSCAD models load, that no real place names show, and that frames render and the
+helicopter moves.
+
+```
+python3 -m http.server 8811                                  # in the site folder
+npm i -D playwright && npx playwright install chromium       # once
+node tests/smoke.mjs                                         # or: node tests/smoke.mjs <url>
+```
+
+It prints PASS or FAIL for each check and exits with 1 if anything fails. `SHOTS=<folder>` saves a
+screenshot; `CHROME=<path>` uses a browser you already have.
 
 ## Buildings from the map's tags
 
@@ -221,7 +272,7 @@ To rebuild the kit: `pip install bpy` (Blender as a Python module, version 5.3 w
 - Cheaper terrain shader (fewer noise calls), lamp glow only near towns, PCF shadows, and no shadows from small birds and frogs.
 - The top bar shows the current frame rate.
 
-## Peshawar time, seasons and weather
+## Local time, seasons and weather
 
 - **Time:** Pakistan Standard Time (UTC+5). Live by default, or fast-forward, or pick any hour and day.
 - **Sun and moon:** real positions for Peshawar (34.0151 N, 71.5249 E), with moon phase, so sunrise, sunset and day length match the date.

@@ -129,6 +129,25 @@ function shrub(r) {
   for (let i = 0; i < 3; i++) { const g = new THREE.IcosahedronGeometry(0.6 + r() * 0.6, 1); g.translate((r() - 0.5) * 1.2, 0.4 + r() * 0.3, (r() - 0.5) * 1.2); parts.push(part(g, [0.32, 0.3, 0.22], 0.75)); }
   return mergeGeometries(parts);
 }
+// kans / sarkanda reed clump of the winter river flats: a fan of straw-coloured stems,
+// a few with pale feathery plumes; darker at the base where last year's stems lie
+function reed(r) {
+  const parts = [], n = 22 + Math.floor(r() * 8);
+  for (let i = 0; i < n; i++) {
+    const h = 0.9 + r() * 1.3, a = r() * Math.PI * 2, lean = 0.05 + r() * 0.3, rr = Math.sqrt(r()) * 0.32;
+    const g = new THREE.CylinderGeometry(0.006, 0.032, h, 3); g.translate(0, h / 2, 0); g.rotateZ(lean); g.rotateY(a); g.translate(Math.cos(a) * rr, 0, Math.sin(a) * rr);
+    const t = 0.7 + r() * 0.35; parts.push(part(g, [0.56 * t, 0.42 * t, 0.24 * t], 0)); // straw, linear colour
+    if (i % 3 === 0) { const p = new THREE.SphereGeometry(0.07, 4, 3); p.scale(0.7, 3.4, 0.7); p.translate(0, h + 0.14, 0); p.rotateZ(lean); p.rotateY(a); p.translate(Math.cos(a) * rr, 0, Math.sin(a) * rr); parts.push(part(p, [0.58, 0.5, 0.38], 0)); }
+  }
+  const base = new THREE.ConeGeometry(0.42, 0.5, 6); base.translate(0, 0.22, 0); parts.push(part(base, [0.24, 0.17, 0.09], 0));
+  return mergeGeometries(parts);
+}
+// a few small pink and white river stones lying together
+function pebbles(r) {
+  const parts = [];
+  for (let i = 0; i < 4; i++) { const g = new THREE.IcosahedronGeometry(0.06 + r() * 0.09, 0); g.scale(1, 0.55, 0.8 + r() * 0.4); g.translate((r() - 0.5) * 0.9, 0.02, (r() - 0.5) * 0.9); const pk = r() < 0.5; parts.push(part(g, pk ? [0.55, 0.28, 0.22] : [0.62, 0.6, 0.55], 0)); }
+  return mergeGeometries(parts);
+}
 function rock(r) {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.attributes.position;
@@ -153,12 +172,15 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     // Imaad's OpenSCAD trees (models/scad/trees.scad): drawn with a simple stand-in until the models load
     scadPalm: { make: palm, n: 1, morph: 0.2, toy: true, scad: 'tree_palm' }, scadPine: { make: toyPine, n: 1, morph: 0.2, toy: true, scad: 'tree_pine' },
     scadRound: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_round' }, scadLow: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 1, morph: 0.2, toy: true, scad: 'tree_lowpoly' },
+    reed: { make: reed, n: 4, morph: 0, toy: true, matte: true }, pebbles: { make: pebbles, n: 3, morph: 0, toy: true, matte: true },
     dead: { make: deadTree, n: 2, morph: 0 }, palm: { make: palm, n: 2, morph: 0.3 }, shrub: { make: shrub, n: 3, morph: 1.2 }, rock: { make: rock, n: 3, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
     const K = kinds[k];
     K.geos = Array.from({ length: K.n }, () => K.make(r));
-    K.mat = K.toy
+    K.mat = K.matte
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wind: true, sss: 0.15, rim: 0.25, morph: K.morph })
+      : K.toy
       ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, rim: 0.7, morph: K.morph })
       : patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
         { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
@@ -195,7 +217,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     // holm oak low down, deodar and chilgoza pine above, then blue pine, spruce and fir,
     // birch at the tree line, and juniper scattered through all of it
     if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(r() < 0.3 ? 'scadPine' : gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
-    if (m.mtn > 0.4 && slope > 0.35 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
+    if (m.mtn > 0.4 && slope > 0.35 && !snow && y < 70 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
     if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place('dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
     if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.04 * clump * 1.6) { // storybook trees, gathered in groves
       if (m.farm > 0.6 && m.village < 0.3 && r() < 0.7) continue;    // mostly on field edges, not in the crop
@@ -203,10 +225,25 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
       const k2 = kind === 'toyGreen' ? 'scadRound' : kind === 'toyPine' ? 'scadLow' : kind; place(r() < 0.25 ? (r() < 0.5 ? 'scadRound' : 'scadLow') : k2, x, z, (k2.startsWith('scad') ? 0.75 : 0.9) + r() * 0.45, 1); continue;
     }
   }
-  // trees line the river banks and canals
+  // the river flats, as on the Kabul river near the city in winter: a dense belt of dry kans
+  // reed along the water, thinning into loose clumps across a pale dusty floodplain, a few dark
+  // shrubs among them, scattered pink and white stones, and only the odd tree
   for (let i = 0; i < W.river.pts.length; i += 1) {
     const p = W.river.pts[i]; const t = W.river.cum[i] / W.river.total; const wd = W.river.widthAt(t) * 0.5;
-    for (const side of [-1, 1]) if (r() < 0.6 * dens) place(r() < 0.45 ? 'willow' : r() < 0.6 ? 'poplar' : 'broad', p[0] + side * (wd + 4 + r() * 6), p[1] + (r() - 0.5) * 8, 0.8 + r() * 0.5, 1);
+    const q = W.river.pts[Math.min(i + 1, W.river.pts.length - 1)], p0 = W.river.pts[Math.max(i - 1, 0)];
+    let dx = q[0] - p0[0], dz = q[1] - p0[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    for (const side of [-1, 1]) {
+      if (r() < 0.12 * dens) place(r() < 0.5 ? 'willow' : 'poplar', p[0] + side * dz * (wd + 8 + r() * 20), p[1] - side * dx * (wd + 8 + r() * 20), 0.8 + r() * 0.5, 1);
+      for (let k = 0; k < 10; k++) {
+        const off = wd + 1.5 + Math.pow(r(), 1.6) * 46, along = (r() - 0.5) * 5;
+        const x = p[0] + side * dz * off + dx * along, z = p[1] - side * dx * off + dz * along;
+        const m = W.masks(x, z); if (m.city > 0.2 || m.village > 0.3 || m.mtn > 0.5 || (m.farm > 0.5 && off > wd + 14)) continue;
+        const patch = 0.5 + 0.5 * W.N.noise(x * 0.06 + 3, z * 0.06 - 8);           // drifts of reed, not an even spread
+        const keep = off < wd + 12 ? 0.95 : patch > 0.58 ? 0.55 : 0.07;
+        if (r() < keep * dens) place(r() < 0.08 ? 'shrub' : 'reed', x, z, 0.7 + r() * 0.6, 1);
+        if (r() < 0.25 * dens) place('pebbles', x + (r() - 0.5) * 6, z + (r() - 0.5) * 6, 0.8 + r() * 0.6, 1);
+      }
+    }
   }
   // palms along the back of the beach
   for (const sp of ctx.sand || []) if (sp[2] > 20 && r() < 0.25) place('scadPalm', sp[0], sp[1], 0.75 + r() * 0.35, 1);
