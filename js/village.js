@@ -24,6 +24,10 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   // it is laid out, with houses built along the lanes facing them. OpenStreetMap has no houses
   // mapped in the village, so the houses are placed along the real lanes, and where the map has
   // no lanes the gaps are filled with houses of our own.
+  // the two roads from the city run into the village: nothing is built on them or right beside them
+  const roadSegs = []; for (const R of app.outerRoads || []) for (let i = 1; i < R.length; i++) roadSegs.push([R[i - 1][0], R[i - 1][2], R[i][0], R[i][2]]);
+  const roadDist = (x, z) => { let best = 1e9; for (const [ax, az, bx, bz] of roadSegs) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = Math.max(0, Math.min(1, u)); best = Math.min(best, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return best; };
+  const ROAD_HALF = 4;
   const cands = [], laneGeo = [], lanePts = [], mapInfo = { scale: 0, outline: false, laneM: 0, alongLanes: 0, filled: 0 };
   if (osm && osm.roads.length) {
     const segs = []; for (const rd of osm.roads) for (let i = 1; i < rd.p.length; i++) segs.push([rd.p[i - 1], rd.p[i]]);
@@ -51,6 +55,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
           const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
           if (Math.hypot(x0 - VILLAGE.x, z0 - VILLAGE.z) > VILLAGE.r - 2) continue;
           const ri = W.riverInfo(x0, z0); if (ri.d < ri.width * 0.5 + 2) continue;
+          if (roadDist((x0 + x1) / 2, (z0 + z1) / 2) < ROAD_HALF + 0.4) continue; // the lane stops at the road's edge and joins it there
           const sl = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / sl, uz = (z1 - z0) / sl;
           const g = new THREE.PlaneGeometry(3.2, sl + 0.6); g.rotateX(-Math.PI / 2); g.rotateY(Math.atan2(ux, uz)); g.translate((x0 + x1) / 2, Math.max(W.h(x0, z0), W.h(x1, z1)) + 0.3, (z0 + z1) / 2);
           laneGeo.push(colored(g, C(0x9a7c58))); lanePts.push([(x0 + x1) / 2, (z0 + z1) / 2]); mapInfo.laneM += sl;
@@ -143,15 +148,19 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; }
     if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r - 4) continue;
     if (reserved.some(([rx, rz, rr]) => Math.hypot(x - rx, z - rz) < rr + 6)) continue;
-    const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 10) continue;
     const w = 6 + r() * 4, d = 6 + r() * 3;
     const gap = ryLane !== null ? 2.5 : 5;
-    if (lanePts.some((p) => Math.hypot(p[0] - x, p[1] - z) < Math.max(w, d) / 2 + 2.2)) continue; // never on a lane
+    if (lanePts.some((p) => Math.hypot(p[0] - x, p[1] - z) < Math.hypot(w, d) / 2 + 1.9)) continue; // never on a lane
     // house plus its courtyard, as a circle round the middle of both, so turned houses never touch
     const reach = (hw, hd) => Math.hypot(hw, hd + 7.5) / 2;
+    const ry = ryLane ?? Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
+    { // the house with its courtyard stays clear of the roads (with a verge) and back from the river bank
+      const ry0 = ry, cx = x + Math.sin(ry0) * 3.7, cz = z + Math.cos(ry0) * 3.7, rr = reach(w, d) + (ryLane === null ? 1.5 : 0);
+      if (roadDist(cx, cz) < ROAD_HALF + rr + 2) continue;
+      const ri = W.riverInfo(cx, cz); if (ri.d < ri.width * 0.5 + rr + 6) continue;
+    }
     if (houses.some((h) => Math.hypot((h.x + Math.sin(h.ry) * 3.7) - x, (h.z + Math.cos(h.ry) * 3.7) - z) < reach(h.w, h.d) + reach(w, d) + gap - 3)) continue;
     const y = Math.min(W.h(x - w / 2, z - d / 2), W.h(x + w / 2, z + d / 2), W.h(x, z)) - 0.3;
-    const ry = ryLane ?? Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
     const c = C(mud[Math.floor(r() * mud.length)]).multiplyScalar(0.85 + r() * 0.3);
     const storeys = r() < 0.25 ? 2 : 1, hh = 3.2 * storeys;
     const fx = Math.sin(ry), fz = Math.cos(ry);
@@ -210,5 +219,5 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   for (const [x, z] of [[mx - 6, mz + 8], [hx, hz + 8]]) { const p = new THREE.PointLight(0xff9a50, 0, 28, 1.6); p.position.set(x, W.h(x, z) + 3.5, z); group.add(p); pl.push(p); }
   function setNight(n) { glowMat.emissiveIntensity = 0.1 + n * 5; pl.forEach((p) => p.intensity = n * 60); }
   const laneFoot = lanePts.map((p) => [p[0], p[1], 2.4, 2.4]);
-  return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit, mapInfo };
+  return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit, mapInfo, lanePts };
 }

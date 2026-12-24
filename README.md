@@ -177,10 +177,12 @@ them are in the gallery and as STL files.
 
 The village is built from the whole of the village's mapped outline in OpenStreetMap (its
 residential area, about 850 by 800 m), fitted at about a quarter of its real size into a circle
-112 m across the middle of the farms. Every mapped lane inside it is laid out (806 m of lane in the
-world), and houses stand along the lanes, facing them. OpenStreetMap has no houses mapped in the
-village, so the houses are placed by the code: 44 along the real lanes and 26 more filling the parts
-where the map has no lanes. The fields ring the village. The map data covers a 3 km square round
+of radius 112 m in the middle of the farms (scale 0.237). Every mapped lane in that circle is laid
+out: about 3.2 km of real lanes, 748 m in the world (1.6 km of the real lanes lie inside the outline
+itself, the rest just round it). The lanes stop at the edge of the two roads from the city and join
+them there. Houses stand along the lanes, facing them, and keep clear of the roads, the river bank
+and the railway. OpenStreetMap has no houses mapped in the village, so the houses are placed by the
+code: 38 along the real lanes and 23 more filling the parts where the map has no lanes. The fields ring the village. The map data covers a 3 km square round
 the village (`Fetch map data` with `only = jhagra` and `jhagra_half_m = 1500`).
 
 ## Imaad's own models in the world

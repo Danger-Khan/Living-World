@@ -41,7 +41,18 @@ if (ready) {
     const boats = a.fleet.movers.filter((v) => v.m.geometry && !v.dock).length, large = a.fleet.movers.filter((v) => v.dock).length;
     const labels = [...document.querySelectorAll('#labelsLayer .lbl')].map((d) => d.textContent).join(' ') + ' ' + document.title + ' ' + document.querySelector('.brand')?.textContent;
     const vm = a.village.mapInfo || {};
-    return { vm, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // every house (with its courtyard) against the roads, the village lanes, the river and the railway
+    const segD = (x, z, P) => { let b = 1e9; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = Math.max(0, Math.min(1, u)); b = Math.min(b, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return b; };
+    const roads = (a.outerRoads || []).map((R) => R.map((p) => [p[0], p[2]])), rail = a.rail.pts.map((p) => [p.x, p.z]);
+    const clash = { road: 0, lane: 0, river: 0, rail: 0 };
+    for (const h of a.village.houses) {
+      const body = Math.hypot(h.w, h.d) / 2, cx = h.x + Math.sin(h.ry) * 3.7, cz = h.z + Math.cos(h.ry) * 3.7, all = Math.hypot(h.w, h.d + 7.5) / 2;
+      if (roads.some((R) => segD(cx, cz, R) < all + 4)) clash.road++;
+      if ((a.village.lanePts || []).some((p) => Math.hypot(p[0] - h.x, p[1] - h.z) < body + 1.6 - 0.3)) clash.lane++;
+      const ri = a.W.riverInfo(cx, cz); if (ri.d < ri.width * 0.5 + all) clash.river++;
+      if (segD(cx, cz, rail) < all + 4.2) clash.rail++;
+    }
+    return { vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -59,14 +70,15 @@ if (ready) {
   check('railway loop with four stations', s.stations.length === 4, `${s.railLen} m; ${s.stations.join(', ')}`);
   check('OpenSCAD trees and props loaded', s.scadTrees > 0 && s.propCount > 0, `${s.scadTrees} trees, ${s.propCount} props`);
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
+  check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));
   check('renders frames', fps > 0.5, `${fps.toFixed(1)} fps here (headless, software GPU)`);
   // the train and the helicopter move
-  const pos = () => page.evaluate(() => [window.__app.railway.cars[0].matrix.elements[12], window.__app.fleet.heli[0]?.g.position.x]);
+  const pos = () => page.evaluate(() => { const h = window.__app.fleet.heli[0]?.g.position; return [window.__app.railway.cars[0].matrix.elements[12], h ? h.x : NaN, h ? h.z : NaN]; });
   const p1 = await pos(); await page.waitForTimeout(3000); const p2 = await pos();
-  check('helicopter moves', Math.abs(p2[1] - p1[1]) > 0.1, '');
+  check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m in 3 s`);
   check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m in 3 s`);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: process.env.SHOTS + '/smoke-overview.png', timeout: 240000 }); }
 }
