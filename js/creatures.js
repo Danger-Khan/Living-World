@@ -44,7 +44,7 @@ const SPECIES = {
   markhor: { rig: 'quad', L: 1.35, Wd: 0.42, H: 0.62, leg: 0.72, head: [0.18, 0.24, 0.34], neck: 0.38, horns: 'helix', ruff: true, colors: [0x9a8a76, 0xa89a84, 0x8a7a68], size: [0.9, 1.1] },
   chital: { rig: 'quad', L: 1.3, Wd: 0.4, H: 0.52, leg: 0.8, head: [0.17, 0.2, 0.34], neck: 0.42, horns: 'antler', spots: true, colors: [0xb3632e, 0xa8592a, 0xbe6e35], size: [0.85, 1.1] },
   human: { rig: 'biped', colors: [0xf2efe6, 0xd9d2c0, 0x9aa3a8, 0x6d7f8f, 0x8a6e52, 0x2f3b45, 0x5b6b4a, 0xc7b79a, 0x7b2d3a, 0x2d5a7b, 0xb84a6a], size: [0.88, 1.06] },
-  starling: { rig: 'bird', body: [0.07, 0.07, 0.2], span: 0.19, colors: [0x1a1a22, 0x22202a, 0x2a2630], flap: 12, size: [2.0, 2.4] },
+  starling: { rig: 'bird', body: [0.07, 0.07, 0.2], span: 0.19, colors: [0x2d3a34, 0x3a3444, 0x33403a], flap: 12, size: [1.15, 1.35] },
   gull: { rig: 'bird', body: [0.13, 0.13, 0.38], span: 0.5, colors: [0xf4f4f4, 0xeaeaea], wingCol: 0xb9c0c8, flap: 3.2, size: [1, 1.15] },
   black_kite: { rig: 'bird', body: [0.15, 0.15, 0.5], span: 0.75, colors: [0x4a3626, 0x5a4230], flap: 2.2, size: [1, 1.15] },
   flying_fox: { rig: 'bird', body: [0.12, 0.12, 0.28], span: 0.65, colors: [0x2a1e18, 0x3a2a1e], wingCol: 0x1a1410, flap: 4, bat: true, size: [0.9, 1.1] },

@@ -84,6 +84,24 @@ function broadleaf(r, big = false) {
   }
   return mergeGeometries(parts);
 }
+// Storybook trees for the village and farms: a short trunk under a cluster of round, smooth
+// puffs in one clear colour (green, blossom pink or autumn orange), or a stack of rounded cones.
+function toyTree(r, crown) {
+  const h = 1.6 + r() * 0.8, parts = [part(new THREE.CylinderGeometry(0.22, 0.32, h, 8).translate(0, h / 2, 0), [0.45, 0.3, 0.2], 0)];
+  const n = 4 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const s = 1.1 + r() * 0.7, a = i / n * Math.PI * 2 + r();
+    const g = new THREE.IcosahedronGeometry(s, 3); const rad = i === 0 ? 0 : 1.0 + r() * 0.4;
+    g.translate(Math.cos(a) * rad, h + 1.2 + (i === 0 ? 0.9 : r() * 0.6), Math.sin(a) * rad);
+    const k = 0.9 + r() * 0.2; parts.push(part(g, [crown[0] * k, crown[1] * k, crown[2] * k], 0.6));
+  }
+  return mergeGeometries(parts);
+}
+function toyPine(r) {
+  const parts = [part(new THREE.CylinderGeometry(0.18, 0.26, 1.2, 8).translate(0, 0.6, 0), [0.45, 0.3, 0.2], 0)];
+  for (let i = 0; i < 3; i++) { const g = new THREE.ConeGeometry(1.8 - i * 0.45, 1.7, 10); g.translate(0, 1.6 + i * 1.05, 0); parts.push(part(g, [0.16, 0.45, 0.28], 0.6)); }
+  return mergeGeometries(parts);
+}
 function poplar(r) { // tall narrow trees lining fields and canals
   const h = 10 + r() * 6;
   const crown = new THREE.IcosahedronGeometry(1.5, 1); crown.scale(1, h * 0.3, 1); crown.translate(0, h * 0.62, 0);
@@ -130,13 +148,17 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     fir: { make: (rr) => conifer(rr, SPECIES.fir), n: 3, morph: 0.6 }, deodar: { make: (rr) => conifer(rr, SPECIES.deodar), n: 3, morph: 0.7 },
     chilgoza: { make: (rr) => conifer(rr, SPECIES.chilgoza), n: 2, morph: 0.8 }, birch: { make: birch, n: 2, morph: 0.7 }, juniper: { make: juniper, n: 2, morph: 1.0 },
     willow: { make: willow, n: 2, morph: 0.6 },
+    toyGreen: { make: (rr) => toyTree(rr, [0.36, 0.68, 0.22]), n: 3, morph: 0.3, toy: true }, toyPink: { make: (rr) => toyTree(rr, [0.98, 0.70, 0.80]), n: 2, morph: 0.3, toy: true },
+    toyOrange: { make: (rr) => toyTree(rr, [0.98, 0.58, 0.18]), n: 2, morph: 0.3, toy: true }, toyPine: { make: toyPine, n: 2, morph: 0.2, toy: true },
     dead: { make: deadTree, n: 2, morph: 0 }, palm: { make: palm, n: 2, morph: 0.3 }, shrub: { make: shrub, n: 3, morph: 1.2 }, rock: { make: rock, n: 3, morph: 1.4, rock: true },
   };
   for (const k in kinds) {
     const K = kinds[k];
     K.geos = Array.from({ length: K.n }, () => K.make(r));
-    K.mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
-      { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
+    K.mat = K.toy
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, rim: 0.7, morph: K.morph })
+      : patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
+        { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
     K.items = [];
   }
   const avoid = [...(ctx.footprints || [])];
@@ -172,7 +194,11 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     if ((m.forest > 0.5 || (m.mtn > 0.4 && !snow && slope < 0.8)) && r() < (m.forest > 0.5 ? 0.55 : 0.1) * clump && y < 78 + W.N.noise(x * 0.03, z * 0.03) * 10) { place(gbSpecies(y, r), x, z, 0.75 + r() * 0.5, 0.85 + r() * 0.3); continue; }
     if (m.mtn > 0.4 && slope > 0.35 && r() < 0.05) { place('rock', x, z, 1.5 + r() * 4, 1); continue; }
     if (m.barren > 0.5) { const q = r(); /* Cholistan: phog and lana shrubs on the sand, a few karir and jand trees, almost no rock */ if (q < 0.008) place('dead', x, z, 0.6 + r() * 0.5, 1); else if (q < 0.06) place('shrub', x, z, 0.45 + r() * 0.6, 0.8 + r() * 0.3); else if (q < 0.063) place('rock', x, z, 0.8 + r() * 1.5, 1); continue; }
-    if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.012) { place(r() < 0.45 ? 'poplar' : (r() < 0.35 ? 'chinar' : 'broad'), x, z, 0.8 + r() * 0.5, 1); continue; }
+    if ((m.farm > 0.3 || m.village > 0.3) && r() < 0.04 * clump * 1.6) { // storybook trees, gathered in groves
+      if (m.farm > 0.6 && m.village < 0.3 && r() < 0.7) continue;    // mostly on field edges, not in the crop
+      const q2 = 0.5 + 0.5 * W.N.noise(x * 0.015 + 9, z * 0.015 - 3), kind = q2 < 0.5 ? 'toyGreen' : q2 < 0.62 ? 'toyPine' : q2 < 0.8 ? 'toyPink' : 'toyOrange';
+      place(r() < 0.25 ? 'toyGreen' : kind, x, z, 0.9 + r() * 0.5, 1); continue;
+    }
   }
   // trees line the river banks and canals
   for (let i = 0; i < W.river.pts.length; i += 1) {

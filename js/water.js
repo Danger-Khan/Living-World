@@ -46,12 +46,13 @@ void main(){
     refl = texture2DProj(tDiffuse, uv).rgb;
     if (uRiver > 0.5) refl = mix(refl, skyBase(R), clamp(vW.y/25.0, 0.0, 0.7));
   } else refl = skyBase(R) * 0.9;
+  if (any(isnan(refl)) || any(isinf(refl))) refl = skyBase(R) * 0.9; // a bad mirror pixel must never reach the screen (it spread as a black block through fog and bloom)
   refl *= 1.0 - rough*1.5;
   // 09 Fresnel: more mirror at grazing angles
   float F = 0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0);
   if (uFxRim < 0.5) F = 0.25;
   vec3 deep = vec3(0.004,0.025,0.045), shallow = vec3(0.02,0.16,0.17);
-  if (uRiver > 0.5) { deep = vec3(0.02,0.05,0.04); shallow = vec3(0.10,0.18,0.12); }
+  // the river uses the sea's colours, so the two read as one water where they meet
   float dayL = clamp(uSunI/3.0, 0.03, 1.0);
   vec3 body = mix(shallow, deep, clamp(depth/9.0, 0.0, 1.0)) * (0.25 + 0.75*dayL) * (uSunColor*0.5+0.5);
   vec3 col = mix(body, refl, F);
@@ -65,6 +66,7 @@ void main(){
   col = mix(col, vec3(0.9)*(0.3+0.7*dayL), clamp(foam, 0.0, 1.0)*0.75);
   float alpha = mix(0.55, 0.97, clamp(depth/4.0, 0.0, 1.0));
   alpha = max(alpha, F);
+  if (any(isnan(col))) col = vec3(0.02, 0.1, 0.12);
   gl_FragColor = vec4(col, alpha);
 }`;
 const WATER_VERT = `uniform mat4 textureMatrix; uniform mat4 uToSea; attribute vec2 aRiv; attribute float aSlope; varying vec4 vUv; varying vec3 vW; varying vec2 vRiv; varying float vSlope;
@@ -101,13 +103,17 @@ export function buildWater(W, scale) {
   sea.camera.layers.set(0); // the mirror camera skips layer 1 (creatures, rain, cars)
   // redraw the mirror image only on some frames; the water shader keeps using the last one
   const full = sea.onBeforeRender;
-  sea.onBeforeRender = function (renderer, scene, camera) { if (this.userData.skip) return; full.call(this, renderer, scene, camera); };
+  sea.onBeforeRender = function (renderer, scene, camera) { if (this.userData.skip) return; full.call(this, renderer, scene, camera); renderer.setRenderTarget(renderer.getRenderTarget()); }; // put the viewport back after the mirror pass
 
   // River ribbon following the path, its own flow direction and slope
-  const R = W.river, segs = R.pts.length;
+  const R = W.river; let segs = R.pts.length;
+  // stop the river where it reaches the sea, so it never lies on top of the sea as a strip
+  // and start it where its spring is on land (the first points lie past the island's edge, over the sea)
+  let i0 = 0; while (i0 < R.pts.length - 2 && (Math.max(Math.abs(R.pts[i0][0]), Math.abs(R.pts[i0][1])) > 320 || W.h(R.pts[i0][0], R.pts[i0][1]) < R.levelAt(R.cum[i0] / R.total) - 3)) i0++;
+  for (let i = i0 + 4; i < R.pts.length; i++) if (W.land(R.pts[i][0], R.pts[i][1]) < -1) { segs = i + 1; break; }
   const pos = [], riv = [], slope = [], idx = [];
-  for (let i = 0; i < segs; i++) {
-    const p = R.pts[i], q = R.pts[Math.min(segs - 1, i + 1)], o = R.pts[Math.max(0, i - 1)];
+  for (let i = i0; i < segs; i++) {
+    const p = R.pts[i], q = R.pts[Math.min(segs - 1, i + 1)], o = R.pts[Math.max(i0, i - 1)];
     let dx = q[0] - o[0], dz = q[1] - o[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const t = R.cum[i] / R.total, wdt = R.widthAt(t) * 0.5 + 2.5, lv = R.levelAt(t);
     const t2 = R.cum[Math.min(segs - 1, i + 1)] / R.total;
@@ -117,7 +123,7 @@ export function buildWater(W, scale) {
       riv.push(side * wdt * 0.5, R.cum[i] * 0.25);
       slope.push(s);
     }
-    if (i < segs - 1) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    if (i < segs - 1) { const a = (i - i0) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

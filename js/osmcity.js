@@ -67,7 +67,7 @@ export function buildOSMCity(osm, o) {
   for (const a of osm.areas) {
     if (!LAND_COL[a.type] || a.p.length < 3) continue;
     let P = clipPoly(a.p.map(T), R); if (P.length < 3) continue;
-    if (!onLand(P.reduce((s2, p) => s2 + p[0], 0) / P.length, P.reduce((s2, p) => s2 + p[1], 0) / P.length)) continue;
+    if (!P.every((p) => onLand(p[0], p[1]))) continue; // whole area on land, so no slab hangs over the water
     if (area(P) < 0) P = P.reverse();
     const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
     const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2); g.translate(0, G0 + 0.015 + (GREEN.has(a.type) ? 0.01 : 0), 0);

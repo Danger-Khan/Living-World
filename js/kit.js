@@ -9,13 +9,14 @@ import { NOISE } from './glsl.js';
 //   2. texture layer - a procedural pattern for the material: plaster grain, brick courses,
 //                      concrete formwork lines, brushed metal, glass panes (projected on world space)
 //   3. noise sheet   - low-frequency noise on top for weathering, dirt and stains, so no two walls look alike
-const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1, mud: 1, wood: 4, paint: 4, cloth: 1, goods: 1 };
+const PATTERN = { wall: 1, trim: 2, brick: 3, roof: 2, shutter: 4, rail: 4, frame: 4, steel: 4, scaffold: 4, tank: 0, net: 5, sign: 0, glass: 6, blue: 1, green: 4, school: 1, mud: 7, wood: 4, paint: 4, cloth: 1, goods: 1 };
 export const kitUniforms = { uLit: { value: 0 } };
 
 export function kitMaterial(name, src) {
   const glass = name === 'glass';
   const m = new THREE.MeshStandardMaterial({
-    color: src.color.clone(), roughness: src.roughness, metalness: src.metalness, vertexColors: true,
+    // materials that take each copy's own colour start from white, so the colour isn't darkened twice
+    color: ['mud', 'paint', 'cloth'].includes(name) ? new THREE.Color(1, 1, 1) : src.color.clone(), roughness: src.roughness, metalness: src.metalness, vertexColors: true,
     side: name === 'net' || name === 'sign' ? THREE.DoubleSide : THREE.FrontSide,
     transparent: name === 'net', opacity: name === 'net' ? 0.85 : 1,
   });
@@ -51,6 +52,8 @@ float pattern(vec2 uv, out float bump){
   vec2 f = fract(uv * 8.0); float w = step(f.x, 0.15) + step(f.y, 0.15); bump = w; return 0.7 + 0.3 * min(w, 1.0);` : ''}
   ${pat === 6 ? `// glass: pane edges
   vec2 f = fract(uv / vec2(1.5, 3.2)); float e = step(min(f.x, 1.0 - f.x), 0.02); bump = e; return 1.0 - 0.3 * e;` : ''}
+  ${pat === 7 ? `// mud plaster: smooth, hand-spread, with soft patches (no fine grain, which read as gravel)
+  float g = snoise(uv * 0.7) * 0.6 + snoise(uv * 2.5) * 0.4; bump = g * 0.12; return 0.96 + 0.06 * g;` : ''}
   ${pat === 0 ? 'return 1.0;' : ''}
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>

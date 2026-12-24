@@ -17,7 +17,8 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const solid = [], glow = [], footprints = [], lamps = [], labels = [], houses = [];
   const C = (h) => new THREE.Color(h);
   const box = (w, h, d, x, y, z, c, ry = 0, list = solid) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); g.rotateY(ry); g.translate(x, y, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
-  const mud = ['#b08a62', '#c29a6d', '#a47b55', '#d2b48c', '#9c7a5a', '#c8a27a', '#b5704f'];
+  // storybook style (Imaad's choice): warm cream and pastel plaster walls under tiled roofs
+  const mud = ['#f1e4c8', '#ead7b0', '#f4eee0', '#e9c9a0', '#f3dcc0', '#e6d2b8', '#f0d8a8'];
   // Jhagra (Tehsil Chamkani, Peshawar) from OpenStreetMap: its real lanes, at half scale, with the
   // houses built along them facing the lane. OpenStreetMap has no buildings mapped there yet.
   const cands = [], laneGeo = [], lanePts = [];
@@ -118,6 +119,34 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const mesh = new THREE.Mesh(mergeGeometries(solid), mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
   // simple box houses until the Blender houses load (and if they can't)
   const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), mat); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
+  // storybook tiled gable roofs: one merged mesh, each roof in bright tile colours with rows of tiles
+  const ROOF = [0xd2473a, 0x3aa39a, 0x3f6fc4, 0xe0803a, 0xc0392b, 0x2f8f83, 0x5577d4];
+  let roofMesh = null;
+  function buildRoofs(topOf) {
+    const pos = [], col = [], idx = [], c = new THREE.Color(), rr = mulberry32(seed + 77);
+    const quad = (a, b, cc, d, k) => { const s = pos.length / 3; pos.push(...a, ...b, ...cc, ...d); for (let i = 0; i < 4; i++) col.push(k.r, k.g, k.b); idx.push(s, s + 1, s + 2, s, s + 2, s + 3); };
+    houses.forEach((h) => {
+      const base = C(ROOF[Math.floor(rr() * ROOF.length)]), top = topOf(h), rh = 1.6 + Math.min(h.w, h.d) * 0.14, ov = 0.6;
+      const hw = h.w / 2 + ov, hd = h.d / 2 + ov, cs = Math.cos(h.ry), sn = Math.sin(h.ry);
+      const P = (lx, y, lz) => [h.x + lx * cs + lz * sn, y, h.z - lx * sn + lz * cs]; // local x along the width, z along the depth
+      const rows = 6;
+      for (const side of [-1, 1]) for (let k = 0; k < rows; k++) { // tile rows from eave to ridge
+        const z0 = side * hd * (1 - k / rows), z1 = side * hd * (1 - (k + 1) / rows), y0 = top + rh * k / rows, y1 = top + rh * (k + 1) / rows;
+        c.copy(base).multiplyScalar(k % 2 ? 0.86 : 1.0);
+        if (side > 0) quad(P(-hw, y0, z0), P(hw, y0, z0), P(hw, y1, z1), P(-hw, y1, z1), c); else quad(P(hw, y0, z0), P(-hw, y0, z0), P(-hw, y1, z1), P(hw, y1, z1), c);
+      }
+      c.setRGB(0.95, 0.93, 0.88); // white gable ends
+      for (const sx of [-1, 1]) { const x = sx * (hw - ov * 0.9); const a = P(x, top, -hd + ov), b = P(x, top, hd - ov), t = P(x, top + rh * (1 - ov / hd), 0); const s0 = pos.length / 3; pos.push(...a, ...b, ...t); col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b); idx.push(s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 1); }
+      c.copy(base).multiplyScalar(0.7); quad(P(-hw, top + rh, -0.18), P(hw, top + rh, -0.18), P(hw, top + rh + 0.22, 0), P(-hw, top + rh + 0.22, 0), c); quad(P(hw, top + rh, 0.18), P(-hw, top + rh, 0.18), P(-hw, top + rh + 0.22, 0), P(hw, top + rh + 0.22, 0), c); // ridge cap
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    if (roofMesh) { group.remove(roofMesh); roofMesh.geometry.dispose(); }
+    roofMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+    roofMesh.castShadow = roofMesh.receiveShadow = true; roofMesh.name = 'roofs'; group.add(roofMesh);
+  }
+  buildRoofs((h) => h.y + 3.2 * h.storeys + 1.3);
   function useKit(kit) {
     const one = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 1);
     const two = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 2);
@@ -130,6 +159,8 @@ export function buildVillage(W, Q, seed, app, osm = null) {
       placements.push({ name, matrix: m4.compose(new THREE.Vector3(h.x, h.y + 0.25, h.z), q, new THREE.Vector3(sx, 1, sz)).clone(), tint: h.tint });
     });
     const baked = kit.bake(placements); group.add(baked); simpleHouses.visible = false;
+    const top = new Map(); houses.forEach((h, i) => { const list = h.storeys > 1 && two.length ? two : one; top.set(h, h.y + 0.25 + (kit.variants[list[i % list.length]].H || 3.2 * h.storeys + 1)); });
+    buildRoofs((h) => top.get(h));
     return baked.userData.tris;
   }
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });

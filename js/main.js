@@ -18,6 +18,7 @@ import { buildCity } from './city.js';
 import { buildVillage } from './village.js';
 import { buildBeach } from './beach.js';
 import { buildSeafront } from './seafront.js';
+import { buildQuayWall } from './quaywall.js';
 import { loadKit, bakePlacements } from './kit.js';
 import { Creatures } from './creatures.js';
 import { Traffic } from './traffic.js';
@@ -26,6 +27,7 @@ import { setupUI } from './ui.js';
 import { setupMovement } from './controls.js';
 import { buildSigns } from './signs.js';
 import { buildCollision, Crowd } from './physics.js';
+import { buildGrass } from './grass.js';
 
 const params = new URLSearchParams(location.search);
 const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 600;
@@ -113,6 +115,7 @@ const beach = buildBeach(W, Q, seed);
 scene.add(beach.group);
 const seafront = buildSeafront(W, Q, seed, city.G0);
 scene.add(seafront.group); app.seafront = seafront;
+const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.colliders.push(...quay.colliders);
 // trees stay off the roads between the city and the village too
 const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 const vegetation = buildVegetation(W, Q, seed, { footprints: [...city.footprints, ...village.footprints, ...(village.laneFoot || []), ...beach.footprints, ...seafront.footprints, ...roadFoot], parks: city.parks, belt: seafront.trees, streetTrees: city.streetTrees, sand: beach.sand });
@@ -138,7 +141,9 @@ scene.add(signs.group); app.signs = signs;
 const tCol = performance.now();
 const collision = buildCollision({ city, village, beach, seafront, signs, vegetation });
 creatures.setCollision(collision, new Crowd());
-app.collision = collision; const camLast = camera.position.clone(); app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
+app.collision = collision; const camLast = camera.position.clone();
+// instanced grass and crops round the camera
+const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) scene.add(grass.group); app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
 
 // ---------- post-processing: scene -> half-res volumetric fog -> bloom -> ACES output ----------
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -174,16 +179,19 @@ function applySize() {
 applySize();
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applySize(); });
 // auto quality: lower the render resolution when frames are slow, raise it again when there is room
-let autoT = 0, autoFrames = 0;
+let autoT = 0, autoFrames = 0, autoLow = 0, autoHigh = 0, autoCool = 0;
 function autoQuality(dt) {
   if (!Q.auto) return;
   autoT += dt; autoFrames++;
-  if (autoT < 1.5) return;
+  if (autoT < 2) return;
   const fps = autoFrames / autoT; autoT = 0; autoFrames = 0;
+  // a change resizes the canvas, so only change after the frame rate has been out of range for
+  // three checks in a row (6 s), and never more often than every 10 s: no back-and-forth blinking
+  autoLow = fps < 40 ? autoLow + 1 : 0; autoHigh = fps > 58 ? autoHigh + 1 : 0; autoCool -= 2;
   let next = scale;
-  if (fps < 40) next = Math.max(0.65, scale - (fps < 25 ? 0.15 : 0.08)); // below about 0.65 edges get too coarse
-  else if (fps > 57) next = Math.min(Q.maxScale, scale + 0.05);
-  if (Math.abs(next - scale) > 0.01) { scale = next; applySize(); }
+  if (autoLow >= 3) next = Math.max(0.65, scale - (fps < 25 ? 0.15 : 0.08)); // below about 0.65 edges get too coarse
+  else if (autoHigh >= 3) next = Math.min(Q.maxScale, scale + 0.05);
+  if (Math.abs(next - scale) > 0.01 && autoCool <= 0) { scale = next; applySize(); autoLow = autoHigh = 0; autoCool = 10; }
 }
 app.setScale = (v) => { scale = v; applySize(); };
 
@@ -318,7 +326,7 @@ function frame() {
   }
   if (app.follow) app.follow(dt);
   vegetation.update?.(dt);
-  city.update(dt, app); city.lod(camera);
+  city.update(dt, app); city.lod(camera); if (grass) grass.update(camera);
   traffic.update(dt, app);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);

@@ -281,8 +281,8 @@ float farmField(vec2 p, out vec3 col, out float rough){
   else { c = vec3(0.40,0.30,0.20); }                                                          // ploughed
   c *= 0.75 + 0.35*rows;
   c *= 0.85 + 0.3*hash12(cell+3.1);
-  float border = 1.0 - smoothstep(0.6, 1.3, edge);
-  c = mix(c, vec3(0.30,0.26,0.18), border);
+  float border = 1.0 - smoothstep(0.9, 1.5, edge);
+  c = mix(c, vec3(0.78,0.60,0.38), border); // tan field paths
   col = c; return rows;
 }
 `)
@@ -306,9 +306,21 @@ float farmField(vec2 p, out vec3 col, out float rough){
     col = mix(col, bc * (0.9+0.2*n2), barren);
   }
   // village lanes
+  float laneV = 0.0;
   if (village > 0.01) {
-    float lane = smoothstep(0.35, 0.0, abs(snoise(wp.xz*0.025))) ;
-    col = mix(col, mix(col, vec3(0.50,0.42,0.30)*(0.9+0.2*n2), lane*0.85), village);
+    float lane = smoothstep(0.35, 0.0, abs(snoise(wp.xz*0.025))) ; laneV = lane * village;
+    col = mix(col, mix(col, vec3(0.80,0.62,0.40)*(0.95+0.1*n2), lane*0.85), village);
+  }
+  // storybook look for the village and farms: clean bright greens, warm tan paths, little noise
+  {
+    float toy = clamp(max(farm, village) * 1.4, 0.0, 1.0) * (1.0 - clamp(city * 2.0, 0.0, 1.0)) * (1.0 - barren);
+    if (toy > 0.01) {
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 sat = clamp(mix(vec3(l), col, 1.55) * 1.3, 0.0, 1.0);
+      vec3 tg = vec3(0.34, 0.62, 0.20) * (0.94 + 0.06*n1);              // the lawn green between fields
+      sat = mix(sat, tg, clamp(1.0 - farm * 1.6, 0.0, 1.0) * (1.0 - laneV * 0.9) * 0.85);
+      col = mix(col, sat, toy);
+    }
   }
   // city: asphalt, sidewalks, concrete
   float roadSide = 0.0, roadMark = 0.0, road = 0.0;
@@ -324,7 +336,11 @@ float farmField(vec2 p, out vec3 col, out float rough){
     col = mix(col, c, city); rgh = mix(rgh, mix(0.8, 0.55, road), city);
   }
   // rock on steep slopes, snow above the snow line
-  vec3 rock = mix(vec3(0.30,0.28,0.26), vec3(0.45,0.42,0.38), 0.5+0.5*n1) * (0.85+0.3*n2);
+  // rock: noise taken across the cliff face as well (not only from above), so steep sides show
+  // strata and boulders instead of long vertical streaks; lighter stone so cliffs are not black
+  vec2 face = abs(vNW.x) > abs(vNW.z) ? wp.zy : wp.xy;
+  float rn1 = mix(n1, fbm2l(face*0.05)*nz, slope), rn2 = mix(n2, snoise(face*vec2(0.25, 0.9))*nz, slope);
+  vec3 rock = mix(vec3(0.44,0.41,0.37), vec3(0.62,0.58,0.52), 0.5+0.5*rn1) * (0.85+0.3*rn2);
   float rockF = smoothstep(0.32, 0.55, slope + n1*0.05) * (1.0 - city);
   col = mix(col, rock, rockF);
   float snow = smoothstep(uSnowLine - 6.0, uSnowLine + 6.0, wp.y + n1*14.0) * (1.0 - smoothstep(0.55, 0.8, slope));
@@ -344,7 +360,7 @@ float farmField(vec2 p, out vec3 col, out float rough){
   col = mix(col, col*vec3(1.05,0.92,0.75), uDust*0.4);
   diffuseColor.rgb = col;
   float tRough = mix(0.85, rgh, uFxRough);
-  float tAO = mix(1.0, vExtra.y, uFxAO);
+  float tAO = mix(1.0, vExtra.y, uFxAO * (1.0 - 0.6*rockF)); // cliffs keep some daylight in their shade
   `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = tRough;`)
@@ -352,12 +368,14 @@ float farmField(vec2 p, out vec3 col, out float rough){
   if (uFxNormal > 0.5) {
     // 02 normal mapping: bend the surface normal from a procedural height field
     float e = 0.15;
-    vec2 p = vW.xz;
-    float amp = 0.08 + 0.35*barren + 0.3*rockF + 0.05*road;
+    bool steep = vNW.y < 0.6; // cliffs: bumps from the face itself, so they don't smear into vertical streaks
+    vec2 p = steep ? (abs(vNW.x) > abs(vNW.z) ? vW.zy : vW.xy) : vW.xz;
+    float amp = (0.08 + 0.35*barren + 0.3*rockF + 0.05*road) * (steep ? 0.6 : 1.0);
     float hC = snoise(p*2.2);
     float hX = snoise((p+vec2(e,0.0))*2.2);
     float hZ = snoise((p+vec2(0.0,e))*2.2);
-    vec3 nW = normalize(vNW - amp*vec3((hX-hC)/e, 0.0, (hZ-hC)/e)*0.35);
+    vec3 bend = steep ? (abs(vNW.x) > abs(vNW.z) ? vec3(0.0, (hZ-hC)/e, (hX-hC)/e) : vec3((hX-hC)/e, (hZ-hC)/e, 0.0)) : vec3((hX-hC)/e, 0.0, (hZ-hC)/e);
+    vec3 nW = normalize(vNW - amp*bend*0.35);
     normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
   }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>

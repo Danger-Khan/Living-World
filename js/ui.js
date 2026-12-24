@@ -29,6 +29,10 @@ const FOLLOW_DIST = { human: 6, cattle: 9, sheep: 6, goat: 6, water_buffalo: 10,
 
 export function setupUI(app) {
   const $ = (s) => document.querySelector(s);
+  // only touch the page when the text really changes: rewriting it every half second made the
+  // blurred panels repaint, which showed as a blink on phones
+  const lastText = {};
+  const setText = (sel, t) => { if (lastText[sel] === t) return; lastText[sel] = t; const el = $(sel); if (el) el.textContent = t; };
   // effects list
   const fxBox = $('#fx');
   FX.forEach(([k, name, tip], i) => {
@@ -117,12 +121,12 @@ export function setupUI(app) {
       const st = sunTimes(L.year, L.doy);
       const fmt = (h) => h == null ? '--' : `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
       const ph = app.sm.moon.phase, moonName = ph < 0.03 || ph > 0.97 ? 'New moon' : ph < 0.22 ? 'Waxing crescent' : ph < 0.28 ? 'First quarter' : ph < 0.47 ? 'Waxing gibbous' : ph < 0.53 ? 'Full moon' : ph < 0.72 ? 'Waning gibbous' : ph < 0.78 ? 'Last quarter' : 'Waning crescent';
-      $('#clock').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-      $('#date').textContent = `${L.day} ${months[L.month]} ${L.year} · ${app.season.name}`;
-      $('#wx').textContent = `${wx.kind}, ${Math.round(wx.temp)} °C, wind ${Math.round(wx.wind * 3.6)} km/h`;
-      $('#wxsrc').textContent = S.weatherMode === 'live' ? (weather.source === 'loading' ? 'Checking live weather…' : weather.source) : 'Weather set by hand';
-      $('#sun').textContent = `Sunrise ${fmt(st.rise)} · Sunset ${fmt(st.set)} · ${moonName}`;
-      $('#fps').textContent = `${Math.round(app.fps)} fps`;
+      setText('#clock', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
+      setText('#date', `${L.day} ${months[L.month]} ${L.year} · ${app.season.name}`);
+      setText('#wx', `${wx.kind}, ${Math.round(wx.temp)} °C, wind ${Math.round(wx.wind * 3.6)} km/h`);
+      setText('#wxsrc', S.weatherMode === 'live' ? (weather.source === 'loading' ? 'Checking live weather…' : weather.source) : 'Weather set by hand');
+      setText('#sun', `Sunrise ${fmt(st.rise)} · Sunset ${fmt(st.set)} · ${moonName}`);
+      setText('#fps', `${Math.round(app.fps)} fps`);
       if (app.followAgent) {
         const d = app.creatures.describe(app.followAgent);
         $('#fcName').textContent = d.name; $('#fcSci').textContent = d.sci; $('#fcState').textContent = d.state;

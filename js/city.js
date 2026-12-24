@@ -414,7 +414,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       pts.push([x, y, z, overRiver]);
     }
     const pos = [], idx = [];
-    pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); if (k) { const a = (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+    pts.forEach((p, k) => { pos.push(p[0], p[1], p[2] - 4, p[0], p[1], p[2] + 4); if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); // wound to face up (it faced down, so the road was invisible from above)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; group.add(m);
     // bridge: deck sides, railings, piers and arches
@@ -507,7 +507,11 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   app.ferry = ferry;
   // lighthouse on the breakwater
   const lhx = 345, lhz = 255;
-  box(8, 1.5, 70, lhx - 5, -1.5, lhz - 20, 0x7f7a70);
+  { // rubble-mound breakwater: sloping rock sides, a concrete crown and a low wave wall, not a flat slab
+    const bw = new THREE.BoxGeometry(15, 5.5, 72); { const pa = bw.attributes.position; for (let i = 0; i < pa.count; i++) if (pa.getY(i) > 0) pa.setX(i, pa.getX(i) * 0.32); } bw.computeVertexNormals(); bw.translate(lhx - 5, -2.2, lhz - 20); solid.push(colored(bw, C(0x6f6a62)));
+    box(4.2, 0.6, 70, lhx - 5, 0.5, lhz - 20, 0xa49e92);
+    box(0.9, 1.3, 70, lhx - 6.8, 1.1, lhz - 20, 0x8f897d);
+  }
   for (let k = 0; k < 6; k++) cyl(1.6 - k * 0.12, 1.7 - k * 0.12, 3.2, lhx, k * 3.2, lhz + 14, k % 2 ? 0xc0392b : 0xf4f4f4, 12);
   const lamp = new THREE.SphereGeometry(1.1, 10, 8); lamp.translate(lhx, 20.5, lhz + 14); glow.push(colored(lamp, C(0xfff2c0)));
   const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 70, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
