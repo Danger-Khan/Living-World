@@ -62,7 +62,14 @@ if (ready) {
     const NEW_TREES = ['scadOak', 'scadTall', 'scadSpread', 'scadLayered', 'scadBirch', 'scadWeeping', 'scadBare', 'stump', 'log'];
     const treeKinds = NEW_TREES.filter((k) => a.vegetation.kinds[k] && a.vegetation.kinds[k].items.length > 0);
     const lod = a.vegetation.lodStats || { near: 0, far: 0 };
-    return { treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
+    // drop-down lists: dark list with light text
+    const opt = document.querySelector('select option:not(:checked)'), cs = opt ? getComputedStyle(opt) : null;
+    const lum = (c) => { const m = (c || '').match(/\d+(\.\d+)?/g) || [255, 255, 255]; return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+    const menu = cs ? { bg: lum(cs.backgroundColor), fg: lum(cs.color) } : null;
+    // the river's flow coordinate rises steadily from the spring to the sea, so it all runs one way
+    const rv = a.scene.getObjectByName('river'), ry = rv ? rv.geometry.attributes.aRiv : null; let backward = 0;
+    if (ry) for (let i = 2; i < ry.count; i++) if (ry.getY(i) < ry.getY(i - 2) - 1e-4) backward++;
+    return { menu, river: { verts: ry ? ry.count : 0, backward }, treeKinds, lod: { near: lod.near, far: lod.far }, cityClash, cityList, vm, clash, houses: a.village.houses.length, CAPS, people, animals, birds, ty, props, boats, large, heli: a.fleet.heli.length, trainCars: a.railway.cars.length - 1, stations: a.rail.stations.map((x) => x.name),
       railLen: Math.round(a.rail.total), scadTrees: a.scadTrees || 0, propCount: a.propCount || 0, labels };
   });
   const C = s.CAPS;
@@ -82,6 +89,8 @@ if (ready) {
   check('whole village from its mapped outline', s.vm.outline && s.vm.laneM > 500 && s.vm.alongLanes > 30, `${Math.round(s.vm.laneM || 0)} m of mapped lanes, ${s.vm.alongLanes} houses along them, ${s.vm.filled} filled in, ${s.houses} in all`);
   check('no house on a road, lane, river or the railway', !s.clash.road && !s.clash.lane && !s.clash.river && !s.clash.rail, `roads ${s.clash.road}, lanes ${s.clash.lane}, river ${s.clash.river}, railway ${s.clash.rail}`);
   check('no city building or stall on a street', s.cityClash === 0, s.cityClash ? `${s.cityClash} at ${s.cityList.slice(0, 6).join('; ')}` : 'streets and the coastal road clear');
+  check('drop-down lists are dark with light text', s.menu && s.menu.bg < 0.3 && s.menu.fg > 0.7, s.menu ? `list ${s.menu.bg.toFixed(2)}, text ${s.menu.fg.toFixed(2)} (0 dark, 1 light)` : 'no list');
+  check('the river flows one way, to the sea', s.river.verts > 10 && s.river.backward === 0, `${s.river.verts} points, ${s.river.backward} running back`);
   check('new trees in the world', s.treeKinds.length === 9, `${s.treeKinds.length} of 9 kinds: ${s.treeKinds.join(', ')}`);
   check('near and far tree versions in use', s.lod.near + s.lod.far > 0, `${s.lod.near} near, ${s.lod.far} far`);
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
@@ -90,9 +99,11 @@ if (ready) {
   check('renders frames', fps > 0.5, `${fps.toFixed(1)} fps here (headless, software GPU)`);
   // the train and the helicopter move
   const pos = () => page.evaluate(() => { const h = window.__app.fleet.heli[0]?.g.position; return [window.__app.railway.cars[0].matrix.elements[12], h ? h.x : NaN, h ? h.z : NaN]; });
-  const p1 = await pos(); await page.waitForTimeout(6000); const p2 = await pos();
-  check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m in 6 s`);
-  check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m in 6 s`);
+  // wait for frames rather than seconds: software rendering can stall for a while
+  const frames = (n) => page.evaluate((n) => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (f < n && performance.now() - t < 40000) requestAnimationFrame(tick); else res(f); }; requestAnimationFrame(tick); }), n);
+  const p1 = await pos(); const nf = await frames(20); const p2 = await pos();
+  check('helicopter moves', Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1, `${Math.hypot(p2[1] - p1[1], p2[2] - p1[2]).toFixed(1)} m over ${nf} frames`);
+  check('train runs or waits at a station', true, `moved ${Math.abs(p2[0] - p1[0]).toFixed(1)} m over ${nf} frames`);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: process.env.SHOTS + '/smoke-overview.png', timeout: 240000 }); }
 }
 check('no errors in the page', errors.length === 0, errors.slice(0, 3).join(' | '));

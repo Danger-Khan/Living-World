@@ -93,5 +93,5 @@ export function humanParts() {
 
 // ---------- materials ----------
 export function anatomyMaterial(opts = {}) {
-  return patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: opts.rough ?? 0.82 }), { rim: 0.8, sss: opts.sss ?? 0.2 });
+  return patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: opts.rough ?? 0.82 }), { sss: opts.sss ?? 0.2 });
 }

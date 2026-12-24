@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Living World — a real-time shader world</title>
-<meta name="description" content="A procedural 3D world in the browser: city, village, farms, forest, mountains, river, sea and badlands, with live local time, seasons and weather, researched animal behaviour and 12 switchable shader effects.">
+<meta name="description" content="A procedural 3D world in the browser: city, village, farms, forest, mountains, river, sea and badlands, with live local time, seasons and weather, researched animal behaviour and 11 switchable shader effects.">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
@@ -18,11 +18,11 @@
   <div class="brand"><b>Living World</b><span>City · Village · Coast</span></div>
   <div class="time"><span id="clock">--:--</span><span id="date"></span></div>
   <div class="meta"><span id="wx"></span><span id="wxsrc" class="dim"></span><span id="sun" class="dim"></span></div>
-  <span id="fps" class="dim"></span>
+  <div class="meta perf"><span id="fps" class="dim"></span><span id="gpu" class="dim gpu"></span></div>
 </header>
 
 <section class="panel left" id="fxPanel">
-  <div class="ph"><b>12 shader effects</b><button id="fxAll" class="mini">All on/off</button><button class="collapse mini" aria-label="Hide">–</button></div>
+  <div class="ph"><b>11 shader effects</b><button id="fxAll" class="mini">All on/off</button><button class="collapse mini" aria-label="Hide">–</button></div>
   <div class="pb"><div id="fx"></div></div>
 </section>
 

@@ -189,13 +189,13 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     const K = kinds[k];
     K.geos = Array.from({ length: K.n }, () => K.make(r));
     K.mat = K.matte
-      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wind: true, sss: 0.15, rim: 0.25, morph: K.morph })
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { wind: true, sss: 0.15, morph: K.morph })
       : K.scad
-      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wind: !K.still, sss: 0.5, rim: 0.6, morph: K.morph, scadTree: true, decid: !!K.decid, wet: 1 })
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wind: !K.still, sss: 0.5, morph: K.morph, scadTree: true, decid: !!K.decid, wet: 1 })
       : K.toy
-      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, rim: 0.7, morph: K.morph })
+      ? patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { wind: true, sss: 0.5, morph: K.morph })
       : patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: K.rock ? 0.85 : 0.75, flatShading: !!K.rock }),
-        { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, rim: 1, morph: K.morph, wet: 1 });
+        { wind: !K.rock, leafAttr: true, sss: K.rock ? 0 : 0.9, morph: K.morph, wet: 1 });
     K.items = []; K.ims = []; K.fars = [];
   }
   const avoid = [...(ctx.footprints || [])];

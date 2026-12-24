@@ -94,13 +94,13 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   const facadeMats = {}, facadeGeos = { apartment: [], office: [], house: [] };
   for (const k in sets) {
     facadeMats[k] = patchStandard(new THREE.MeshStandardMaterial({ ...sets[k], vertexColors: true, roughness: 1, metalness: k === 'office' ? 0.25 : 0,
-      emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0 }), { rim: 0.6, wet: 1 });
+      emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0 }), { wet: 1 });
   }
   const solid = [];   // plain coloured parts (vertex colours)
   const bldgSolid = []; // roof clutter of the simple buildings, hidden once the Blender models load
   let curList = solid;
   const glow = [];    // emissive parts (lights, signs)
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { rim: 0.8, wet: 1 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wet: 1 });
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0, color: 0x222222 });
   const C = (hex) => new THREE.Color(hex);
   const box = (w, h, d, x, y, z, c, ry = 0, list = curList) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y + h / 2, z); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
@@ -482,7 +482,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
 
   // ---- ships, boats, ferry, lighthouse ----
   const sea = new THREE.Group(); group.add(sea); const oldShips = []; // stand-ins until the OpenSCAD ships load
-  const hullMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { rim: 0.8 });
+  const hullMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), {});
   function ship(x, z, len, color, deckCont) {
     const parts = [];
     const h = new THREE.BoxGeometry(len * 0.18, 3, len); h.translate(0, 0.5, 0); parts.push(colored(h, C(color)));

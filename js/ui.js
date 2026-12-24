@@ -12,7 +12,6 @@ const FX = [
   ['sss', 'Subsurface scattering', 'Sunlight glowing through leaves, ears and skin when lit from behind.'],
   ['reflect', 'Planar reflection', 'A mirrored camera renders the world for the sea and river.'],
   ['caustics', 'Water caustics', 'Moving bright light patterns on the river bed and shallow sea floor.'],
-  ['rim', 'Fresnel rim light', 'Edges glow at grazing angles; water turns mirror-like near the horizon.'],
   ['fog', 'Volumetric fog', 'Ray-marched 3D fog lit by the sun or moon, thick in winter haze, dust or rain.'],
   ['bloom', 'Emissive bloom', 'Lamps, windows, headlights and signs spill a soft glow.'],
   ['aces', 'ACES tone mapping', 'Filmic curve that squeezes bright HDR light into screen colours.'],
@@ -126,7 +125,9 @@ export function setupUI(app) {
       setText('#wx', `${wx.kind}, ${Math.round(wx.temp)} °C, wind ${Math.round(wx.wind * 3.6)} km/h`);
       setText('#wxsrc', S.weatherMode === 'live' ? (weather.source === 'loading' ? 'Checking live weather…' : weather.source) : 'Weather set by hand');
       setText('#sun', `Sunrise ${fmt(st.rise)} · Sunset ${fmt(st.set)} · ${moonName}`);
-      setText('#fps', `${Math.round(app.fps)} fps`);
+      setText('#fps', `${Math.round(app.fps)} fps`); const stOn = app.showStats; setText('#gpu', stOn
+        ? `CPU ${Math.round(app.cpuMs || 0)} ms · frame ${Math.round(app.frameMs || 0)} ms · ${app.calls} draws · ${((app.tris || 0) / 1e6).toFixed(2)} M tris · scale ${(app.renderScale || 1).toFixed(2)}${app.qStep ? ' · step ' + app.qStep + ': ' + app.qStepName : ''} · ${app.gpu || ''}`
+        : `${app.gpu || ''}${app.qStep ? ' · saving speed: ' + app.qStepName : ''}`);
       if (app.followAgent) {
         const d = app.creatures.describe(app.followAgent);
         $('#fcName').textContent = d.name; $('#fcSci').textContent = d.sci; $('#fcState').textContent = d.state;

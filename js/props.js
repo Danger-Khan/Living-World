@@ -95,7 +95,7 @@ export function loadProps(items, W, ground, url = './assets/scad_models.glb') {
   const group = new THREE.Group(); group.name = 'scadProps';
   const done = new Promise((resolve) => new GLTFLoader().load(url, (g) => {
     const geos = {}; g.scene.traverse((o) => { if (o.isMesh) { const geo = toCreasedNormals(o.geometry, 0.6); const n = geo.attributes.normal.array; for (let i = 0; i < n.length; i += 3) if (!(Math.abs(n[i]) + Math.abs(n[i + 1]) + Math.abs(n[i + 2]) > 1e-6) || n[i] !== n[i]) { n[i] = 0; n[i + 1] = 1; n[i + 2] = 0; } /* thin STL slivers can give no normal */ geo.computeBoundingSphere(); geos[o.name] = geo; } });
-    const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { rim: 0.6, wet: 1 });
+    const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { wet: 1 });
     const by = {}; for (const it of items) if (geos[it.name]) (by[it.name] = by[it.name] || []).push(it);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
     let tris = 0;

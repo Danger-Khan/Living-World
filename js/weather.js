@@ -9,16 +9,25 @@ const URL = `https://api.open-meteo.com/v1/forecast?latitude=${PESHAWAR.lat}&lon
 
 export const weather = { source: 'loading', live: null, mode: 'live' };
 
+// The request is retried (the page is busy compiling shaders when it first loads, which can make a
+// short time limit run out), and the reason it failed is shown: timed out, blocked or offline, or
+// an error reply from the service. The typical climate is used until a reply arrives.
+let tries = 0;
 export async function fetchLive() {
   try {
-    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(URL, { signal: ctl.signal });
-    if (!r.ok) throw new Error(r.status);
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000);
+    const r = await fetch(URL, { signal: ctl.signal, cache: 'no-store' }); clearTimeout(timer);
+    if (!r.ok) throw Object.assign(new Error('http'), { why: `service replied ${r.status}` });
     const j = await r.json(); const c = j.current;
     weather.live = { temp: c.temperature_2m, hum: c.relative_humidity_2m, rain: c.rain ?? c.precipitation, cloud: c.cloud_cover,
       code: c.weather_code, wind: c.wind_speed_10m, windDir: c.wind_direction_10m, vis: c.visibility, time: c.time };
-    weather.source = 'Open-Meteo live';
-  } catch (e) { weather.live = null; weather.source = 'Typical local climate (offline)'; }
+    weather.source = 'Open-Meteo live'; weather.why = ''; tries = 0;
+  } catch (e) {
+    weather.live = null;
+    weather.why = e.why || (e.name === 'AbortError' ? 'timed out' : navigator.onLine === false ? 'offline' : 'blocked or unreachable');
+    weather.source = `Typical local climate (live weather ${weather.why})`;
+    if (++tries <= 4) setTimeout(fetchLive, 30000 * tries); // try again after 30 s, 1, 1.5 and 2 min
+  }
   return weather;
 }
 

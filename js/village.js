@@ -206,18 +206,18 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   // (the tube-wells are OpenSCAD models now, placed with the farm props)
   labels.push({ name: 'Farmland', x: -175, y: 20, z: 200, kind: 'district' });
 
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { rim: 0.7, wet: 1 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { wet: 1 });
   const mesh = new THREE.Mesh(mergeGeometries(solid), mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
   // simple box houses until the Blender houses load (and if they can't)
-  const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { rim: 0.6, wet: 1 })); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
+  const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { wet: 1 })); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
   // the village houses are built here as joined models (above); the Blender kit is used in the city
   function useKit() { return 0; }
-  const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });
+  const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffb866, emissiveIntensity: 0 }); // warm lamplight in the windows
   group.add(new THREE.Mesh(mergeGeometries(glow.map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), glowMat));
   // two real point lights for the lantern glow near the mosque
   const pl = [];
   for (const [x, z] of [[mx - 6, mz + 8], [hx, hz + 8]]) { const p = new THREE.PointLight(0xff9a50, 0, 28, 1.6); p.position.set(x, W.h(x, z) + 3.5, z); group.add(p); pl.push(p); }
-  function setNight(n) { glowMat.emissiveIntensity = 0.1 + n * 5; pl.forEach((p) => p.intensity = n * 60); }
+  function setNight(n) { glowMat.emissiveIntensity = 0.05 + n * 2.2; pl.forEach((p) => p.intensity = n * 60); }
   const laneFoot = lanePts.map((p) => [p[0], p[1], 2.4, 2.4]);
   return { group, footprints, laneFoot, lamps, labels, houses, stacks, mosque: [mx, mz], hujra: [hx, hz], setNight, useKit, mapInfo, lanePts };
 }

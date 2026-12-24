@@ -97,7 +97,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-const sc = sun.shadow.camera; sc.left = -170; sc.right = 170; sc.top = 170; sc.bottom = -170; sc.near = 1; sc.far = 1200;
+const sc = sun.shadow.camera; sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 1200; // a tighter box round the view: sharper shadows, fewer objects drawn into the map
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
 scene.add(sun, sun.target);
 app.sun = sun; app.hemi = hemi;
@@ -166,7 +166,7 @@ const collision = buildCollision({ city, village, beach, seafront, signs, vegeta
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 // instanced grass and crops round the camera
-const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) scene.add(grass.group); app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
+const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) { scene.add(grass.group); grass.group.traverse((o) => o.layers.set(1)); } app.grass = grass; /* grass is left out of the water's mirror image (a whole second drawing of it) */ app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
 
 // ---------- post-processing: scene -> half-res volumetric fog -> bloom -> ACES output ----------
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -182,7 +182,7 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, 
 const fogPass = new ShaderPass(FogComposite);
 fogPass.uniforms.tColor.value = sceneRT.texture; fogPass.uniforms.tFog.value = fogRT.texture;
 fogPass.uniforms.uEnabled = fu.uEnabled; // the switch lives on the march shader
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.55, 0.92);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.94); // gentler glow round lamps and windows
 const output = new OutputPass();
 composer.addPass(fogPass); composer.addPass(bloom); composer.addPass(output);
 // edge smoothing (FXAA) after tone mapping, so stepped edges on walls and roofs stay smooth even at a lowered render scale
@@ -201,32 +201,60 @@ function applySize() {
 }
 applySize();
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applySize(); });
-// auto quality: lower the render resolution when frames are slow, raise it again when there is room
+// auto quality: when frames are slow, turn the costly effects down one step at a time, and only
+// then lower the render resolution (never below 0.75, so edges stay sharp); step back up when
+// there is room. Steps change after the frame rate has been out of range for three checks (6 s).
+const SHADOW_EVERY = { v: 2 };
+const STEPS = [
+  { name: 'full', on: () => {} },
+  { name: 'slower mirror and shadow updates', on: (u) => { Q.reflEvery = u ? QUALITY[qName].reflEvery : 4; SHADOW_EVERY.v = u ? 2 : 4; } },
+  { name: 'no grass', on: (u) => { if (grass) grass.group.visible = !!u; } },
+  { name: 'no water mirror', on: (u) => { mirrorOff = !u; G.uFxReflect.value = u ? app.fx.reflect : 0; } },
+  { name: 'light fog, no glow', on: (u) => { fu.uSteps.value = u ? Q.fogSteps : Math.max(4, Math.round(Q.fogSteps / 2)); bloom.enabled = u ? !!app.fx.bloom : false; } },
+  { name: 'no fog', on: (u) => { fu.uEnabled.value = u ? app.fx.fog : 0; } },
+  { name: 'smaller shadows', on: (u) => { const n = u ? Q.shadow : 1024; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } } },
+];
+let mirrorOff = false, qStep = 0;
 let autoT = 0, autoFrames = 0, autoLow = 0, autoHigh = 0, autoCool = 0;
+const MIN_SCALE = 0.75;
+function setStep(n) { while (qStep < n) { qStep++; STEPS[qStep].on(false); } while (qStep > n) { STEPS[qStep].on(true); qStep--; } app.qStep = qStep; app.qStepName = STEPS[qStep].name; }
+app.setStep = setStep;
+// stats line: add ?stats=1 to the address, or press I
+app.showStats = params.has('stats');
+addEventListener('keydown', (e) => { if ((e.key === 'i' || e.key === 'I') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) { app.showStats = !app.showStats; document.body.classList.toggle('stats', app.showStats); } });
+if (app.showStats) document.body.classList.add('stats'); app.qStep = 0; app.qStepName = 'full';
 function autoQuality(dt) {
   if (!Q.auto) return;
   autoT += dt; autoFrames++;
   if (autoT < 2) return;
   const fps = autoFrames / autoT; autoT = 0; autoFrames = 0;
-  // a change resizes the canvas, so only change after the frame rate has been out of range for
-  // three checks in a row (6 s), and never more often than every 10 s: no back-and-forth blinking
-  autoLow = fps < 40 ? autoLow + 1 : 0; autoHigh = fps > 58 ? autoHigh + 1 : 0; autoCool -= 2;
-  let next = scale;
-  if (autoLow >= 3) next = Math.max(0.65, scale - (fps < 25 ? 0.15 : 0.08)); // below about 0.65 edges get too coarse
-  else if (autoHigh >= 3) next = Math.min(Q.maxScale, scale + 0.05);
-  if (Math.abs(next - scale) > 0.01 && autoCool <= 0) { scale = next; applySize(); autoLow = autoHigh = 0; autoCool = 10; }
+  autoLow = fps < 40 ? autoLow + 1 : 0; autoHigh = fps > 57 ? autoHigh + 1 : 0; autoCool -= 2;
+  if (autoCool > 0) return;
+  if (autoLow >= 3) { // effects first, then resolution
+    if (qStep < STEPS.length - 1) setStep(qStep + (fps < 22 && qStep < STEPS.length - 2 ? 2 : 1));
+    else if (scale > MIN_SCALE + 0.01) { scale = Math.max(MIN_SCALE, scale - 0.08); applySize(); }
+    autoLow = autoHigh = 0; autoCool = 6;
+  } else if (autoHigh >= 4) { // resolution first, then effects back
+    if (scale < Q.dpr - 0.01) { scale = Math.min(Q.dpr, scale + 0.05); applySize(); }
+    else if (qStep > 0) setStep(qStep - 1);
+    else if (scale < Q.maxScale - 0.01) { scale = Math.min(Q.maxScale, scale + 0.05); applySize(); }
+    autoLow = autoHigh = 0; autoCool = 14;
+  }
 }
+// the graphics chip in use, so a slow machine can be told apart from slow code
+app.gpu = (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return (x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || ''; } catch (e) { return ''; } })()
+  .replace(/^ANGLE \((.*)\)$/, '$1').replace(/,? ?(Direct3D|D3D)11.*$/i, '').replace(/ \(0x[0-9A-F]+\)/gi, '').slice(0, 60);
 app.setScale = (v) => { scale = v; applySize(); };
 
 // ---------- effects switches ----------
-app.fx = { noise: 1, normal: 1, rough: 1, ao: 1, shadows: 1, sss: 1, reflect: 1, caustics: 1, rim: 1, fog: 1, bloom: 1, aces: 1 };
+app.fx = { noise: 1, normal: 1, rough: 1, ao: 1, shadows: 1, sss: 1, reflect: 1, caustics: 1, fog: 1, bloom: 1, aces: 1 };
 app.setFx = (k, on) => {
   app.fx[k] = on ? 1 : 0;
   const v = on ? 1 : 0;
   ({ noise: () => G.uFxNoise.value = v, normal: () => { G.uFxNormal.value = v; city.setMaps(app.fx); },
      rough: () => { G.uFxRough.value = v; city.setMaps(app.fx); }, ao: () => G.uFxAO.value = v,
      sss: () => G.uFxSSS.value = v, reflect: () => G.uFxReflect.value = v, caustics: () => G.uFxCaustics.value = v,
-     rim: () => G.uFxRim.value = v, fog: () => fu.uEnabled.value = v, bloom: () => bloom.enabled = on,
+     fog: () => fu.uEnabled.value = v, bloom: () => bloom.enabled = on,
      aces: () => { renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; },
      shadows: () => { renderer.shadowMap.type = on ? THREE.PCFShadowMap : THREE.BasicShadowMap; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => m.needsUpdate = true); }); },
   })[k]();
@@ -280,13 +308,21 @@ function updateEnvironment(dt) {
   const tgt = controls.target;
   sun.target.position.set(Math.round(tgt.x / 8) * 8, 0, Math.round(tgt.z / 8) * 8);
   sun.position.copy(sun.target.position).addScaledVector(ldir, 500);
-  sun.castShadow = lightI > 0.04;
+  // low sun: shadows fade out before sunset (long, thin shadows striped the ground), and the bias
+  // grows as the light grazes the surface; the shadow pass is skipped once they are gone
+  const shF = useSun ? THREE.MathUtils.smoothstep(sd.y, 0.06, 0.22) : 0.5;
+  sun.shadow.intensity = shF; sun.shadow.bias = -0.0006 - 0.0025 * (1 - THREE.MathUtils.smoothstep(sd.y, 0.1, 0.5));
+  sun.shadow.normalBias = 0.4 + 0.8 * (1 - THREE.MathUtils.smoothstep(sd.y, 0.1, 0.5));
+  sun.castShadow = lightI > 0.04 && shF > 0.02;
   // sky light
-  const skyTop = new THREE.Color().setRGB(0.35, 0.5, 0.85).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0.5, 0.5, 0.52).multiplyScalar(0.1 + 0.9 * day), wx.cloud * 0.7);
+  // dusk: the sky keeps lighting the ground for about half an hour after sunset, so the floor of the
+  // sky light is raised while the sun is near the horizon
+  const dusk = useSun ? 1 - THREE.MathUtils.smoothstep(sd.y, 0.02, 0.25) : 0;
+  const skyTop = new THREE.Color().setRGB(0.35, 0.5, 0.85).multiplyScalar(0.15 + 0.85 * day + 0.3 * dusk).lerp(new THREE.Color(0.5, 0.5, 0.52).multiplyScalar(0.1 + 0.9 * day), wx.cloud * 0.7);
   if (!useSun) skyTop.setRGB(0.11, 0.14, 0.24).multiplyScalar(0.85 + 0.6 * moonLight);
   hemi.color.copy(skyTop); hemi.groundColor.setRGB(0.25, 0.2, 0.14).multiplyScalar(0.1 + 0.9 * day);
-  hemi.intensity = useSun ? 0.45 + 0.75 * day : 1.0;
-  G.uRimColor.value.copy(skyTop).multiplyScalar(day > 0.5 ? 0.6 : 1.1).lerp(new THREE.Color(1.0, 0.55, 0.3), warm * day * 0.6);
+  hemi.intensity = useSun ? 0.45 + 0.75 * day + 0.55 * dusk : 1.0;
+  if (dusk > 0) hemi.color.lerp(new THREE.Color(0.62, 0.55, 0.62), dusk * 0.35);
   // weather
   G.uCloud.value = wx.cloud; G.uDust.value = wx.dust; G.uRain.value = wx.rain;
   G.uWet.value += ((wx.rain > 0.05 ? 1 : 0) - G.uWet.value) * Math.min(1, dt * 0.05 + (app.state.timeMode !== 'live' ? 0.02 : 0));
@@ -322,7 +358,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   G.uTime.value += dt;
   const P = app.prof || (app.prof = { env: 0, sim: 0, render: 0, post: 0, n: 0 });
-  let t0 = performance.now();
+  let t0 = performance.now(); const tFrame = t0;
   updateEnvironment(dt);
   movement(dt);
   // the world wraps around: fly far past one edge and you come back in from the other side
@@ -360,8 +396,8 @@ function frame() {
   P.sim += (performance.now() - t0); t0 = performance.now();
   // shadows and the mirror image are redrawn every other frame (sun and water move slowly)
   frameN++;
-  renderer.shadowMap.needsUpdate = frameN % 2 === 0;
-  water.sea.userData.skip = (frameN % Q.reflEvery) !== 0;
+  renderer.shadowMap.needsUpdate = frameN % SHADOW_EVERY.v === 0;
+  water.sea.userData.skip = mirrorOff || (frameN % Q.reflEvery) !== 0;
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
   app.calls = renderer.info.render.calls; app.tris = renderer.info.render.triangles;
@@ -373,6 +409,9 @@ function frame() {
   composer.render(dt);
   autoQuality(dt);
   P.post += (performance.now() - t0); P.n++;
+  // stats: the page's own work this frame (CPU) against the time between frames; when the frame
+  // time is far longer than the CPU time, the graphics chip is the limit
+  const cpu = performance.now() - tFrame; app.cpuMs = app.cpuMs ? app.cpuMs * 0.9 + cpu * 0.1 : cpu; app.frameMs = app.frameMs ? app.frameMs * 0.9 + dt * 1000 * 0.1 : dt * 1000;
   fpsAcc += dt; fpsN++; if (fpsAcc > 1) { app.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   requestAnimationFrame(frame);
 }

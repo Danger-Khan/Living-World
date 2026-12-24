@@ -39,7 +39,7 @@ export function buildQuayWall(W, G0) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx); geo.computeVertexNormals();
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), { rim: 0.4, wet: 1 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), { wet: 1 });
   const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; group.add(m);
   // bollards along the edge
   const bol = [];

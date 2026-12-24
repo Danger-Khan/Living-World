@@ -23,23 +23,22 @@ export const G = {
   uBlossom: { value: 0 },
   uBare: { value: 0 },
   uCrop: { value: new THREE.Vector4(0.2, 0.0, 0.0, 0.0) }, // wheat ripeness, mustard bloom, rice flood, harvested
-  uRimColor: { value: new THREE.Color(0.5, 0.6, 0.9) },
   uLampGlow: { value: 0 },
   uFlow: { value: 0.6 },
   // effect switches (1 on, 0 off)
   uFxNoise: { value: 1 }, uFxNormal: { value: 1 }, uFxRough: { value: 1 }, uFxAO: { value: 1 },
-  uFxSSS: { value: 1 }, uFxReflect: { value: 1 }, uFxCaustics: { value: 1 }, uFxRim: { value: 1 },
+  uFxSSS: { value: 1 }, uFxReflect: { value: 1 }, uFxCaustics: { value: 1 },
 };
 
-// Adds wind sway, unique per-instance shape, rim light (09) and subsurface
-// scattering (06) to a MeshStandardMaterial. opts: { wind, leafAttr, sss, rim, morph }
+// Adds wind sway, unique per-instance shape and subsurface
+// scattering (06) to a MeshStandardMaterial. opts: { wind, leafAttr, sss, morph, wet, scadTree, decid }
 import { NOISE } from './glsl.js';
 export function patchStandard(mat, opts = {}) {
-  const o = Object.assign({ wind: false, leafAttr: false, sss: 0, rim: 1, morph: 0, wet: 0, scadTree: false, decid: false }, opts);
+  const o = Object.assign({ wind: false, leafAttr: false, sss: 0, morph: 0, wet: 0, scadTree: false, decid: false }, opts);
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime','uSunDir','uSunColor','uSunI','uWind','uRimColor','uFxRim','uFxSSS','uFoliage','uFoliage2','uAutumn','uBlossom','uBare','uNight','uWet','uFxNoise'])
+    for (const k of ['uTime','uSunDir','uSunColor','uSunI','uWind','uFxSSS','uFoliage','uFoliage2','uAutumn','uBlossom','uBare','uNight','uWet','uFxNoise'])
       sh.uniforms[k] = G[k];
-    sh.uniforms.uSSSAmt = { value: o.sss }; sh.uniforms.uRimAmt = { value: o.rim };
+    sh.uniforms.uSSSAmt = { value: o.sss };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 ${o.morph || o.wind ? NOISE : ''}
@@ -73,8 +72,8 @@ ${o.scadTree ? 'varying vec3 vOPos; varying float vPale;' : ''}`)
       vWPosR = (modelMatrix * vec4(transformed,1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunI; uniform vec3 uRimColor;
-uniform float uFxRim; uniform float uFxSSS; uniform float uSSSAmt; uniform float uRimAmt;
+uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunI;
+uniform float uFxSSS; uniform float uSSSAmt;
 uniform vec3 uFoliage; uniform vec3 uFoliage2; uniform float uAutumn; uniform float uBlossom; uniform float uBare; uniform float uNight; uniform float uWet;
 varying float vLeaf; varying float vSeed; varying vec3 vWPosR;
 ${o.scadTree ? `varying vec3 vOPos; varying float vPale;
@@ -118,9 +117,6 @@ float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
       {
         vec3 V = normalize(vViewPosition);
         vec3 L = normalize((viewMatrix * vec4(uSunDir,0.0)).xyz);
-        // 09 Fresnel rim light
-        float rim = pow(1.0 - saturate(dot(normal, V)), 3.0);
-        reflectedLight.indirectSpecular += uRimColor * rim * uFxRim * uRimAmt * 0.6;
         // 06 subsurface scattering: light passing through thin leaves / skin
         float trans = pow(saturate(dot(-V, L)), 4.0);
         float wrap = saturate((dot(normal, L) + 0.6) / 1.6);

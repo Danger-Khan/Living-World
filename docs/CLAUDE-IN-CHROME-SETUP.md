@@ -21,7 +21,7 @@ and ask me before any step not listed here.
    - Wait about two minutes, refresh, and tell me the URL shown under "Your site is live at".
 
 2. Fill in the About box on the repo's main page (the gear icon next to "About")
-   - Description: Real-time 3D world in the browser: city, village, farms, forest, mountains, river, beach and sea, with 12 switchable shader effects, live Peshawar time and weather, and 13 animal species that behave like the real ones.
+   - Description: Real-time 3D world in the browser: city, village, farms, forest, mountains, river, beach and sea, with 11 switchable shader effects, live Peshawar time and weather, and 13 animal species that behave like the real ones.
    - Website: tick "Use your GitHub Pages website".
    - Topics: threejs, webgl, glsl, shaders, procedural-generation, real-time-rendering, volumetric-fog, planar-reflection, creative-coding, simulation, peshawar, pakistan, portfolio
    - Keep "Releases" and "Deployments" ticked. Save.
@@ -32,7 +32,7 @@ and ask me before any step not listed here.
    - Notes:
      First public release.
      - Procedural world: city with school, university, fire and police stations, gas station, bazaar, food stalls, taxi stand, port, flyover and underpass, tower under construction, city wall with gates; village; farmland; forest; mountains; river with two bridges; beach; sea; badlands.
-     - 12 switchable shader effects: procedural noise, normal mapping, roughness map, ambient occlusion, soft shadows, subsurface scattering, planar reflection, water caustics, Fresnel rim light, volumetric fog, emissive bloom, ACES tone mapping.
+     - 11 switchable shader effects: procedural noise, normal mapping, roughness map, ambient occlusion, soft shadows, subsurface scattering, planar reflection, water caustics, volumetric fog, emissive bloom, ACES tone mapping.
      - Real Peshawar time, sun and moon, seasons, and live weather with an offline climate fallback.
      - 13 species (people, cattle, sheep, goats, water buffalo, markhor, chital, starlings, gulls, black kites, fruit bats, Indian bullfrogs, Asian toads) with researched behaviour; sources in SOURCES.md.
    - Publish the release.
@@ -43,7 +43,7 @@ and ask me before any step not listed here.
 
 5. Check the live site
    - Open the Pages URL from step 1. Wait for "Growing the world…" to finish.
-   - Tell me whether the 3D world appears with the "12 shader effects" panel on the left and "World controls" on the right,
+   - Tell me whether the 3D world appears with the "11 shader effects" panel on the left and "World controls" on the right,
      and whether the browser console shows any red errors.
 
 When done, give me a short summary of each step and the live URL.

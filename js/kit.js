@@ -23,7 +23,7 @@ export function kitMaterial(name, src) {
   if (glass) { m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = 1; }
   const pat = PATTERN[name] ?? 1;
   m.onBeforeCompile = (sh) => {
-    for (const k of ['uFxNoise', 'uFxNormal', 'uFxRough', 'uFxRim', 'uRimColor', 'uWet']) sh.uniforms[k] = G[k];
+    for (const k of ['uFxNoise', 'uFxNormal', 'uFxRough', 'uWet']) sh.uniforms[k] = G[k];
     sh.uniforms.uLit = kitUniforms.uLit;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vKW; varying vec3 vKN;')
@@ -31,7 +31,7 @@ export function kitMaterial(name, src) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 ${NOISE}
-uniform float uFxNoise, uFxNormal, uFxRough, uFxRim, uWet, uLit; uniform vec3 uRimColor;
+uniform float uFxNoise, uFxNormal, uFxRough, uWet, uLit;
 varying vec3 vKW; varying vec3 vKN;
 // planar coordinates on the face the pixel belongs to (wall faces use horizontal + height)
 vec2 faceUV(vec3 p, vec3 n){ vec3 a = abs(n); return a.y > 0.7 ? p.xz : (a.x > a.z ? p.zy : p.xy); }
@@ -85,8 +85,7 @@ float pattern(vec2 uv, out float bump){
   { vec3 cell = floor((vKW + vKN * 0.3) / vec3(3.0, 3.3, 3.0)); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float on = step(0.62, h) * uLit; vec3 warm = mix(vec3(1.0, 0.68, 0.36), vec3(0.85, 0.92, 1.0), step(0.85, h));
     totalEmissiveRadiance = warm * on * (0.3 + 0.35 * fract(h * 7.0)); }` : 'totalEmissiveRadiance *= 0.0;'}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  { vec3 V = normalize(vViewPosition); float rim = pow(1.0 - saturate(dot(normal, V)), 3.0); reflectedLight.indirectSpecular += uRimColor * rim * uFxRim * 0.35; }`);
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>`);
   };
   m.customProgramCacheKey = () => 'kit' + name;
   return m;

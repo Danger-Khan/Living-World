@@ -50,7 +50,7 @@ export function buildSigns(W, labels, footprints, camHint = [300, 420]) {
   });
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const panelMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.15, roughness: 0.5 });
-  const postMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 }), { rim: 0.8, wet: 1 });
+  const postMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 }), { wet: 1 });
   const group = new THREE.Group(); group.name = 'signs';
   const pm = new THREE.Mesh(mergeGeometries(panels), panelMat); pm.receiveShadow = true; group.add(pm);
   const ps = new THREE.Mesh(mergeGeometries(posts), postMat); ps.castShadow = true; group.add(ps);

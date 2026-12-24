@@ -12,7 +12,7 @@ import { patchStandard } from './globals.js';
 // darkens it and makes it shine.
 
 export function asphaltMaterial() {
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), { wet: 1, rim: 0.2 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), { wet: 1 });
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);

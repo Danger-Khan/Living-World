@@ -64,7 +64,7 @@ export class Traffic {
     }
     const n = this.cars.length;
     const mk = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, n); m.layers.set(1); m.castShadow = true; this.group.add(m); m.frustumCulled = false; return m; };
-    const paint = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.3 }), { rim: 1 });
+    const paint = patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.3 }), {});
     this.body = mk(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), paint);
     this.cab = mk(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.15, metalness: 0.6 }));
     this.head = mk(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff4d6, emissiveIntensity: 0.3 }));
@@ -76,7 +76,7 @@ export class Traffic {
     if (!new URLSearchParams(location.search).has('nomodels')) for (const [type, slug] of Object.entries(VEHICLES)) {
       const ids = this.cars.map((c, i) => (c.type === type ? i : -1)).filter((i) => i >= 0); if (!ids.length) continue;
       loadVehicle(slug, TYPES[type].L).then(({ geo, tris }) => {
-        const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), { rim: 1 });
+        const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), {});
         const im = new THREE.InstancedMesh(geo, mat, ids.length); im.castShadow = true; im.frustumCulled = false; im.layers.set(1);
         this.group.add(im); this.models[type] = { im, ids }; this.modelTris += tris * ids.length;
       }).catch((e) => console.info('Polyfork ' + type + ' not loaded, keeping the simple one:', e.message));

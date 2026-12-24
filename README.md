@@ -6,7 +6,7 @@ A real-time 3D world that runs in the browser. One procedural landscape holds a 
 
 ![Overview on an autumn afternoon](screenshots/01-overview-autumn-afternoon.png)
 
-**CV line:** *Living World (2026): real-time procedural 3D world in Three.js/WebGL with 12 hand-written shader effects (volumetric fog, planar reflections, caustics, subsurface scattering, PBR, ACES), live Peshawar weather and sun position, and 13 animal species whose behaviour is modelled on published field data.*
+**CV line:** *Living World (2026): real-time procedural 3D world in Three.js/WebGL with 11 hand-written shader effects (volumetric fog, planar reflections, caustics, subsurface scattering, PBR, ACES), live Peshawar weather and sun position, and 13 animal species whose behaviour is modelled on published field data.*
 
 ## Run it
 
@@ -30,7 +30,7 @@ URL options: `?q=auto|low|medium|high` (default `auto`: render resolution adjust
 - The camera never moves by itself, except when you press **Follow** on a creature. Tick **Orbit** if you want a slow automatic turn.
 - The world wraps around: fly far enough past one edge and you come back in from the other side, over an endless sea.
 
-## The 12 shader effects
+## The 11 shader effects
 
 Every effect has its own switch in the left panel. Compare the first two screenshots: same view, all effects on, then all off.
 
@@ -44,10 +44,9 @@ Every effect has its own switch in the left panel. Compare the first two screens
 | 06 | Subsurface scattering | Leaves, animal ears and skin lit from behind | Wrap lighting plus a back-light transmission term in a patched PBR shader |
 | 07 | Planar reflection | Sea and river | A mirrored camera renders the world into a texture, distorted by the water normals |
 | 08 | Water caustics | River bed and shallow sea floor | Animated caustic pattern added under the water line, fading with depth |
-| 09 | Fresnel rim light | Edges of trees, buildings and animals; water turns to mirror at grazing angles | Schlick Fresnel term |
-| 10 | Volumetric fog | Winter haze, dust storms, rain mist, sun shafts | Full-screen ray march through 3D noise fog with a Henyey-Greenstein phase, using the depth buffer |
-| 11 | Emissive bloom | Windows, street lamps, lanterns, headlights, lighthouse | HDR render target plus Unreal bloom |
-| 12 | ACES tone mapping | Whole frame | ACES filmic curve on the HDR image |
+| 09 | Volumetric fog | Winter haze, dust storms, rain mist, sun shafts | Full-screen ray march through 3D noise fog with a Henyey-Greenstein phase, using the depth buffer |
+| 10 | Emissive bloom | Windows, street lamps, lanterns, headlights, lighthouse | HDR render target plus Unreal bloom |
+| 11 | ACES tone mapping | Whole frame | ACES filmic curve on the HDR image |
 
 ## The world
 
@@ -172,6 +171,17 @@ beds, hen coops with chickens, wells, benches, motorbikes and bicycles sit besid
 houses. Everything placed is in the collision grid, so people and animals walk round it. The
 moving people, animals and traffic still use their animated bodies; the OpenSCAD versions of
 them are in the gallery and as STL files.
+
+## Speed and the stats line
+
+Add `?stats=1` to the address, or press I, to see a stats line: the page's own work per frame
+(CPU ms), the time between frames, draw calls, triangles, the render scale and the graphics chip
+in use. When the frame time is far above the CPU time, the graphics chip is the limit.
+In automatic quality the page first turns costly effects down, one step at a time (slower mirror
+and shadow updates, no grass, no water mirror, lighter fog and no glow, no fog, smaller shadow
+map), and only then lowers the resolution, never below 0.75, so edges stay sharp. It steps back up
+when there is room. Grass is left out of the water's mirror image, sun shadows fade out before
+sunset and are skipped once gone, and the shadow box is tighter round the view.
 
 ## Trees
 
@@ -347,7 +357,7 @@ Speeds for most animals are not given in the sources, so they are estimates and 
 
 | | |
 |---|---|
-| ![All effects off](screenshots/02-same-view-all-effects-off.png) All 12 effects off | ![City at night](screenshots/03-city-at-night.png) City at night |
+| ![All effects off](screenshots/02-same-view-all-effects-off.png) All 11 effects off | ![City at night](screenshots/03-city-at-night.png) City at night |
 | ![Bazaar](screenshots/04-bazaar-and-food-stalls-night.png) Bazaar and food stalls | ![Port](screenshots/05-port-river-mouth.png) Port and river mouth |
 | ![Monsoon storm](screenshots/06-monsoon-thunderstorm-village.png) Monsoon thunderstorm, flooded paddies | ![Winter fog](screenshots/07-winter-fog-morning.png) Winter fog morning |
 | ![Cattle](screenshots/08-follow-cattle-herd.png) Following a cattle herd | ![Phone](screenshots/09-phone.png) Phone layout |

@@ -111,7 +111,7 @@ export function buildRailway(R, W, geos, mat) {
   }
   R.platform = R.stations[0].platform;
   const em = new THREE.Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })),
-    patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { rim: 0.3 }));
+    patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), {}));
   em.receiveShadow = true; em.castShadow = true; group.add(em);
   // ---- the train: locomotive, two coaches and a wagon, his models, coupled 0.2 m apart ----
   const consist = ['train_loco', ...['train_passenger', 'train_passenger', 'train_cargo', 'train_cargo'].slice(0, CAPS.trainCars)].filter((k) => geos[k]);

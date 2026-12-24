@@ -60,7 +60,7 @@ export function buildGrass(W, Q, app, collision) {
   const maxTiles = Math.ceil((2 * R / TILE + 2) ** 2);
   const group = new THREE.Group(); group.name = 'grass';
   const mk = (geo, color, count) => {
-    const mat = patchStandard(new THREE.MeshStandardMaterial({ color, roughness: 0.9, vertexColors: true }), { wind: true, leafAttr: true, sss: 0.6, rim: 0.6 });
+    const mat = patchStandard(new THREE.MeshStandardMaterial({ color, roughness: 0.9, vertexColors: true }), { wind: true, leafAttr: true, sss: 0.6 });
     const m = new THREE.InstancedMesh(geo, mat, count); m.count = 0; m.frustumCulled = false; m.receiveShadow = true;
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     group.add(m); return m;
@@ -68,7 +68,7 @@ export function buildGrass(W, Q, app, collision) {
   const grass = mk(clump(0.45, 0.07, 6), 0xffffff, maxTiles * perGrass), crop = mk(clump(0.9, 0.05, 5), 0xffffff, maxTiles * perCrop);
   const stems = mk(flowerStems(), 0x3f7a2a, maxTiles * perFlower);
   const heads = (() => {
-    const mat = patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide }), { wind: true, sss: 0.8, rim: 0.5 });
+    const mat = patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide }), { wind: true, sss: 0.8 });
     const m = new THREE.InstancedMesh(flowerHeads(), mat, maxTiles * perFlower); m.count = 0; m.frustumCulled = false;
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(maxTiles * perFlower * 3), 3); group.add(m); return m;
   })();

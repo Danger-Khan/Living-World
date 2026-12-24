@@ -79,7 +79,7 @@ export function buildSeafront(W, Q, seed, G0) {
   group.add(rm);
 
   // materials
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { rim: 0.6, wet: 1 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { wet: 1 });
   const sm = new THREE.Mesh(mergeGeometries(solid), mat); sm.castShadow = true; sm.receiveShadow = true; group.add(sm);
   const grassMat = patchStandard(new THREE.MeshStandardMaterial({ color: G.uGrass.value, roughness: 0.95 }), { wet: 1 });
   const gm = new THREE.Mesh(grass, grassMat); gm.receiveShadow = true; group.add(gm);

@@ -63,7 +63,7 @@ export function buildBeach(W, Q, seed) {
     put(new THREE.SphereGeometry(0.3, 8, 6).translate(0, 5.1, 0), x, y, z, 0xffc27a, 0, glow);
     lamps.push([x, z, 6]);
   }
-  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), { rim: 0.7, wet: 1 });
+  const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), { wet: 1 });
   if (solid.length) { const m = new THREE.Mesh(mergeGeometries(solid), mat); m.castShadow = m.receiveShadow = true; group.add(m); }
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });
   if (glow.length) group.add(new THREE.Mesh(mergeGeometries(glow), glowMat));

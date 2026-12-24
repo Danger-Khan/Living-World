@@ -59,3 +59,10 @@ button:hover { border-color: var(--blue); } .mini { padding: 2px 8px; font-size:
 @media (pointer: coarse), (max-width: 760px) { .panel { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(16, 22, 34, .88); } }
 #clock, #fps { font-variant-numeric: tabular-nums; }
 #fps { display: inline-block; min-width: 4.5em; text-align: right; }
+/* the graphics chip in use, and whether the page is saving speed */
+.gpu { display: block; max-width: 18em; font-size: 10px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* drop-down lists: a solid dark list with light text in every menu (the open list is drawn by the system) */
+select { color-scheme: dark; }
+option, optgroup { background: #1d2430; color: #e8eef5; }
+option:checked { background: #2a6bd6; color: #fff; }
+body.stats .gpu { position: fixed; left: 50%; transform: translateX(-50%); bottom: 8px; max-width: 94vw; white-space: normal; text-align: center; font-size: 11px; color: #ffd27a; background: rgba(10,14,20,.78); padding: 4px 10px; border-radius: 8px; z-index: 20; }

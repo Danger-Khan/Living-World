@@ -5,7 +5,7 @@ import { NOISE, SKY } from './glsl.js';
 import { SIZE, HALF } from './world.js';
 
 const WATER_FRAG = `${NOISE}${SKY}
-uniform sampler2D tDiffuse; uniform sampler2D uHeight; uniform float uTime, uSunI, uFxReflect, uFxNormal, uFxRough, uFxRim, uRain, uWet, uRiver, uFlow;
+uniform sampler2D tDiffuse; uniform sampler2D uHeight; uniform float uTime, uSunI, uFxReflect, uFxNormal, uFxRough, uRain, uWet, uRiver, uFlow;
 uniform vec3 uSunColor, uLightDir, uWind; uniform vec3 color;
 varying vec4 vUv; varying vec3 vW; varying vec2 vRiv; varying float vSlope;
 vec3 waterNormal(vec2 p){
@@ -13,7 +13,10 @@ vec3 waterNormal(vec2 p){
   vec2 w = uWind.xy * (0.4 + uWind.z);
   float e = 0.08; float t = uTime;
   vec2 q1, q2;
-  if (uRiver > 0.5) { q1 = vec2(vRiv.x*0.6, vRiv.y*0.35 - t*uFlow*(1.0+vSlope*6.0)); q2 = vec2(vRiv.x*1.3+3.1, vRiv.y*0.8 - t*uFlow*1.6*(1.0+vSlope*6.0)); }
+  // river: vRiv.y is the water's travel time from the spring (built on the CPU, so steep stretches
+  // run faster without the pattern shearing as time goes on); both ripple layers and the foam move
+  // the same way, downstream, at the same speed
+  if (uRiver > 0.5) { q1 = vec2(vRiv.x*0.6, vRiv.y*0.35 - t*uFlow*0.35); q2 = vec2(vRiv.x*1.3+3.1, vRiv.y*0.8 - t*uFlow*0.8); }
   else { q1 = p*0.045 + w*t*0.03; q2 = p*0.13 - w.yx*t*0.05 + 4.0; }
   float h0 = snoise(q1) + 0.5*snoise(q2);
   float hx = snoise(q1+vec2(e,0.0)) + 0.5*snoise(q2+vec2(e,0.0));
@@ -48,9 +51,8 @@ void main(){
   } else refl = skyBase(R) * 0.9;
   if (any(isnan(refl)) || any(isinf(refl))) refl = skyBase(R) * 0.9; // a bad mirror pixel must never reach the screen (it spread as a black block through fog and bloom)
   refl *= 1.0 - rough*1.5;
-  // 09 Fresnel: more mirror at grazing angles
+  // water reflects more at grazing angles (Schlick's Fresnel term, part of the reflection)
   float F = 0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  if (uFxRim < 0.5) F = 0.25;
   vec3 deep = vec3(0.004,0.025,0.045), shallow = vec3(0.02,0.16,0.17);
   // the river uses the sea's colours, so the two read as one water where they meet
   float dayL = clamp(uSunI/3.0, 0.03, 1.0);
@@ -62,10 +64,11 @@ void main(){
   col += uSunColor * uSunI * sp * (0.6/(rough*30.0+1.0)) * step(0.0, uLightDir.y);
   // shore foam and white water on rapids
   float foam = smoothstep(0.7, 0.0, depth) * smoothstep(0.1, 0.6, 0.5 + 0.5*snoise(vW.xz*0.35 + uTime*0.3));
-  if (uRiver > 0.5) foam = max(foam*0.6, smoothstep(0.03, 0.12, vSlope) * (0.5+0.5*snoise(vec2(vRiv.x*2.0, vRiv.y*0.6 - uTime*uFlow*8.0))));
+  if (uRiver > 0.5) foam = max(foam*0.6, smoothstep(0.03, 0.12, vSlope) * (0.5+0.5*snoise(vec2(vRiv.x*2.0, vRiv.y*0.6 - uTime*uFlow*0.6))));
   col = mix(col, vec3(0.9)*(0.3+0.7*dayL), clamp(foam, 0.0, 1.0)*0.75);
   float alpha = mix(0.55, 0.97, clamp(depth/4.0, 0.0, 1.0));
   alpha = max(alpha, F);
+  if (uRiver > 0.5) alpha *= smoothstep(0.0, 0.45, depth); // the river fades into its banks instead of ending in a hard jagged edge
   if (any(isnan(col))) col = vec3(0.02, 0.1, 0.12);
   gl_FragColor = vec4(col, alpha);
 }`;
@@ -78,7 +81,7 @@ function waterUniforms(extra) {
     color: { value: new THREE.Color(0x7f7f7f) }, tDiffuse: { value: null }, textureMatrix: { value: null },
     uHeight: { value: null }, uTime: G.uTime, uSunI: G.uSunI, uSunColor: G.uSunColor, uLightDir: G.uSunDir,
     uSunDir: G.uTrueSunDir, uMoonDir: G.uMoonDir, uDay: G.uDay, uCloud: G.uCloud, uDust: G.uDust, uMoonPhase: G.uMoonPhase,
-    uFxReflect: G.uFxReflect, uFxNormal: G.uFxNormal, uFxRough: G.uFxRough, uFxRim: G.uFxRim,
+    uFxReflect: G.uFxReflect, uFxNormal: G.uFxNormal, uFxRough: G.uFxRough,
     uWind: G.uWind, uRain: G.uRain, uWet: G.uWet, uRiver: { value: 0 }, uFlow: G.uFlow, uToSea: TOSEA,
   }, extra || {});
 }
@@ -111,7 +114,7 @@ export function buildWater(W, scale) {
   // and start it where its spring is on land (the first points lie past the island's edge, over the sea)
   let i0 = 0; while (i0 < R.pts.length - 2 && (Math.max(Math.abs(R.pts[i0][0]), Math.abs(R.pts[i0][1])) > 320 || W.h(R.pts[i0][0], R.pts[i0][1]) < R.levelAt(R.cum[i0] / R.total) - 3)) i0++;
   for (let i = i0 + 4; i < R.pts.length; i++) if (W.land(R.pts[i][0], R.pts[i][1]) < -1) { segs = i + 1; break; }
-  const pos = [], riv = [], slope = [], idx = [];
+  const pos = [], riv = [], slope = [], idx = []; let travel = 0;
   for (let i = i0; i < segs; i++) {
     const p = R.pts[i], q = R.pts[Math.min(segs - 1, i + 1)], o = R.pts[Math.max(i0, i - 1)];
     let dx = q[0] - o[0], dz = q[1] - o[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -120,9 +123,10 @@ export function buildWater(W, scale) {
     const s = Math.max(0, (lv - R.levelAt(t2)) / Math.max(1, R.cum[Math.min(segs - 1, i + 1)] - R.cum[i]));
     for (const side of [-1, 1]) {
       pos.push(p[0] - dz * wdt * side, lv + 0.05, p[1] + dx * wdt * side);
-      riv.push(side * wdt * 0.5, R.cum[i] * 0.25);
+      riv.push(side * wdt * 0.5, travel);
       slope.push(s);
     }
+    travel += (R.cum[Math.min(segs - 1, i + 1)] - R.cum[i]) * 0.25 / (1 + s * 6); // water runs faster down steep stretches
     if (i < segs - 1) { const a = (i - i0) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
   }
   const rg = new THREE.BufferGeometry();
