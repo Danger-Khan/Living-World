@@ -132,6 +132,17 @@ if (ready) {
   check('the river flows one way, to the sea', s.river.verts > 10 && s.river.backward === 0, `${s.river.verts} points, ${s.river.backward} running back`);
   check('new trees in the world', s.treeKinds.length === 9, `${s.treeKinds.length} of 9 kinds: ${s.treeKinds.join(', ')}`);
   check('near and far tree versions in use', s.lod.near + s.lod.far > 0, `${s.lod.near} near, ${s.lod.far} far`);
+  { // one behaviour file per creature, and bedtimes in the set ranges
+    const b = await page.evaluate(async () => {
+      const B = await import(new URL('js/behaviours/index.js', location.href).href), HC = await import(new URL('js/behaviours/human_common.js', location.href).href);
+      const C = window.__app.creatures, ids = Object.keys(C.species), missing = [];
+      for (const id of ids) if (id !== 'human' && !(B.BEHAVIOUR[id] && B.BEHAVIOUR[id].SETTINGS)) missing.push(id);
+      const P = C.species.human.agents, bad = P.filter((a) => a.sleepAt < 20 || a.sleepAt > 23 || a.wakeAt < 6 || a.wakeAt > 8).length;
+      return { ids: ids.length, missing, bad, n: P.length, night: P.filter((a) => HC.isAsleep(a, 2)).length, noon: P.filter((a) => HC.isAsleep(a, 12)).length, late: P.filter((a) => HC.isAsleep(a, 23.5)).length };
+    });
+    check('every creature has its own behaviour file', b.missing.length === 0, b.missing.length ? 'missing: ' + b.missing.join(', ') : `${b.ids} kinds`);
+    check('people sleep from 20:00-23:00 to 06:00-08:00', b.bad === 0 && b.night === b.n && b.noon === 0 && b.late === b.n, `${b.night} of ${b.n} asleep at 02:00, ${b.late} at 23:30, ${b.noon} at noon; ${b.bad} outside the ranges`);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

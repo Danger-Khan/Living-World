@@ -6,11 +6,7 @@ import { creatureCounts } from './caps.js';
 import { quadParts, humanParts, anatomyMaterial } from './anatomy.js';
 import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
-import { decideHuman, nearHuman, homeFor, sidewalk } from './behaviours/people.js';
-import { decide, targetFor } from './behaviours/animals.js';
-import { updateGround } from './behaviours/walking.js';
-import { updateFrog } from './behaviours/frogs.js';
-import { updateBird, integrateBird, flock } from './behaviours/birds.js';
+import { methods as behaviourMethods, sleepTimes } from './behaviours/index.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -197,7 +193,7 @@ export class Creatures {
         a.beard = !a.female && !a.child && r() < 0.55; a.vest = !a.female && !a.child && r() < 0.45;
         a.vestCol = pick(r, [0x2a2a30, 0x3a2e24, 0x2e3a44, 0x4a3a2a, 0x1e2a22]); a.hairCol = pick(r, [0x14100e, 0x1c1612, 0x2a2018, 0x3a3a3a, 0x8a8a8a]);
         if (a.hat && r() < 0.4) a.hatCol = 0xf2efe8; // white topi
-        a.sleepAt = 22.5 + r() * 2 + a.offset; a.wakeAt = 5.5 + r() * 2 + a.offset;
+        sleepTimes(a, r); // bedtime and waking time, from human_male.js or human_female.js
         p = this.homeFor(a); a.home = p.slice();
         break;
       }
@@ -388,4 +384,4 @@ export class Creatures {
 }
 export { SPECIES };
 // plug the behaviour modules in as methods
-Object.assign(Creatures.prototype, { decideHuman, nearHuman, homeFor, sidewalk, decide, targetFor, updateGround, updateFrog, updateBird, integrateBird, flock });
+Object.assign(Creatures.prototype, behaviourMethods);

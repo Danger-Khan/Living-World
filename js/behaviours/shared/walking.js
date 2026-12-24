@@ -1,10 +1,11 @@
 // Walking on the ground for people and animals: turning, pace, steering round obstacles, poses.
 // These functions run as methods of the Creatures class (js/creatures.js), so `this` is the creature system.
 import * as THREE from 'three';
-import { clamp, smoothstep } from '../noise.js';
-import { CITY, VILLAGE } from '../world.js';
-import { sunTimes } from '../astro.js';
+import { clamp, smoothstep } from '../../noise.js';
+import { CITY, VILLAGE } from '../../world.js';
+import { sunTimes } from '../../astro.js';
 import { TAU, rnd, pick } from './util.js';
+import { settingsFor } from '../index.js';
 
 export function updateGround(S, a, dt, bdt, E) {
   const r = this.r, W = this.W, id = S.id, isH = id === 'human';
@@ -20,7 +21,7 @@ export function updateGround(S, a, dt, bdt, E) {
   if (a.micro <= 0) {
     a.micro = rnd(r, 3, 20) * a.bout;
     if (['graze', 'browse', 'shop', 'work'].includes(st)) { const ang = a.yaw + (r() - 0.5) * 1.6; a.tx = a.x + Math.sin(ang) * rnd(r, 1, 5); a.tz = a.z + Math.cos(ang) * rnd(r, 1, 5); if (st === 'shop' && r() < 0.5) { const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1]; } }
-    if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (id === 'sheep' ? 7 : 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
+    if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (settingsFor(S, a).KEEP_NEAR_LEADER_M ?? 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
     if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.sidewalk(); a.tx = t[0]; a.tz = t[1]; }
   }
   // movement speed per state, from the walking/running speeds in behaviour.json

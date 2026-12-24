@@ -93,16 +93,21 @@ Vehicles keep to the left on the real streets, the outer roads and the city's ri
 
 ## Behaviour modules
 
-Each kind of thing's behaviour has its own file in `js/behaviours/`, and the main code imports and calls them:
+Each kind of creature has its own file in `js/behaviours/`, with its settings (times, shares,
+speeds, distances) in plain words at the top. See [js/behaviours/README.md](js/behaviours/README.md)
+for what each setting means and how to try a change.
 
 ```
-js/behaviours/people.js    daily routine: sleep, prayer, work, school, market, beach; homes and pavements
-js/behaviours/animals.js   herd animals: what each species does next and where it goes
-js/behaviours/walking.js   walking for people and animals: pace, turning, steering round obstacles, poses
-js/behaviours/frogs.js     frogs and toads: hiding by day, hopping and calling at night and in the monsoon
-js/behaviours/birds.js     starlings' flocks, soaring kites, gulls, fruit bats leaving their roost at dusk
-js/behaviours/vehicles.js  car following, queuing and giving way
-js/behaviours/util.js      small shared helpers
+js/behaviours/human_male.js     men's daily routine: sleep, prayer, work, school, market, beach
+js/behaviours/human_female.js   women's daily routine (its own file, so the two can differ)
+js/behaviours/human_common.js   homes, pavements, where people go, the sleep check
+js/behaviours/cattle.js, buffalo.js, sheep.js, goat.js, markhor.js, deer.js   herd animals
+js/behaviours/starling.js, gull.js, kite.js, bat.js                            birds and fruit bats
+js/behaviours/bullfrog.js, toad.js                                             frogs and toads
+js/behaviours/vehicles.js       car following, queuing and giving way
+js/behaviours/shared/           walking, flying, hopping, herding, helpers
+js/behaviours/index.js          links each creature to its file
+```
 data/behaviour.json        researched speeds, group sizes and daily patterns for each species
 js/physics.js              the collision grid and crowd separation they all share
 ```
