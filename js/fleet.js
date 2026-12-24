@@ -4,6 +4,7 @@ import * as CARGO from './behaviours/cargo_ship.js';
 import * as DOLPHIN from './behaviours/dolphin.js';
 import * as HELI from './behaviours/helicopter.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Boats, ships and helicopters made from the OpenSCAD models.
 // Every boat sails its own lane: a closed, wandering loop on open water (checked against the
@@ -105,17 +106,18 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     const hosp = (props || []).find((p) => p.name === 'hospital');
     let px = -50, pz = -122, py = W.h(-50, -122) + 0.05;
     if (hosp) { px = hosp.x; pz = hosp.z; py = city.G0 + hosp.h + 0.05; }
-    const pad = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 0.12, 32), new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: 0.9 }));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(5.4, 0.18, 4, 40), new THREE.MeshStandardMaterial({ color: 0xf2f2ee }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
-    const hm = new THREE.MeshStandardMaterial({ color: 0xf2f2ee });
-    for (const [w, d, x] of [[0.6, 4, -1.2], [0.6, 4, 1.2], [2.4, 0.6, 0]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), hm); b.position.set(x, 0.09, 0); pad.add(b); }
-    // pad lights: green round the edge and a white light at the H, lit at night
-    const padLamp = new THREE.MeshStandardMaterial({ color: 0x0a200a, emissive: 0x30ff60, emissiveIntensity: 0 });
-    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4), padLamp); l.position.set(Math.cos(a) * 6.0, 0.15, Math.sin(a) * 6.0); pad.add(l); }
+    // the pad in two meshes: the painted deck (disc, ring and H in one, by vertex colour) and its twelve lamps
+    const paint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) { a[k * 3] = c.r; a[k * 3 + 1] = c.g; a[k * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    const deckParts = [paint(new THREE.CylinderGeometry(6.2, 6.2, 0.12, 32), 0x55585e), paint(new THREE.TorusGeometry(5.4, 0.18, 4, 40).rotateX(Math.PI / 2).translate(0, 0.08, 0), 0xf2f2ee)];
+    for (const [w, d, x] of [[0.6, 4, -1.2], [0.6, 4, 1.2], [2.4, 0.6, 0]]) deckParts.push(paint(new THREE.BoxGeometry(w, 0.05, d).translate(x, 0.09, 0), 0xf2f2ee));
+    const pad = new THREE.Mesh(mergeGeometries(deckParts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); pad.receiveShadow = true;
+    // pad lights: green round the edge, lit at night
+    const padLamp = new THREE.MeshStandardMaterial({ color: 0x0a200a, emissive: 0x30ff60, emissiveIntensity: 0 }), lampGeos = [];
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; lampGeos.push(new THREE.SphereGeometry(0.16, 6, 4).translate(Math.cos(a) * 6.0, 0.15, Math.sin(a) * 6.0)); }
+    pad.add(new THREE.Mesh(mergeGeometries(lampGeos), padLamp));
     padLights = padLamp;
-    pad.add(disc, ring); pad.position.set(px, py, pz); group.add(pad);
+    pad.position.set(px, py, pz); group.add(pad);
     // the helicopter (caps.js allows one) flies a loop over the city and the coast
     if (CAPS.helicopters > 0) { const L = HELI.SETTINGS.LOOP, flyer = make(), ln = lane(L.x, L.z, L.rx, L.rz, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: HELI.SETTINGS.SPEED_MS, pad: CAPS.helicopters > 1 ? null : { x: px, y: py, z: pz } }); } // it lands on the pad for the night
     if (CAPS.helicopters > 1) { const parked = make(); parked.g.position.set(px, py + 0.12, pz); parked.g.rotation.y = 0.6; heli.push({ ...parked, parked: true }); }

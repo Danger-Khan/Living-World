@@ -9,6 +9,9 @@ export function buildMinimap(W, app, { city, village }) {
   el.id = 'minimap'; el.className = 'panel';
   el.innerHTML = '<canvas width="' + S * K + '" height="' + S * K + '"></canvas><span class="mmN">N</span>';
   document.body.appendChild(el);
+  // on a narrow screen the top bar wraps to more lines, so the minimap sits just under it, wherever it ends
+  const hud = document.getElementById('hud'), fit = () => { el.style.top = innerWidth <= 760 && hud ? Math.round(hud.getBoundingClientRect().bottom + 8) + 'px' : ''; };
+  if (hud && 'ResizeObserver' in window) new ResizeObserver(fit).observe(hud); addEventListener('resize', fit); fit();
   const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'); ctx.scale(K, K);
   const toPx = (x, z) => [(x + R) / (2 * R) * S, (z + R) / (2 * R) * S];
   // ---- the base map, drawn once ----

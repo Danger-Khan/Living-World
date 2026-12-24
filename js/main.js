@@ -455,7 +455,7 @@ function frame() {
   water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
-  if (app.passengers) app.passengers.update(dt * (app.state.timeMode === "play" ? app.state.speed : 1), app.hour ?? 12); // in world time
+  if (app.passengers) app.passengers.update(dt * (app.state.timeMode === "play" ? app.state.speed : 1), app.hour ?? 12, camera.position); // in world time
   if (app.crossings) app.crossings.update(dt, G.uTime.value);
   if (app.fleet) app.fleet.update(dt, app.G.uTime.value, app.hour ?? 12, app.G.uNight.value);
   P.env += (performance.now() - t0); t0 = performance.now();

@@ -19,7 +19,8 @@ import { spaces } from './underground.js';
 
 export const SETTINGS = {
   SCALE: 15,                 // metres per unit of Imaad's base model (a 77 x 63 m site)
-  TANK_SCALE: 1.45, TURRET_SCALE: 2.2,
+  TANK_SCALE: 1.45,
+  DETAIL_M: 320,             // tanks and turrets are drawn only from closer than this TURRET_SCALE: 2.2,
   TURRET_SCAN_RAD: 1.1,      // how far each turret turns either way while it watches
   TURRET_SCAN_RATE: 0.07,
   NEAR_M: 170,               // the underground is drawn within this distance
@@ -65,7 +66,7 @@ export function buildBase(W, opts = {}) {
   // ---- the shell below ground, in world metres ----
   const X0 = wx(BX[0]), X1 = wx(BX[1]), Z0 = wz(BZ[0]), Z1 = wz(BZ[1]);
   const hole = { x0: wx(SHAFT.x[0]), x1: wx(SHAFT.x[1]), z0: wz(SHAFT.z[0]), z1: wz(SHAFT.z[1]) };
-  const shell = [], lamps = [], open = [], ramp = [];
+  const shell = [], lamps = [], open = [], ramp = []; const details = [];
   const RZ0 = wz(RAMP.z[0]), RZ1 = wz(RAMP.z[1]), RX0 = wx(RAMP.x[0]), RX1 = wx(RAMP.x[1]);
   FLOOR.forEach((f, k) => {
     const yF = wy(f), yC = wy(CEIL[k]);
@@ -131,6 +132,9 @@ export function buildBase(W, opts = {}) {
     for (let i = 0; i < n; i++) { col[i * 3] = c ? c.getX(i) : 0.7; col[i * 3 + 1] = c ? c.getY(i) : 0.7; col[i * 3 + 2] = c ? c.getZ(i) : 0.7; }
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     if (!g.attributes.normal) g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
+  // no sun reaches the floors, so the rooms' shading is baked from which way each face looks (lit from the ceiling lamps)
+  const shadeByFacing = (g) => { const n = g.attributes.normal, c = g.attributes.color;
+    for (let i = 0; i < c.count; i++) { const k = 0.55 + 0.4 * Math.max(0, n.getY(i)) + 0.12 * n.getX(i) + 0.06 * n.getZ(i); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } c.needsUpdate = true; };
   const meshes = (gltf) => { const out = {}; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if (o.isMesh) { const g = plain(o.geometry); g.applyMatrix4(o.matrixWorld); out[o.name.replace(/_/g, ' ')] = g; } }); return out; }; // the loader writes spaces in names as _
   const place = (g, s, x, y, z, ry = 0) => { g.scale(s, s, s); g.rotateY(ry); g.translate(x, y, z); return g; };
   const lit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
@@ -144,14 +148,15 @@ export function buildBase(W, opts = {}) {
     }),
     loader.loadAsync(url('base_underground.glb')).then((gl) => {
       const m = meshes(gl), get = (keep) => keep.filter((k) => m[k]).map((k) => { const g = place(m[k], S, BASE.x, Ys - Y0 * S, BASE.z); if (g.attributes.uv) g.deleteAttribute('uv'); return g; });
-      const rooms = new THREE.Mesh(mergeGeometries(get(['Barracks bunks', 'Command room', 'Underground vehicles'])), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); rooms.name = 'baseRooms'; below.add(rooms);
+      const rg = mergeGeometries(get(['Barracks bunks', 'Command room', 'Underground vehicles'])); shadeByFacing(rg);
+      const rooms = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); rooms.name = 'baseRooms'; below.add(rooms);
       // the silo and its missile are seen from above through the silo's open mouth, so they are always drawn
       const silo = new THREE.Mesh(mergeGeometries(get(['Missile silo', 'Missile'])), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); silo.name = 'baseSilo'; group.add(silo);
     }),
     loader.loadAsync(url('tank.glb')).then((gl) => { // two tanks parked by the hangar, guns along the base
       const m = meshes(gl), parts = Object.values(m).map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; }), one = mergeGeometries(parts);
       const spots = [[-0.55, -0.72], [0.3, -0.72]]; const tanks = spots.map(([mx, mz]) => place(one.clone(), K.TANK_SCALE, wx(mx), Ys, wz(mz), -Math.PI / 2)); // guns towards the yard
-      const mesh = new THREE.Mesh(mergeGeometries(tanks), lit); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'baseTanks'; group.add(mesh);
+      const mesh = new THREE.Mesh(mergeGeometries(tanks), lit); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'baseTanks'; group.add(mesh); details.push(mesh);
       for (const [mx, mz] of spots) colliders.push([wx(mx), wz(mz), 2.2, 3.0, 3]);
     }),
     Promise.all([loader.loadAsync(url('turret.glb')), loader.loadAsync(url('turret_far.glb'))]).then(([near, far]) => { // two turrets on the corners
@@ -168,7 +173,7 @@ export function buildBase(W, opts = {}) {
           top.position.z = pz; level.add(top); level.userData.top = top; lods.addLevel(level, dist);
         }
         lods.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-        t.add(lods); group.add(t); movers.push({ lods, ph });
+        t.add(lods); group.add(t); details.push(t); movers.push({ lods, ph });
         colliders.push([wx(mx), wz(mz), 2.4, 2.4, 4.5]);
       }
     }),
@@ -176,7 +181,8 @@ export function buildBase(W, opts = {}) {
 
   function update(t, cam) {
     for (const mv of movers) for (const l of mv.lods.levels) l.object.userData.top.rotation.y = Math.sin(t * K.TURRET_SCAN_RATE + mv.ph) * K.TURRET_SCAN_RAD;
-    if (cam) below.visible = Math.hypot(cam.x - BASE.x, cam.z - BASE.z) < K.NEAR_M;
+    if (cam) { const d = Math.hypot(cam.x - BASE.x, cam.z - BASE.z); below.visible = d < K.NEAR_M;
+      const near = Math.hypot(d, cam.y - Ys) < K.DETAIL_M; for (const o of details) o.visible = near; } // tanks and turrets are a few pixels from further away
   }
   return { group, colliders, update, ready, levels: { surface: Ys, floors: fw, ceilings: cw }, ramp: { x: (RX0 + RX1) / 2, z: (RZ0 + RZ1) / 2, x0: RX0, x1: RX1 }, shaft: hole };
 }

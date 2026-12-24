@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Level crossings where the roads cross the railway: a red and white barrier arm at each road edge
 // on both sides of the line, with a red lamp on each post. The arms come down when the train is
@@ -20,19 +21,20 @@ export function buildCrossings(rail, railway) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
   })();
-  const list = [];
+  const list = [], postGeos = [], lampGeos = [];
   for (const c of rail.crossings) {
     // the road runs along x here; the barriers stand 7 m either side of the track, one at each edge
     const arms = [], lamps = [];
     for (const side of [-1, 1]) for (const edge of [-1, 1]) {
       const x = c.x + side * 7, z = c.z + edge * 4.6, y = c.y;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.5, 8), postMat); post.position.set(x, y + 0.75, z); group.add(post);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), lampMat); lamp.position.set(x, y + 1.65, z); group.add(lamp); lamps.push(lamp);
+      postGeos.push(new THREE.CylinderGeometry(0.12, 0.14, 1.5, 8).translate(x, y + 0.75, z)); // posts and lamps are drawn as one mesh each, for all crossings
+      lampGeos.push(new THREE.SphereGeometry(0.16, 8, 6).translate(x, y + 1.65, z)); lamps.push([x, y + 1.65, z]);
       const pivot = new THREE.Group(); pivot.position.set(x, y + 1.1, z); pivot.rotation.y = edge > 0 ? Math.PI / 2 : -Math.PI / 2; // arm reaches across its lane toward the road's middle
       const arm = new THREE.Mesh(armGeo, armMat); pivot.add(arm); group.add(pivot); arms.push(pivot);
     }
     list.push({ ...c, arms, lamps, down: 0, closed: false });
   }
+  if (postGeos.length) { group.add(new THREE.Mesh(mergeGeometries(postGeos), postMat)); group.add(new THREE.Mesh(mergeGeometries(lampGeos), lampMat)); }
   const total = rail.total;
   function update(dt, t) {
     const head = railway && railway.headS ? railway.headS() : null, moving = railway && railway.state ? railway.state.moving : false;

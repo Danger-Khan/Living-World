@@ -49,7 +49,7 @@ export function buildPassengers(rail, railway, opts = {}) {
       const along = -13 + (j * 26) / (per - 1) + (Math.random() - 0.5) * 1.6, out = -1.4 + Math.random() * 2.2;
       slots.push({ x: pf.x + ux * along + nx * out, z: pf.z + uz * along + nz * out, face: Math.atan2(-nx, -nz) + (Math.random() - 0.5) * 0.9, kind: (j + k * 3) % kinds.length });
     }
-    return { k, slots, nx, nz, y: pf.y, waiting: Math.floor(per * 0.4), boarded: 0, alight: [], wasHere: false, arriveT: 0 };
+    return { k, slots, nx, nz, x: pf.x, z: pf.z, y: pf.y, waiting: 3 + Math.floor(Math.random() * 2), boarded: 0, alight: [], wasHere: false, arriveT: 0 };
   });
   // one instanced mesh per kind of person, over all platforms
   const total = stations.length * per;
@@ -57,7 +57,9 @@ export function buildPassengers(rail, railway, opts = {}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 
   let stopKey = '';
-  function update(dt, hour) {
+  // people 1.7 m tall are under a pixel from high up, so they are drawn only when the camera is low or near a station
+  function shownFrom(cam) { if (!cam) return true; let best = 1e9; for (const st of stations) best = Math.min(best, Math.hypot(cam.x - st.x, cam.z - st.z, cam.y - (st.y ?? 0))); return best < 260; }
+  function update(dt, hour, cam) { group.visible = shownFrom(cam);
     const st = railway.state, day = hour >= 6 && hour < 22, night = hour >= 23 || hour < 5;
     const cap = night ? 1 : day ? K.PER_PLATFORM : 3;
     for (const S of stations) {
