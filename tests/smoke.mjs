@@ -181,6 +181,29 @@ if (ready) {
     });
     check('nobody jumps or walks into water', mv.jumps === 0 && mv.wetN === 0, `${mv.jumps} jumps; ${mv.wetN ? mv.inWater.join(', ') : 'all on dry ground'}`);
   }
+  { // weather: rain only when measured, and the saved reading when Open-Meteo is blocked
+    const wt = await page.evaluate(async () => {
+      const Wm = await import(new URL('js/weather.js', location.href).href), w = Wm.weather;
+      const keep = { live: w.live, saved: w.saved, source: w.source, why: w.why }, realFetch = window.fetch, now = new Date().toISOString();
+      const saved = { fetched: now, current: { temp: 11, hum: 70, rain: 0, cloud: 80, code: 61, wind: 3, windDir: 200, vis: 9000, time: now.slice(0, 16) }, obs: { time: now, precip: false, wx: '' } };
+      window.fetch = (u, o) => /open-meteo/.test(String(u)) ? Promise.reject(new TypeError('blocked')) : /weather-data\/weather\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify(saved), { status: 200 })) : realFetch(u, o);
+      let out = {};
+      try {
+        await Wm.fetchLive();
+        out.source = w.source; out.temp = w.live?.temp;
+        const L = { month: 11, hour: 12, year: 2026, doy: 358 }, cw = () => Wm.currentWeather(L, 'live');
+        out.codeNoMm = cw(); // code 61 (rain) with 0 mm
+        w.live = { ...saved.current, code: 51, rain: 0.3 }; w.saved = null; out.drizzle = cw();
+        w.live = { ...saved.current, code: 63, rain: 2 }; w.saved = saved; out.obsDry = cw();
+        w.live = { ...saved.current, code: 63, rain: 2 }; w.saved = null; out.realRain = cw();
+        w.live = null; let wet = 0; for (let d = 1; d <= 365; d += 3) if (Wm.currentWeather({ month: Math.floor((d - 1) / 30.5), hour: 12, year: 2026, doy: d }, 'live').rain > 0) wet++; out.typicalWet = wet;
+      } finally { window.fetch = realFetch; Object.assign(w, keep); }
+      return out;
+    });
+    check('blocked live weather falls back to the reading saved on the site', /saved/.test(wt.source) && wt.temp === 11, wt.source);
+    check('no rain unless rain is measured', wt.codeNoMm.rain === 0 && wt.codeNoMm.kind !== 'Rain' && wt.drizzle.rain > 0 && wt.drizzle.rain <= 0.3 && wt.obsDry.rain === 0 && wt.realRain.rain > 0.5 && wt.typicalWet === 0,
+      `rain code with 0 mm: ${wt.codeNoMm.kind}; drizzle 0.3 mm: ${wt.drizzle.rain.toFixed(2)}; airport says dry: ${wt.obsDry.rain}; 2 mm: ${wt.realRain.rain.toFixed(2)}; typical climate rainy days: ${wt.typicalWet}`);
+  }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

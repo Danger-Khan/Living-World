@@ -1,0 +1,42 @@
+name: Save the weather
+
+# Every hour GitHub's servers read the current weather (Open-Meteo, and the nearby airport's
+# observation to cross-check rain) and save it as weather.json on the weather-data branch. The
+# site reads it when a visitor's network can't reach Open-Meteo. Only that branch is touched:
+# main, its history and the Pages site are never changed by this, and the branch keeps a single
+# commit, so there is no pile of hourly commits. Press "Run workflow" on the Actions tab to run it
+# now. GitHub may run scheduled jobs late, and pauses them after 60 days with no activity in the
+# repository; the site then falls back to the typical climate (dry) until it runs again.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather
+  cancel-in-progress: true
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - name: Read the weather
+        run: python3 tools/fetch_weather.py "$RUNNER_TEMP/weather.json"
+      - name: Save it on the weather-data branch (one commit, replaced each time)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir "$RUNNER_TEMP/wd" && cd "$RUNNER_TEMP/wd"
+          git init -q && git checkout -q -b weather-data
+          cp "$RUNNER_TEMP/weather.json" weather.json
+          printf 'Weather saved every hour by .github/workflows/weather.yml on main.\nWeather data by Open-Meteo.com (CC BY 4.0); airport observations from the NOAA Aviation Weather Center.\n' > README.md
+          git add weather.json README.md
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Weather reading"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" weather-data

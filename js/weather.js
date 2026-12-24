@@ -7,7 +7,24 @@ import { hash2 } from './noise.js';
 const URL = `https://api.open-meteo.com/v1/forecast?latitude=${PESHAWAR.lat}&longitude=${PESHAWAR.lon}` +
   '&current=temperature_2m,relative_humidity_2m,precipitation,rain,cloud_cover,weather_code,wind_speed_10m,wind_direction_10m,visibility,is_day&timezone=Asia%2FKarachi';
 
-export const weather = { source: 'loading', live: null, mode: 'live' };
+export const weather = { source: 'loading', live: null, mode: 'live', saved: null };
+
+// The reading saved by the hourly GitHub workflow (.github/workflows/weather.yml) on the repository's
+// weather-data branch. It is read when Open-Meteo can't be reached from the visitor's network, and its
+// airport observation (if any) is used to cross-check rain. Older than SAVED_MAX_H, it isn't used.
+export const SAVED_URL = 'https://raw.githubusercontent.com/Danger-Khan/Living-World/weather-data/weather.json';
+const SAVED_MAX_H = 6;
+const ageH = (iso) => (Date.now() - Date.parse(iso)) / 3600000;
+async function fetchSaved() {
+  try {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(SAVED_URL + '?t=' + Math.floor(Date.now() / 600000), { signal: ctl.signal }); clearTimeout(timer);
+    if (!r.ok) return null;
+    const j = await r.json(); if (!j || !j.fetched) return null;
+    weather.saved = j; return j;
+  } catch (e) { return null; }
+}
+const hhmm = (iso) => { const d = new Date(Date.parse(iso) + 5 * 3600000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
 
 // The request is retried (the page is busy compiling shaders when it first loads, which can make a
 // short time limit run out), and the reason it failed is shown: timed out, blocked or offline, or
@@ -21,11 +38,16 @@ export async function fetchLive() {
     const j = await r.json(); const c = j.current;
     weather.live = { temp: c.temperature_2m, hum: c.relative_humidity_2m, rain: c.rain ?? c.precipitation, cloud: c.cloud_cover,
       code: c.weather_code, wind: c.wind_speed_10m, windDir: c.wind_direction_10m, vis: c.visibility, time: c.time };
-    weather.source = 'Open-Meteo live'; weather.why = ''; tries = 0;
+    weather.source = `Open-Meteo live, read ${c.time ? c.time.slice(11, 16) : 'now'}`; weather.why = ''; tries = 0;
+    fetchSaved(); // for the airport observation that cross-checks rain
   } catch (e) {
     weather.live = null;
     weather.why = e.why || (e.name === 'AbortError' ? 'timed out' : navigator.onLine === false ? 'offline' : 'blocked or unreachable');
-    weather.source = `Typical local climate (live weather ${weather.why})`;
+    // second choice: the reading the site saved within the last few hours
+    const j = await fetchSaved();
+    if (j && j.current && ageH(j.fetched) < SAVED_MAX_H) {
+      weather.live = { ...j.current }; weather.source = `Open-Meteo, saved on the site at ${hhmm(j.fetched)}`;
+    } else weather.source = `Typical local climate (live weather ${weather.why})`;
     if (++tries <= 4) setTimeout(fetchLive, 30000 * tries); // try again after 30 s, 1, 1.5 and 2 min
   }
   return weather;
@@ -40,15 +62,23 @@ export function currentWeather(local, override) {
   let w;
   if (override === 'live' && weather.live) {
     const L = weather.live;
-    const rain = Math.min(1, (L.rain || 0) / 4 + (L.code >= 51 && L.code < 70 || L.code >= 80 ? 0.35 : 0));
+    // rain only where rain is measured: a rain or drizzle code with 0 mm shows as cloud. Light
+    // drizzle (a few tenths of a mm an hour) looks light; 4 mm an hour or more is full rain. When
+    // the airport's own observation is fresh and reports no rain, none is shown.
+    const mm = Math.max(0, L.rain || 0), rainCode = (L.code >= 51 && L.code < 70) || (L.code >= 80 && L.code < 100);
+    const obs = weather.saved?.obs, obsFresh = obs && obs.time && ageH(obs.time) < 2;
+    const obsDry = obsFresh && obs.precip === false;
+    let rain = mm >= 0.1 && !obsDry ? Math.min(1, 0.12 + mm / 4) : 0;
+    if (rain && L.code >= 51 && L.code < 60) rain = Math.min(rain, 0.3); // drizzle stays light
+    const kindCode = rain ? L.code : (rainCode ? 3 : L.code);
     const fogVis = L.vis != null ? Math.max(0, Math.min(1, (3000 - L.vis) / 2800)) : 0;
     const dust = (L.hum < 30 && L.wind > 25 && L.vis != null && L.vis < 6000) ? 0.6 : 0;
-    w = { kind: KIND(L.code), temp: L.temp, cloud: L.cloud / 100, rain, fog: Math.max(fogVis, L.code === 45 || L.code === 48 ? 0.8 : 0), dust,
+    w = { kind: KIND(kindCode), temp: L.temp, cloud: L.cloud / 100, rain, fog: Math.max(fogVis, L.code === 45 || L.code === 48 ? 0.8 : 0), dust,
       wind: L.wind / 3.6, windDir: L.windDir, thunder: L.code >= 95, hum: L.hum };
   } else if (override === 'live') {
     // typical climate: rain on about rainDays/30 of days, winter morning haze, summer dust on some days
     const h = hash2(year, doy, 7);
-    const rainy = h < CLIMATE.rainDays[month] / 30;
+    const rainy = false; // the typical climate never invents rain; only a measured reading brings it
     const winter = month === 11 || month <= 1;
     const summer = month >= 4 && month <= 6;
     const morningHaze = winter ? Math.max(0, 1 - Math.abs(hour - 7.5) / 4) * 0.7 : 0;

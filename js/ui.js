@@ -52,6 +52,7 @@ export function setupUI(app) {
   hourIn.addEventListener('input', () => { S.timeMode = 'custom'; timeMode.value = 'custom'; S.hour = +hourIn.value; S.doy = +dayIn.value; document.body.dataset.time = 'custom'; });
   dayIn.addEventListener('input', () => { S.timeMode = 'custom'; timeMode.value = 'custom'; S.hour = +hourIn.value; S.doy = +dayIn.value; document.body.dataset.time = 'custom'; });
   speedIn.addEventListener('change', () => { S.speed = +speedIn.value; });
+  $('#wxlive').addEventListener('click', () => { S.weatherMode = 'live'; $('#weather').value = 'live'; });
   $('#weather').addEventListener('change', (e) => { S.weatherMode = e.target.value; });
   $('#labels').addEventListener('change', (e) => { S.labels = e.target.checked; app.signs.group.visible = S.labels; });
   $('#creatures').addEventListener('change', (e) => { S.creatures = e.target.checked; app.creatures.group.visible = e.target.checked; });
@@ -123,6 +124,7 @@ export function setupUI(app) {
       setText('#clock', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
       setText('#date', `${L.day} ${months[L.month]} ${L.year} · ${app.season.name}`);
       setText('#wx', `${wx.kind}, ${Math.round(wx.temp)} °C, wind ${Math.round(wx.wind * 3.6)} km/h`);
+      $('#wxlive').hidden = S.weatherMode === 'live';
       setText('#wxsrc', S.weatherMode === 'live' ? (weather.source === 'loading' ? 'Checking live weather…' : weather.source) : 'Weather set by hand');
       setText('#sun', `Sunrise ${fmt(st.rise)} · Sunset ${fmt(st.set)} · ${moonName}`);
       setText('#fps', `${Math.round(app.fps)} fps`); const stOn = app.showStats; setText('#gpu', stOn
