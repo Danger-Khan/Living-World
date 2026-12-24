@@ -47,6 +47,79 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     }
     for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]]; }
   }
+  // One joined house: stone plinth on the ground, four closed walls with a door and framed windows,
+  // a storey band, and a tiled gable roof whose eaves sit on the wall tops, plus a courtyard whose
+  // walls start at the house's front corners. Built in the house's own frame (front = +z), then
+  // turned and placed, so every part shares the same corners and nothing floats or gaps.
+  const ROOF = [0xd2473a, 0x3aa39a, 0x3f6fc4, 0xe0803a, 0xc0392b, 0x2f8f83, 0x5577d4];
+  function quadGeo(a, b, c, d) { // two triangles, both windings, with a colour slot filled later
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c], 3));
+    g.computeVertexNormals(); return g;
+  }
+  function triGeo(a, b, c) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...b], 3)); g.computeVertexNormals(); return g; }
+  function buildHouse(w, d, x, y, z, ry, storeys, wallC, rr) {
+    // ground under the four corners and the courtyard: the plinth reaches from the lowest point
+    // to just above the highest, so no wall is buried on a slope and none hangs in the air
+    const cs = Math.cos(ry), sn = Math.sin(ry), gAt = (lx, lz) => W.h(x + lx * cs + lz * sn, z - lx * sn + lz * cs);
+    const gs = [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [0, 0]].map(([a, b]) => gAt(a, b));
+    const gmin = Math.min(...gs), gmax = Math.max(...gs);
+    const P = [], GL = [], hw = w / 2, hd = d / 2, H = 2.9 * storeys, t = 0.28, F = gmax + 0.3, top = F + H;
+    y = gmin;
+    const B = (bw, bh, bd, lx, ly, lz, c, list = P) => { const g = new THREE.BoxGeometry(bw, bh, bd); g.deleteAttribute('uv'); g.translate(lx, ly + bh / 2, lz); list.push(colored(g, typeof c === 'number' ? C(c) : c)); };
+    const Q = (a, b, c2, d2, c) => P.push(colored(quadGeo(a, b, c2, d2), c));
+    const trim = C(0xf6f3ea), stone = C(0xb3a690), wood = C(['#7a4a2b', '#3d6b8f', '#2f6b4a', '#8f3d3d'][Math.floor(rr() * 4)]);
+    B(w + 0.6, F - y + 1.6, d + 0.6, 0, y - 1.6, 0, stone);                         // plinth, sunk into the ground
+    B(w, H, t, 0, F, -hd + t / 2, wallC);                                             // back wall
+    for (const sx of [-1, 1]) B(t, H, d - 2 * t, sx * (hw - t / 2), F, 0, wallC);     // side walls
+    const dx = (rr() - 0.5) * (w - 3.2), dw = 1.25, dh = 2.25;                        // front wall around the door
+    B(dx - dw / 2 + hw, H, t, (-hw + dx - dw / 2) / 2, F, hd - t / 2, wallC);
+    B(hw - dx - dw / 2, H, t, (hw + dx + dw / 2) / 2, F, hd - t / 2, wallC);
+    B(dw, H - dh, t, dx, F + dh, hd - t / 2, wallC);
+    B(dw, dh, 0.08, dx, F, hd - t + 0.04, wood);                                     // door leaf, set back in the opening
+    B(dw + 0.24, 0.14, 0.1, dx, F + dh, hd + 0.03, trim); for (const s of [-1, 1]) B(0.12, dh, 0.1, dx + s * (dw / 2 + 0.06), F, hd + 0.03, trim);
+    B(dw + 0.6, 0.18, 0.7, dx, F - 0.18, hd + 0.35, stone);                           // door step
+    for (let k = 1; k < storeys; k++) B(w + 0.08, 0.16, d + 0.08, 0, F + 2.9 * k - 0.08, 0, trim); // storey band
+    B(w + 0.06, 0.14, d + 0.06, 0, top - 0.14, 0, trim);                              // band under the eaves
+    const win = (lx, lz, ly, side) => { // framed window with a sill and warm glass (lit at night)
+      const fw = 0.95, fh = 1.0, out = 0.05;
+      if (side === 'z') { B(fw + 0.2, fh + 0.2, 0.06, lx, ly - 0.1, lz + out * Math.sign(lz), trim); B(fw, fh, 0.04, lx, ly, lz + (out + 0.04) * Math.sign(lz), C(0x26384a), GL); B(fw + 0.35, 0.1, 0.22, lx, ly - 0.16, lz + 0.11 * Math.sign(lz), trim); }
+      else { B(0.06, fh + 0.2, fw + 0.2, lx + out * Math.sign(lx), ly - 0.1, lz, trim); B(0.04, fh, fw, lx + (out + 0.04) * Math.sign(lx), ly, lz, C(0x26384a), GL); B(0.22, 0.1, fw + 0.35, lx + 0.11 * Math.sign(lx), ly - 0.16, lz, trim); }
+    };
+    for (let k = 0; k < storeys; k++) {
+      const wy = F + 2.9 * k + 1.0;
+      for (const fx of [-hw + 1.4, hw - 1.4]) if (Math.abs(fx - dx) > 1.6 || k > 0) win(fx, hd, wy, 'z');
+      if (k > 0) win(dx, hd, wy, 'z');
+      win(0, -hd, wy, 'z');
+      for (const sx of [-1, 1]) win(sx * hw, 0, wy, 'x');
+    }
+    // gable roof, ridge along the width; eaves overhang and tuck down over the wall tops
+    const ox = 0.45, oz = 0.6, rh = 0.55 * hd + 0.4, slope = rh / hd, th = 0.16, rows = 6, base = C(ROOF[Math.floor(rr() * ROOF.length)]);
+    const yAt = (zz) => top + rh - Math.abs(zz) * slope;
+    for (const side of [-1, 1]) for (let k = 0; k < rows; k++) {
+      const z0 = side * (hd + oz) * (1 - k / rows), z1 = side * (hd + oz) * (1 - (k + 1) / rows);
+      const c = base.clone().multiplyScalar(k % 2 ? 0.86 : 1.0), y0 = yAt(z0) + 0.02, y1 = yAt(z1) + 0.02;
+      Q([-hw - ox, y0, z0], [hw + ox, y0, z0], [hw + ox, y1, z1], [-hw - ox, y1, z1], c);             // tiles
+      Q([-hw - ox, y0 - th, z0], [hw + ox, y0 - th, z0], [hw + ox, y1 - th, z1], [-hw - ox, y1 - th, z1], c.clone().multiplyScalar(0.55)); // underside
+      if (k === 0) Q([-hw - ox, y0 - th, z0], [hw + ox, y0 - th, z0], [hw + ox, y0, z0], [-hw - ox, y0, z0], c.clone().multiplyScalar(0.7)); // eave edge
+      for (const sx of [-1, 1]) Q([sx * (hw + ox), y0 - th, z0], [sx * (hw + ox), y1 - th, z1], [sx * (hw + ox), y1, z1], [sx * (hw + ox), y0, z0], c.clone().multiplyScalar(0.7)); // verge edge
+    }
+    for (const sx of [-1, 1]) P.push(colored(triGeo([sx * hw, top, -hd], [sx * hw, top, hd], [sx * hw, top + rh, 0]), wallC)); // gable ends close the roof space
+    B(w + 2 * ox + 0.1, 0.22, 0.34, 0, top + rh - 0.05, 0, base.clone().multiplyScalar(0.7)); // ridge cap
+    if (rr() < 0.6) B(0.55, rh * 0.6 + 0.9, 0.55, hw * 0.45, top + rh * 0.4, -hd * 0.35, C(0xa59a8a)); // chimney
+    // courtyard: side walls start at the front corners, front wall with a gate opposite the door
+    const cd = 6.0, cc = wallC.clone().multiplyScalar(0.93);
+    const cg = Math.min(...[[-hw, hd + cd], [hw, hd + cd], [0, hd + cd]].map(([a, b]) => gAt(a, b)), y), ch = 1.9 + Math.max(gmax, ...[[-hw, hd + cd], [hw, hd + cd]].map(([a, b]) => gAt(a, b))) - cg;
+    y = cg + 0.3; // walls start just below the lowest ground of the courtyard
+    for (const sx of [-1, 1]) { B(0.3, ch, cd, sx * (hw - 0.15), y - 0.3, hd + cd / 2, cc); B(0.42, 0.14, cd, sx * (hw - 0.15), y - 0.3 + ch, hd + cd / 2, trim); }
+    const gx = dx, gw = 1.6;
+    const l = gx - gw / 2 + hw, rgt = hw - gx - gw / 2;
+    if (l > 0.2) { B(l, ch, 0.3, -hw + l / 2, y - 0.3, hd + cd, cc); B(l, 0.14, 0.42, -hw + l / 2, y - 0.3 + ch, hd + cd, trim); }
+    if (rgt > 0.2) { B(rgt, ch, 0.3, hw - rgt / 2, y - 0.3, hd + cd, cc); B(rgt, 0.14, 0.42, hw - rgt / 2, y - 0.3 + ch, hd + cd, trim); }
+    for (const s of [-1, 1]) B(0.36, ch + 0.5, 0.36, gx + s * (gw / 2 + 0.18), y - 0.3, hd + cd, trim); // gate posts
+    const place = (list) => { const g = mergeGeometries(list); g.rotateY(ry); g.translate(x, 0, z); return g; };
+    houseSolid.push(place(P)); glow.push(place(GL));
+  }
   let tries = 0, ci = 0;
   const houseSolid = [], hbox = (w, h, d, x, y, z, c, ry = 0) => box(w, h, d, x, y, z, c, ry, houseSolid);
   while (houses.length < 34 && tries++ < 900) {
@@ -65,15 +138,8 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const ry = ryLane ?? Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2;
     const c = C(mud[Math.floor(r() * mud.length)]).multiplyScalar(0.85 + r() * 0.3);
     const storeys = r() < 0.25 ? 2 : 1, hh = 3.2 * storeys;
-    hbox(w, hh + 0.6, d, x, y, z, c, ry);
-    hbox(w + 0.3, 0.7, d + 0.3, x, y + hh + 0.6, z, c.clone().multiplyScalar(0.85), ry); // parapet
-    // courtyard wall in front
     const fx = Math.sin(ry), fz = Math.cos(ry);
-    hbox(w + 6, 2.2, 0.4, x + fx * (d / 2 + 6), y, z + fz * (d / 2 + 6), c.clone().multiplyScalar(0.9), ry);
-    // door and windows
-    hbox(1.2, 2.1, 0.12, x + fx * (d / 2 + 0.05), y, z + fz * (d / 2 + 0.05), C(['#3d6b8f', '#6b3d2a', '#2f6b4a'][Math.floor(r() * 3)]), ry);
-    const win = new THREE.BoxGeometry(0.9, 0.9, 0.1); win.translate(0, 0, 0); win.rotateY(ry); win.translate(x + fx * (d / 2 + 0.06) + Math.cos(ry) * 1.8, y + 1.6, z + fz * (d / 2 + 0.06) - Math.sin(ry) * 1.8); glow.push(colored(win, C(0xffa040)));
-    if (r() < 0.5) hbox(0.9, 0.9, 0.9, x + (r() - 0.5) * (w - 2), y + hh + 0.6, z + (r() - 0.5) * (d - 2), C(0x1a1a1a)); // water tank
+    buildHouse(w, d, x, y, z, ry, storeys, c, r);
     houses.push({ x, z, w, d, y, ry, storeys, tint: c.getHex(), door: [x + fx * (d / 2 + 2), z + fz * (d / 2 + 2)] });
     footprints.push([x, z, w / 2 + 3, d / 2 + 3]);
     footprints.push([x + Math.sin(ry) * (d / 2 + 3.5), z + Math.cos(ry) * (d / 2 + 3.5), w / 2 + 2.8, 3.8 + 2.6]); // the courtyard in front
@@ -118,53 +184,11 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const mat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { rim: 0.7, wet: 1 });
   const mesh = new THREE.Mesh(mergeGeometries(solid), mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
   // simple box houses until the Blender houses load (and if they can't)
-  const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), mat); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
-  // storybook tiled gable roofs: one merged mesh, each roof in bright tile colours with rows of tiles
-  const ROOF = [0xd2473a, 0x3aa39a, 0x3f6fc4, 0xe0803a, 0xc0392b, 0x2f8f83, 0x5577d4];
-  let roofMesh = null;
-  function buildRoofs(topOf) {
-    const pos = [], col = [], idx = [], c = new THREE.Color(), rr = mulberry32(seed + 77);
-    const quad = (a, b, cc, d, k) => { const s = pos.length / 3; pos.push(...a, ...b, ...cc, ...d); for (let i = 0; i < 4; i++) col.push(k.r, k.g, k.b); idx.push(s, s + 1, s + 2, s, s + 2, s + 3); };
-    houses.forEach((h) => {
-      const base = C(ROOF[Math.floor(rr() * ROOF.length)]), top = topOf(h), rh = 1.6 + Math.min(h.w, h.d) * 0.14, ov = 0.6;
-      const hw = h.w / 2 + ov, hd = h.d / 2 + ov, cs = Math.cos(h.ry), sn = Math.sin(h.ry);
-      const P = (lx, y, lz) => [h.x + lx * cs + lz * sn, y, h.z - lx * sn + lz * cs]; // local x along the width, z along the depth
-      const rows = 6;
-      for (const side of [-1, 1]) for (let k = 0; k < rows; k++) { // tile rows from eave to ridge
-        const z0 = side * hd * (1 - k / rows), z1 = side * hd * (1 - (k + 1) / rows), y0 = top + rh * k / rows, y1 = top + rh * (k + 1) / rows;
-        c.copy(base).multiplyScalar(k % 2 ? 0.86 : 1.0);
-        if (side > 0) quad(P(-hw, y0, z0), P(hw, y0, z0), P(hw, y1, z1), P(-hw, y1, z1), c); else quad(P(hw, y0, z0), P(-hw, y0, z0), P(-hw, y1, z1), P(hw, y1, z1), c);
-      }
-      c.setRGB(0.95, 0.93, 0.88); // white gable ends
-      for (const sx of [-1, 1]) { const x = sx * (hw - ov * 0.9); const a = P(x, top, -hd + ov), b = P(x, top, hd - ov), t = P(x, top + rh * (1 - ov / hd), 0); const s0 = pos.length / 3; pos.push(...a, ...b, ...t); col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b); idx.push(s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 1); }
-      c.copy(base).multiplyScalar(0.7); quad(P(-hw, top + rh, -0.18), P(hw, top + rh, -0.18), P(hw, top + rh + 0.22, 0), P(-hw, top + rh + 0.22, 0), c); quad(P(hw, top + rh, 0.18), P(-hw, top + rh, 0.18), P(-hw, top + rh + 0.22, 0), P(hw, top + rh + 0.22, 0), c); // ridge cap
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx); g.computeVertexNormals();
-    if (roofMesh) { group.remove(roofMesh); roofMesh.geometry.dispose(); }
-    roofMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
-    roofMesh.castShadow = roofMesh.receiveShadow = true; roofMesh.name = 'roofs'; group.add(roofMesh);
-  }
-  buildRoofs((h) => h.y + 3.2 * h.storeys + 1.3);
-  function useKit(kit) {
-    const one = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 1);
-    const two = Object.keys(kit.variants).filter((n) => n.startsWith('vhouse_') && kit.variants[n].storeys === 2);
-    if (!one.length) return 0;
-    const placements = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    houses.forEach((h, i) => {
-      const list = h.storeys > 1 && two.length ? two : one, name = list[i % list.length], v = kit.variants[name];
-      const sx = THREE.MathUtils.clamp(h.w / v.W, 0.8, 1.25), sz = THREE.MathUtils.clamp(h.d / (v.Droom || h.d), 0.8, 1.25);
-      q.setFromAxisAngle(up, h.ry);
-      placements.push({ name, matrix: m4.compose(new THREE.Vector3(h.x, h.y + 0.25, h.z), q, new THREE.Vector3(sx, 1, sz)).clone(), tint: h.tint });
-    });
-    const baked = kit.bake(placements); group.add(baked); simpleHouses.visible = false;
-    const top = new Map(); houses.forEach((h, i) => { const list = h.storeys > 1 && two.length ? two : one; top.set(h, h.y + 0.25 + (kit.variants[list[i % list.length]].H || 3.2 * h.storeys + 1)); });
-    buildRoofs((h) => top.get(h));
-    return baked.userData.tris;
-  }
+  const simpleHouses = new THREE.Mesh(mergeGeometries(houseSolid), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { rim: 0.6, wet: 1 })); simpleHouses.castShadow = simpleHouses.receiveShadow = true; group.add(simpleHouses);
+  // the village houses are built here as joined models (above); the Blender kit is used in the city
+  function useKit() { return 0; }
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0 });
-  group.add(new THREE.Mesh(mergeGeometries(glow), glowMat));
+  group.add(new THREE.Mesh(mergeGeometries(glow.map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), glowMat));
   // two real point lights for the lantern glow near the mosque
   const pl = [];
   for (const [x, z] of [[mx - 6, mz + 8], [hx, hz + 8]]) { const p = new THREE.PointLight(0xff9a50, 0, 28, 1.6); p.position.set(x, W.h(x, z) + 3.5, z); group.add(p); pl.push(p); }
