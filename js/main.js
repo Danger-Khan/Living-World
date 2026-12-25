@@ -10,6 +10,7 @@ import { createWorld, buildTerrain, lampUniform, BASE, AIRPORT } from './world.j
 import { buildAirport } from './airport.js';
 import { buildNewLand } from './newland.js';
 import { buildFoodCarts } from './foodcarts.js';
+import { loadPeople } from './people.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -177,6 +178,7 @@ lamps.forEach((l, i) => lampUniform.value[i].set(l[0], l[2] || 6, l[1]));
 const traffic = new Traffic(W, Q, seed, city, app);
 scene.add(traffic.group);
 app.behaviour = await fetch('data/behaviour.json').then((r) => r.json()).catch(() => ({ species: [] }));
+app.peopleData = params.has('oldpeople') ? null : await loadPeople().catch(() => null); // Imaad's six people models (js/people.js)
 const creatures = new Creatures(W, Q, seed, app, { city, village, vegetation, traffic, beach, farms });
 scene.add(creatures.group);
 const rain = new Rain();

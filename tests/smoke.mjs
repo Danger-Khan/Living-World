@@ -113,6 +113,11 @@ if (ready) {
   });
   const C = s.CAPS;
   check('people within cap', s.people > 0 && s.people <= C.people, `${s.people} of ${C.people}`);
+  { // the people are Imaad's six models (js/people.js), each kind one mesh, each body under 2,000 triangles
+    const pm = await page.evaluate(() => { const H = window.__app.creatures.species.human; if (!H.people) return null; const c = {}; for (const a of H.agents) c[a.variant] = (c[a.variant] || 0) + 1;
+      return { kinds: Object.keys(c).length, c: JSON.stringify(c), maxTris: Math.max(...Object.values(H.people.v).map((v) => v.tris)) }; });
+    check("people are Imaad's six models: man, woman, boy, girl, old man, old woman", !!pm && pm.kinds === 6 && pm.maxTris < 2000, pm ? `${pm.c}; at most ${pm.maxTris} triangles a body` : 'old bodies drawn');
+  }
   check('animals within cap', s.animals > 0 && s.animals <= 100, `${s.animals} of 100`);
   { const nb = Object.values(C.birds).reduce((x, y) => x + y, 0); check('birds within cap', s.birds > 0 && s.birds <= nb, `${s.birds} of ${nb}`); }
   for (const k of Object.keys(C.vehicles)) check(`${k === 'bus' ? 'buses' : k + 's'} within cap`, (s.ty[k] || 0) <= C.vehicles[k], `${s.ty[k] || 0} of ${C.vehicles[k]}`);

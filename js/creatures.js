@@ -4,6 +4,7 @@ import { CITY, VILLAGE } from './world.js';
 import { patchStandard } from './globals.js';
 import { creatureCounts } from './caps.js';
 import { quadParts, humanParts, anatomyMaterial } from './anatomy.js';
+import { buildPeople, setBone, hideBone, setColour } from './people.js';
 import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
 import { methods as behaviourMethods, sleepTimes, BEHAVIOUR } from './behaviours/index.js';
@@ -128,7 +129,9 @@ export class Creatures {
     const counts = creatureCounts(); // see caps.js: 300 people, 100 animals, 60 birds
     for (const id in counts) {
       const def = SPECIES[id], n = counts[id];
-      const S = { id, def, n, agents: [], parts: buildRig(id, def, n, this.group), data: this.beh[id] };
+      const usePeople = id === 'human' && app.peopleData; // Imaad's six people models (js/people.js), else the old drawn bodies
+      const S = { id, def, n, agents: [], parts: usePeople ? {} : buildRig(id, def, n, this.group), data: this.beh[id] };
+      if (usePeople) S.people = buildPeople(app.peopleData, n, this.group);
       for (let i = 0; i < n; i++) S.agents.push(this.spawn(id, def, i, S));
       S.agents.forEach((a, i) => this.colorAgent(S, a, i));
       this.species[id] = S;
@@ -209,6 +212,14 @@ export class Creatures {
         a.beard = !a.female && !a.child && r() < 0.55; a.vest = !a.female && !a.child && r() < 0.45;
         a.vestCol = pick(r, [0x2a2a30, 0x3a2e24, 0x2e3a44, 0x4a3a2a, 0x1e2a22]); a.hairCol = pick(r, [0x14100e, 0x1c1612, 0x2a2018, 0x3a3a3a, 0x8a8a8a]);
         if (a.hat && r() < 0.4) a.hatCol = 0xf2efe8; // white topi
+        // which of Imaad's six people this is: children are a boy or a girl; some grown-ups who are
+        // not out working are old (slower, a cane, white hair); a hash of the seed, so nothing else shifts
+        { const h = (a.seed * 7.13 + i * 0.618) % 1; a.elder = !a.child && ['villager', 'shopper', 'beachgoer', 'farmer'].includes(a.role) && h < 0.22; }
+        if (a.elder) { a.walk *= 0.72; a.hairCol = a.seed > 0.5 ? 0xe4e2dc : 0xb4b2ac; a.vest = false; }
+        a.variant = a.child ? (a.female ? 'girl' : 'boy') : a.elder ? (a.female ? 'old_woman' : 'old_man') : (a.female ? 'woman' : 'man');
+        a.veil = a.female && (a.child ? (a.seed * 13.7) % 1 < 0.35 : a.elder || (a.seed * 13.7) % 1 < 0.8);
+        a.trouserCol = (a.seed * 5.3) % 1 < 0.5 ? a.color : pick(r, [0x2a2f3a, 0x3a3a3a, 0x4a4030, 0x1e2430, 0x5a5a60, 0xe8e2d0]);
+        a.shoeCol = pick(r, [0x1a1410, 0x3a2414, 0x101010, 0x5a4030]);
         sleepTimes(a, r); // bedtime and waking time, from human_male.js or human_female.js
         p = this.homeFor(a); a.home = p.slice();
         { const bz = this.ctx.village?.bazaar; if (a.role === 'villager' && bz?.spots?.length && r() < 0.5) { const q = pick(r, bz.spots); p = [q[0] + (r() - 0.5) * 2, q[1] + (r() - 0.5) * 2]; } } // some start the day out in the bazaar
@@ -303,7 +314,70 @@ export class Creatures {
     // keep walkers from standing inside one another (every other frame is enough)
     if (this.crowd && (this.frameN = (this.frameN || 0) + 1) % 2 === 0) this.crowd.separate(this.walkers, this.col);
   }
+  // Imaad's people: each person is posed piece by piece (the same walk, sit, pray and work as before,
+  // with each body's own joint positions) into its kind's matrix texture (js/people.js)
+  peopleColours(S, V, a, j) {
+    const K = S.people.cls, c = this._pc || (this._pc = new THREE.Color()), set = (k, hex) => setColour(V, j, K[k], hex && hex.isColor ? hex : c.set(hex));
+    set('Skin', a.skin); set('Shirt', a.color); set('Trousers', a.trouserCol ?? a.color); set('Hair', a.hairCol ?? 0x1c1612);
+    set('Shoes', a.shoeCol ?? 0x1a1410); set('Eyes', 0x0c0a08); set('Cane', 0x5a3a1e); set('cap', a.hatCol ?? 0xd9c9a8);
+    set('veil', a.shawlCol ?? 0xb83a5a); set('vest', a.vest ? (a.vestCol ?? 0x2a2a30) : a.color);
+  }
+  renderPeople(S) {
+    const { m, m2, q, q2, e, v, s } = this, PP = S.people, SG = PP.seg, t = this.app.G.uTime.value;
+    for (const k in PP.v) PP.v[k].list.length = 0;
+    for (const a of S.agents) if (a._show) PP.v[a.variant || 'man'].list.push(a);
+    let drawn = 0;
+    for (const k in PP.v) {
+      const V = PP.v[k], list = V.list, slots = V.slots; drawn += list.length;
+      list.forEach((a, j) => { if (slots[j] !== a) { slots[j] = a; this.peopleColours(S, V, a, j); } });
+      slots.length = list.length; V.mesh.count = list.length; V.mesh.visible = list.length > 0;
+      const D = V.dims;
+      list.forEach((a, i) => {
+        if (a.hidden > 0.97) { for (let g = 0; g < PP.NSEG; g++) hideBone(V, i, g); return; }
+        const sc = a.size * (1 - a.hidden * 0.97);
+        e.set(a.pitch || 0, a.yaw, a.roll || 0, 'YXZ'); q.setFromEuler(e);
+        m.compose(v.set(a.x, a.y, a.z), q, s.set(sc, sc, sc));
+        const L = (seg, px, py, pz, rx, ry, rz, show = true) => {
+          if (!show) { hideBone(V, i, seg); return; }
+          e.set(rx, ry, rz, 'XYZ'); q2.setFromEuler(e);
+          m2.compose(this.v2.set(px, py, pz), q2, s.set(1, 1, 1)); m2.premultiply(m); setBone(V, i, seg, m2);
+        };
+        const amp = Math.min(1.3, a.speed / 1.2), sit = a.lie, ph = a.phase, old = a.elder ? 1 : 0;
+        const work = a.state === 'work' ? Math.min(1, a.head) : 0, pray = a.state === 'pray' && a.speed < 0.2 ? 1 : 0;
+        const bend = work * 0.9 + pray * (0.5 + 0.5 * Math.sin(t * 0.4 + a.seed * 3)) * 0.8 + old * 0.12 * (1 - sit);
+        const hipY = D.hipY + (D.l2 - D.hipY) * sit + Math.abs(Math.cos(ph)) * 0.025 * Math.min(1, amp) - bend * 0.08;
+        [[1, 0], [-1, Math.PI]].forEach(([side, off], k) => {
+          const p2 = ph + off; let t1 = 0.48 * amp * Math.sin(p2), t2 = t1 - 1.0 * amp * Math.max(0, Math.cos(p2));
+          t1 += (1.5 - t1) * sit; t2 += (0 - t2) * sit; t1 += bend * 0.3; t2 -= bend * 0.2;
+          L(SG['legU' + (k ? '-' : '+')], side * D.hipX, hipY, 0, -t1, 0, 0);
+          L(SG['legL' + (k ? '-' : '+')], side * D.hipX, hipY - D.l1 * Math.cos(t1), D.l1 * Math.sin(t1), -t2, 0, 0);
+        });
+        const twist = Math.sin(ph) * 0.06 * amp;
+        L(SG.torso, 0, hipY, 0, bend, twist, 0);
+        const shY = hipY + D.shDY * Math.cos(bend), shZ = D.shDY * Math.sin(bend);
+        [[1, Math.PI], [-1, 0]].forEach(([side, off], k) => {
+          let u = 0.36 * amp * Math.sin(ph + off) * (1 - old * 0.6) + bend * 0.9 + (work && side > 0 ? Math.sin(t * 2 + a.seed * 9) * 0.5 : 0) + sit * 0.5;
+          let l = u + 0.2 + 0.25 * amp + sit * 0.6 + pray * 0.4;
+          if (old && side > 0 && !sit) { u = 0.12 + 0.1 * amp * Math.sin(ph); l = u - bend * 0.9; } // the cane hand: the stick stays upright and its tip on the ground
+          const sx = side * D.shX, ey = shY - D.a1 * Math.cos(u), ez = shZ + D.a1 * Math.sin(u);
+          const sd = k ? '-' : '+';
+          L(SG['armU' + sd], sx, shY, shZ, -u, 0, side * 0.03);
+          L(SG['armL' + sd], sx, ey, ez, -l, 0, side * 0.02);
+          L(SG['hand' + sd], sx, ey - D.a2 * Math.cos(l), ez + D.a2 * Math.sin(l), -l, 0, 0);
+        });
+        const look = Math.sin(t * 0.5 + a.seed * 9) * 0.35 * (a.speed < 0.2 ? 1 : 0.15);
+        const nY = hipY + D.neckDY * Math.cos(bend), nZ = D.neckDY * Math.sin(bend), hb = bend * 0.6;
+        L(SG.head, 0, nY, nZ, hb, look, 0);
+        L(SG.cap, 0, nY, nZ, hb, look, 0, !!a.hat && !a.female);
+        L(SG.beard, 0, nY, nZ, hb, look, 0, !!a.beard);
+        L(SG.veil, 0, nY, nZ, hb, look * 0.5, 0, !!a.veil);
+      });
+      if (list.length) V.tex.needsUpdate = true;
+    }
+    this.drawn = (this.drawn || 0) + drawn;
+  }
   render(S) {
+    if (S.people) return this.renderPeople(S);
     const { m, m2, q, q2, e, v, s } = this; const P = S.parts, def = S.def;
     const t = this.app.G.uTime.value;
     // only the creatures in view are drawn: they take the first instance slots, each slot keeps

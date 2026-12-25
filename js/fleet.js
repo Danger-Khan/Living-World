@@ -161,15 +161,45 @@ function polyPath(pts) {
 }
 const smooth = (way, step = 2) => { const c = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.ceil(c.getLength() / step)).map((p) => [p.x, p.z]); };
 
+// a pointed bow from the end of the hull (z = 25) to its tip (z = 31): its sides curve in smoothly,
+// red below the waterline band (0 to 2.5 m) and dark above it (2.5 to 5 m), like the rest of the hull
+function smoothBow(hull, src) {
+  const p = src.attributes.position, c = src.attributes.color, col = (test) => { for (let i = 0; i < p.count; i++) if (test(p.getX(i), p.getY(i), p.getZ(i))) return [c.getX(i), c.getY(i), c.getZ(i)]; return [0.5, 0.5, 0.5]; };
+  const red = col((x, y, z) => Math.abs(x) > 4.95 && y < 2.4 && Math.abs(z) < 20), dark = col((x, y, z) => Math.abs(x) > 4.95 && y > 2.6 && y < 4.9 && Math.abs(z) < 20);
+  const n = 10, L = 6, z0 = 25, pos = [], nrm = [], cl = [];
+  const half = (s) => 5 * (1 - s * s) ** 0.85, tri = (a, b, d, na, nb, nd, k) => { pos.push(...a, ...d, ...b); nrm.push(...na, ...nd, ...nb); /* listed inside-out below, so turned here */ for (let q = 0; q < 3; q++) cl.push(...k); };
+  const side = (s, sx) => { const e = 1e-3, w = half(s), dw = (half(Math.min(1, s + e)) - half(Math.max(0, s - e))) / (2 * e) / L, l = Math.hypot(1, dw); return [sx * 1 / l, 0, -dw / l * -1 * 1]; };
+  for (let i = 0; i < n; i++) {
+    const s0 = i / n, s1 = (i + 1) / n, za = z0 + s0 * L, zb = z0 + s1 * L, wa = half(s0), wb = half(s1);
+    for (const sx of [-1, 1]) {
+      const na = side(s0, sx), nb = side(s1, sx); na[2] = Math.abs(na[2]); nb[2] = Math.abs(nb[2]);
+      for (const [y0, y1, k] of [[0, 2.5, red], [2.5, 5, dark]]) {
+        const A = [sx * wa, y0, za], Bq = [sx * wb, y0, zb], Cq = [sx * wb, y1, zb], Dq = [sx * wa, y1, za];
+        if (sx > 0) { tri(A, Bq, Cq, na, nb, nb, k); tri(A, Cq, Dq, na, nb, na, k); } else { tri(A, Cq, Bq, na, nb, nb, k); tri(A, Dq, Cq, na, na, nb, k); }
+      }
+      // deck (top, dark) and keel (bottom, red)
+      if (sx > 0) { tri([-wa, 5, za], [wa, 5, za], [wb, 5, zb], [0, 1, 0], [0, 1, 0], [0, 1, 0], dark); if (wb > 1e-3) tri([-wa, 5, za], [wb, 5, zb], [-wb, 5, zb], [0, 1, 0], [0, 1, 0], [0, 1, 0], dark);
+        tri([-wa, 0, za], [wb, 0, zb], [wa, 0, za], [0, -1, 0], [0, -1, 0], [0, -1, 0], red); if (wb > 1e-3) tri([-wa, 0, za], [-wb, 0, zb], [wb, 0, zb], [0, -1, 0], [0, -1, 0], [0, -1, 0], red); }
+    }
+  }
+  const add = (nm, extra) => { const a = hull.attributes[nm], arr = new Float32Array(a.count * a.itemSize + extra.length); for (let i = 0; i < a.count * a.itemSize; i++) arr[i] = a.normalized ? a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize) : a.array[i]; arr.set(extra, a.count * a.itemSize); hull.setAttribute(nm, new THREE.BufferAttribute(arr, a.itemSize)); };
+  add('position', pos); add('normal', nrm);
+  if (hull.attributes.color) { const k = hull.attributes.color.itemSize, cc = []; for (let i = 0; i < cl.length; i += 3) { cc.push(cl[i], cl[i + 1], cl[i + 2]); if (k === 4) cc.push(1); } add('color', cc); } // the hull's colours may carry an alpha
+  for (const nm of Object.keys(hull.attributes)) if (!['position', 'normal', 'color'].includes(nm)) hull.deleteAttribute(nm);
+  hull.computeBoundingSphere();
+}
 function cargoLoop(W, shipGeo, mat, P, city, group, deep) {
   const K = CARGO.SETTINGS, N = K.CONTAINERS, G0 = city.G0;
   // the hull without the containers modelled on its deck (5 bays, 3 rows, 2 tiers): those are drawn
   // as boxes of their own, so they can be lifted off and new ones put on
   const g0 = shipGeo.index ? shipGeo.toNonIndexed() : shipGeo, p0 = g0.attributes.position, keep = [];
   const inHold = (i) => Math.abs(p0.getX(i)) < 3.65 && p0.getY(i) > 5.05 && p0.getY(i) < 9.95 && p0.getZ(i) > -8.1 && p0.getZ(i) < 22.1;
-  for (let t = 0; t < p0.count; t += 3) if (!(inHold(t) && inHold(t + 1) && inHold(t + 2))) keep.push(t);
+  // the stepped bow (five boxes, each narrower) is left out too: a smooth pointed bow takes its place
+  const inBow = (t) => (p0.getZ(t) + p0.getZ(t + 1) + p0.getZ(t + 2)) / 3 > 25.02;
+  for (let t = 0; t < p0.count; t += 3) if (!(inHold(t) && inHold(t + 1) && inHold(t + 2)) && !inBow(t)) keep.push(t);
   const hull = new THREE.BufferGeometry();
   for (const nm of Object.keys(g0.attributes)) { const a = g0.attributes[nm], sz = a.itemSize, arr = new a.array.constructor(keep.length * 3 * sz); keep.forEach((t, k) => arr.set(a.array.subarray(t * sz, (t + 3) * sz), k * 3 * sz)); hull.setAttribute(nm, new THREE.BufferAttribute(arr, sz, a.normalized)); } // keep the colours' 0-255 scale
+  smoothBow(hull, g0);
   const ship = new THREE.Mesh(hull, mat); ship.castShadow = ship.receiveShadow = true; ship.name = 'cargoShip'; group.add(ship);
   const box = new THREE.BoxGeometry(2.38, 2.38, 6.0); box.deleteAttribute('uv');
   const boxMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.15 });
@@ -216,7 +246,7 @@ function cargoLoop(W, shipGeo, mat, P, city, group, deep) {
     craneB.userData = { jib, trolley, top: pierY + 21, x: cx, z: cz }; group.add(craneB); }
 
   const mover = { m: ship, loop: true, dock: true }; // `dock`: the checks count it as the large ship
-  let lastDeck = -1, lastLoad = null;
+  let lastDeck = -1, lastLoad = null, draft = 0;
   const shipAt = (leg, T) => {
     const tau = (T - leg.t0) * 3600;
     if (leg.kind === 'A') { const a = R1.at(0); return { ...a, s: 0, path: R1 }; }
@@ -233,7 +263,8 @@ function cargoLoop(W, shipGeo, mat, P, city, group, deep) {
     const T = CARGO.hoursSinceStart(simUtc), { leg } = TT.at(T), c = leg.cyc, L = TT.legs, legOf = (cy, k) => L[cy * 5 + k];
     // where the ship is and which way it faces (backing out it faces the pier)
     const sp = shipAt(leg, T), sw = Math.sin(t * 0.9);
-    ship.position.set(sp.x, K.SINK_M + sw * K.BOB_M, sp.z);
+    draft += ((Math.max(0, lastDeck) / N) * K.LOADED_EXTRA_M - draft) * Math.min(1, dt * 2); // settles deeper as boxes go on
+    ship.position.set(sp.x, K.SINK_M - draft + sw * K.BOB_M, sp.z);
     const yaw = Math.atan2(sp.dx, sp.dz);
     ship.rotation.set(Math.sin(t * 0.7) * K.BOB_M * 0.12, yaw, Math.sin(t * 0.8) * K.BOB_M * 0.15, 'YXZ'); ship.updateMatrixWorld(true);
     // the work in port, the boxes on deck and in the four yards

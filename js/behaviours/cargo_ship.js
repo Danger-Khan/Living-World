@@ -20,7 +20,8 @@ export const SETTINGS = {
   YARD_CLEAR_H: 2,                 // after the ship leaves, lorries take away what it brought within this time
   YARD_FILL_H: 2.5,                // and bring the next load for it to the quay
   BOB_M: 0.08,
-  SINK_M: -2.5,                    // the waterline is 2.5 m up its side
+  SINK_M: -2.8,                    // empty, the waterline is 2.8 m up its side, so the red bottom (0 to 2.5 m) stays under water
+  LOADED_EXTRA_M: 0.35,            // with all 30 boxes on deck it sits this much deeper
 };
 const K = SETTINGS;
 
