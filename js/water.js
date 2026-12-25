@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { G } from './globals.js';
 import { NOISE, SKY } from './glsl.js';
-import { SIZE, HALF } from './world.js';
+import { WATER_HALF } from './world.js';
 
 const WATER_FRAG = `${NOISE}${SKY}
 uniform sampler2D tDiffuse; uniform sampler2D uHeight; uniform float uTime, uSunI, uFxReflect, uFxNormal, uFxRough, uRain, uWet, uRiver, uFlow;
@@ -35,7 +35,7 @@ vec3 waterNormal(vec2 p){
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = waterNormal(vW.xz);
-  vec2 huv = (vW.xz + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)};
+  vec2 huv = (vW.xz + ${WATER_HALF.toFixed(1)}) / ${(2 * WATER_HALF).toFixed(1)};
   float ground = (huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) ? texture2D(uHeight, huv).r : -40.0;
   float depth = max(vW.y - ground, 0.0);
   // 03 roughness map: wind streaks and foam are rough, calm patches mirror-like

@@ -2,7 +2,7 @@
 // into a 0.5 m grid over the map: each cell holds the height (m) of the tallest thing standing on it.
 // Walkers test the cell ahead and steer round what they meet; a spatial hash keeps them apart;
 // birds and the camera are kept above roofs and out of walls. Cost: one array read per test.
-const CELL = 0.5, HALF = 400, N = Math.round(HALF * 2 / CELL);
+const CELL = 0.5, HALF = 640, N = Math.round(HALF * 2 / CELL); // reaches over the new land past the map's east edge
 export class Collision {
   constructor() { this.top = new Uint8Array(N * N); this.count = 0; }
   idx(x, z) { const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; }

@@ -8,6 +8,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { G } from './globals.js';
 import { createWorld, buildTerrain, lampUniform, BASE, AIRPORT } from './world.js';
 import { buildAirport } from './airport.js';
+import { buildNewLand } from './newland.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -131,13 +132,16 @@ scene.add(beach.group);
 const seafront = buildSeafront(W, Q, seed, city.G0);
 scene.add(seafront.group); app.seafront = seafront;
 const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.colliders.push(...quay.colliders);
+// the new land north-east of the city: its roads join the others, so traffic drives out there too
+const newland = buildNewLand(W, app); scene.add(newland.group); app.newland = newland; (app.outerRoads || (app.outerRoads = [])).push(...newland.roads);
 // trees stay off the roads between the city and the village too
-const roadFoot = []; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
+const roadFoot = [...newland.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
 const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
 { const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
 // the military base in the desert, mostly underground (Imaad's base, turret and tank)
 const islands = buildIslands(); scene.add(islands.group); app.islands = islands; // Imaad's islands far out at sea
+islands.ready.then(() => { if (app.view) app.view.ceiling = Math.max(app.view.ceiling, islands.peak() + 70); }); // the drone can rise over the mountain island's peaks
 const base = buildBase(W); scene.add(base.group); app.base = base; roadFoot.push([BASE.x, BASE.z, 2.6 * 15, 2.2 * 15]);
 const airport = buildAirport(W); scene.add(airport.group); app.airport = airport; roadFoot.push([AIRPORT.x, AIRPORT.z, AIRPORT.hw + 1, AIRPORT.hd + 2]); // Imaad's airfield and planes
 // farmsteads up the river, with the farm animals in fenced pens
@@ -158,7 +162,7 @@ propLoad.done.then((g) => {
   app.railway = buildRailway(rail, W, geos, mat); scene.add(app.railway.group);
   app.crossings = buildCrossings(rail, app.railway); scene.add(app.crossings.group);
   app.passengers = buildPassengers(rail, app.railway); scene.add(app.passengers.group); // people waiting on the platforms
-  app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail }); scene.add(app.fleet.group);
+  app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail, hospitalPad: newland.hospitalPad }); scene.add(app.fleet.group);
   if (geos.cargo_ship) for (const m of city.oldShips || []) m.visible = false;
   app.scadTrees = vegetation.useScad(geos);
 });
@@ -189,6 +193,7 @@ const collision = buildCollision({ city, village, beach, seafront, signs, vegeta
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 { const n0 = base.colliders.length; base.ready.then(() => { for (const c of base.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the base's models block walkers once they load
+newland.ready.then(() => { for (const c of newland.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); // the new land's buildings block walkers and the drone
 for (const c of airport.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); { const n0 = airport.colliders.length; airport.ready.then(() => { for (const c of airport.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the airfield's fence and buildings
 // instanced grass and crops round the camera
 const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) { scene.add(grass.group); grass.group.traverse((o) => o.layers.set(1)); } app.grass = grass; /* grass is left out of the water's mirror image (a whole second drawing of it) */ app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
@@ -364,8 +369,9 @@ function updateEnvironment(dt) {
   const dusk = useSun ? 1 - THREE.MathUtils.smoothstep(sd.y, 0.02, 0.25) : 0;
   const skyTop = new THREE.Color().setRGB(0.35, 0.5, 0.85).multiplyScalar(0.15 + 0.85 * day + 0.3 * dusk).lerp(new THREE.Color(0.5, 0.5, 0.52).multiplyScalar(0.1 + 0.9 * day), wx.cloud * 0.7);
   if (!useSun) skyTop.setRGB(0.11, 0.14, 0.24).multiplyScalar(0.85 + 0.6 * moonLight);
-  hemi.color.copy(skyTop); hemi.groundColor.setRGB(0.25, 0.2, 0.14).multiplyScalar(0.1 + 0.9 * day);
-  hemi.intensity = useSun ? 0.45 + 0.75 * day + 0.55 * dusk : 1.0;
+  // by day the pavements and walls bounce light into narrow streets, so shaded walls and doorways are not black
+  hemi.color.copy(skyTop); hemi.groundColor.setRGB(0.4, 0.35, 0.28).multiplyScalar(0.1 + 0.9 * day);
+  hemi.intensity = useSun ? 0.45 + 0.95 * day + 0.55 * dusk : 1.0;
   if (dusk > 0) hemi.color.lerp(new THREE.Color(0.62, 0.55, 0.62), dusk * 0.35);
   // weather
   G.uCloud.value = wx.cloud; G.uDust.value = wx.dust; G.uRain.value = wx.rain;
@@ -413,7 +419,7 @@ function captureMap() {
   const flat = new THREE.MeshBasicMaterial({ color: 0x2c86ad }); wet.forEach((o) => { o.material = flat; o.visible = true; }); // shown even while the camera is below ground
   const clear = renderer.getClearColor(new THREE.Color()), clearA = renderer.getClearAlpha(); renderer.setClearColor(0x2c86ad, 1);
   const skip = water.sea.userData.skip; water.sea.userData.skip = true;
-  const R = minimap.range, cam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 3000); cam.position.set(0, 1500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.layers.enableAll();
+  const R = minimap.range, cam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 3000); const [mcx, mcz] = minimap.centre || [0, 0]; cam.position.set(mcx, 1500, mcz); cam.up.set(0, 0, -1); cam.lookAt(mcx, 0, mcz); cam.layers.enableAll();
   const size = Math.min(512, renderer.domElement.width, renderer.domElement.height), pr = renderer.getPixelRatio();
   renderer.setRenderTarget(null); renderer.setViewport(0, 0, size / pr, size / pr); renderer.setScissorTest(false);
   renderer.render(scene, cam);
@@ -454,7 +460,7 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.newland?.update(dt, app.hour ?? 12, app.G.uNight.value, camera.position); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
   water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);

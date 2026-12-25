@@ -40,7 +40,7 @@ function split(geo, pred) {
   return [make(A), make(B)];
 }
 
-export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail }) {
+export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail, hospitalPad = null }) {
   const group = new THREE.Group(); group.name = 'fleet';
   const r = mulberry(seed * 31 + 5), movers = [];
   const deep = (m) => (x, z) => W.land(x, z) < -m && W.land(x + 12, z) < -m && W.land(x - 12, z) < -m && W.land(x, z - 12) < -m;
@@ -106,6 +106,7 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     const hosp = (props || []).find((p) => p.name === 'hospital');
     let px = -50, pz = -122, py = W.h(-50, -122) + 0.05;
     if (hosp) { px = hosp.x; pz = hosp.z; py = city.G0 + hosp.h + 0.05; }
+    const hp = hospitalPad; if (hp) { px = hp.x; pz = hp.z; py = hp.y; } // Imaad's hospital: its own helipad on the lower roof
     // the pad in two meshes: the painted deck (disc, ring and H in one, by vertex colour) and its twelve lamps
     const paint = (g, hex) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
       for (let k = 0; k < n; k++) { a[k * 3] = c.r; a[k * 3 + 1] = c.g; a[k * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -118,6 +119,7 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail })
     pad.add(new THREE.Mesh(mergeGeometries(lampGeos), padLamp));
     padLights = padLamp;
     pad.position.set(px, py, pz); group.add(pad);
+    if (hp) { pad.scale.set(hp.r / 6.2 * 1.05, 1, hp.r / 6.2 * 1.05); pad.children[0].visible = true; pad.material.visible = false; } // his painted pad shows; only the lamps ring it
     // the helicopter (caps.js allows one) flies a loop over the city and the coast
     if (CAPS.helicopters > 0) { const L = HELI.SETTINGS.LOOP, flyer = make(), ln = lane(L.x, L.z, L.rx, L.rz, r, () => true, 8); heli.push({ ...flyer, ln, s: 0, speed: HELI.SETTINGS.SPEED_MS, pad: CAPS.helicopters > 1 ? null : { x: px, y: py, z: pz } }); } // it lands on the pad for the night
     if (CAPS.helicopters > 1) { const parked = make(); parked.g.position.set(px, py + 0.12, pz); parked.g.rotation.y = 0.6; heli.push({ ...parked, parked: true }); }

@@ -5,7 +5,7 @@
 import { CITY } from './world.js';
 
 export function buildMinimap(W, app, { city, village }) {
-  const S = 192, R = 420, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens
+  const S = 192, R = 515, CX = 100, CZ = -30, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens; centred east of the middle, so the new land shows
   el.id = 'minimap'; el.className = 'panel';
   el.innerHTML = '<canvas width="' + S * K + '" height="' + S * K + '"></canvas><span class="mmN">N</span>';
   document.body.appendChild(el);
@@ -13,12 +13,12 @@ export function buildMinimap(W, app, { city, village }) {
   const hud = document.getElementById('hud'), fit = () => { const top = innerWidth <= 760 && hud ? Math.round(hud.getBoundingClientRect().bottom + 8) + 'px' : ''; el.style.top = top; document.documentElement.style.setProperty('--hudTop', top || '106px'); };
   if (hud && 'ResizeObserver' in window) new ResizeObserver(fit).observe(hud); addEventListener('resize', fit); fit();
   const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'); ctx.scale(K, K);
-  const toPx = (x, z) => [(x + R) / (2 * R) * S, (z + R) / (2 * R) * S];
+  const toPx = (x, z) => [(x - CX + R) / (2 * R) * S, (z - CZ + R) / (2 * R) * S];
   // ---- the base map, drawn once ----
   const base = document.createElement('canvas'); base.width = base.height = S * K;
   const b = base.getContext('2d'), img = b.createImageData(S, S); const plain = document.createElement('canvas'); plain.width = plain.height = S;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const x = -R + (i + 0.5) / S * 2 * R, z = -R + (j + 0.5) / S * 2 * R, land = W.land(x, z), k = (j * S + i) * 4;
+    const x = CX - R + (i + 0.5) / S * 2 * R, z = CZ - R + (j + 0.5) / S * 2 * R, land = W.land(x, z), k = (j * S + i) * 4;
     let c;
     if (land < 0.5) { const deep = Math.min(1, -land / 12); c = [40 - 20 * deep, 120 - 50 * deep, 150 - 40 * deep]; }
     else {
@@ -55,8 +55,8 @@ export function buildMinimap(W, app, { city, village }) {
     if (++n % 3) return; // about 20 times a second is plenty
     ctx.drawImage(base, 0, 0, S, S);
     let x = cam.position.x, z = cam.position.z;
-    const off = Math.abs(x) > R || Math.abs(z) > R;
-    x = Math.max(-R, Math.min(R, x)); z = Math.max(-R, Math.min(R, z));
+    const off = Math.abs(x - CX) > R || Math.abs(z - CZ) > R;
+    x = Math.max(CX - R, Math.min(CX + R, x)); z = Math.max(CZ - R, Math.min(CZ + R, z));
     const [u, v] = toPx(x, z), a = Math.atan2(tgt.x - cam.position.x, tgt.z - cam.position.z);
     // view cone
     ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.moveTo(u, v);
@@ -69,7 +69,7 @@ export function buildMinimap(W, app, { city, village }) {
   }
   // tap or click to send the drone there, still facing the same way
   cv.addEventListener('pointerdown', (ev) => {
-    const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 * R - R, z = (ev.clientY - r.top) / r.height * 2 * R - R;
+    const r = cv.getBoundingClientRect(), x = CX + (ev.clientX - r.left) / r.width * 2 * R - R, z = CZ + (ev.clientY - r.top) / r.height * 2 * R - R;
     const fx = tgt.x - cam.position.x, fz = tgt.z - cam.position.z, l = Math.hypot(fx, fz) || 1, g = W.h(x, z);
     const back = 70, hgt = Math.max(g, 0) + 45;
     app.view.flyTo([x - fx / l * back, hgt, z - fz / l * back], [x, Math.max(g, 0), z]);
@@ -85,5 +85,5 @@ export function buildMinimap(W, app, { city, village }) {
     b.filter = 'none'; b.restore();
     app.minimapPicture = true; n = 2;
   }
-  return { update, el, setPicture, range: R };
+  return { update, el, setPicture, range: R, centre: [CX, CZ] };
 }

@@ -490,7 +490,15 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   tower(wallX, zEnd, 3, 11);
   // north wall, from the corner east to the coast
   let xEnd = wallX; while (xEnd < 400 && W.land(xEnd, wallZ) > 6) xEnd += 3;
-  for (let x = wallX + 3; x < xEnd; x += 3) { wallSeg(x, wallZ, 'x'); if (Math.round(x - wallX) % 36 === 0) tower(x, wallZ); }
+  const northGate = 310; // the road out to the new land, the school campus and the industrial area
+  for (let x = wallX + 3; x < xEnd; x += 3) { if (Math.abs(x - northGate) < 8) continue; wallSeg(x, wallZ, 'x'); if (Math.round(x - wallX) % 36 === 0) tower(x, wallZ); }
+  { const y = W.h(northGate, wallZ) + 0.2;
+    tower(northGate - 7, wallZ, 2.8, 11); tower(northGate + 7, wallZ, 2.8, 11);
+    box(11.5, 3.2, 2.2, northGate, y + 7, wallZ, brick);
+    const arch = new THREE.TorusGeometry(4.6, 0.7, 6, 18, Math.PI); arch.translate(northGate, y + 2.6, wallZ); solid.push(colored(arch, C(brickDark)));
+    const lg = new THREE.SphereGeometry(0.35, 8, 6); lg.translate(northGate, y + 6.2, wallZ + 1.3); glow.push(colored(lg, C(0xffb060)));
+    lamps.push([northGate, wallZ + 3, 6]);
+    label('City gate (north-east road)', northGate, y + 16, wallZ, 'landmark'); }
   tower(wallX, wallZ, 3.2, 12); tower(xEnd, wallZ, 3, 11);
   // gates: two towers and an arch over the road
   for (const gz of gates) {

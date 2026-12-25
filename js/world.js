@@ -7,10 +7,15 @@ import { NOISE } from './glsl.js';
 // Mountains in the north and west, forest in the west, badlands in the south-west,
 // farmland and a village in the middle, the city and port in the south-east, sea south and east.
 export const SIZE = 800, HALF = 400;
+export const WATER_HALF = 640; // the water's depth map reaches past the map's edge, over the new land
 export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx: 5, nz: 7 };
 // The city's east seafront, from the sea inward: sea wall, green belt, walkway, then the coastal road
 // (the city's last north-south road) and the city. Widths in metres.
 export const SEAFRONT = { wallOut: 328.5, wallIn: 327.0, belt: 318.5, walk: 314.5, z0: -57, z1: 186 };
+// The new land north-east of the city (Imaad, 25 Dec: "expand the island"): flat ground where there
+// was only sea, for the industrial area, the school campus and their roads, with room left over.
+// Its coast wanders like the old one; the mountains in the north stay as they were.
+export const NEWLAND = { x0: 335, x1: 598, z0: -348, z1: -96 };
 export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
@@ -91,7 +96,18 @@ export function createWorld(seed, real = {}) {
   const coastZ = (x) => 232 + 22 * N.noise(x * 0.008, 3.1) + 8 * N.noise(x * 0.03, 7.7);
   // beside the city the coast is an engineered straight sea wall; elsewhere it wanders
   const eastX = (z) => { const w = smoothstep(-120, -75, z) * smoothstep(260, 215, z); return lerp(348 + 18 * N.noise(z * 0.01, 11.3), SEAFRONT.wallOut + 0.5, w); };
-  W.land = (x, z) => Math.min(coastZ(x) - z, eastX(z) - x);
+  const oldLand = (x, z) => Math.min(coastZ(x) - z, eastX(z) - x);
+  // the new land: how far inside its coast a point is (negative out at sea)
+  const lobeCoast = (x, z) => Math.min(
+    NEWLAND.x1 + 16 * N.noise(z * 0.011, 21.7) + 5 * N.noise(z * 0.045, 3.3) - x,
+    z - (NEWLAND.z0 + 12 * N.noise(x * 0.011, 5.9) + 4 * N.noise(x * 0.05, 8.1)),
+    NEWLAND.z1 + 9 * N.noise(x * 0.012, 13.1) + 3 * N.noise(x * 0.05, 2.2) - z);
+  const lobe = (x, z) => Math.min(lobeCoast(x, z), x - NEWLAND.x0 + 40); // it joins the old land from x0 - 40 west
+  // how far a point is out past the old coast (0 on the old land, 1 a little way out): the new land is
+  // flat there, and the old land, its mountains and its beaches stay exactly as they were
+  const pastOld = (x, z) => x > NEWLAND.x0 - 40 ? smoothstep(-10, 10, -oldLand(x, z)) : 0;
+  W.lobe = lobe; W.oldLand = oldLand;
+  W.land = (x, z) => Math.max(oldLand(x, z), lobe(x, z));
 
   W.masks = (x, z) => {
     const wx = x + 14 * N.noise(x * 0.01, z * 0.01), wz = z + 14 * N.noise(z * 0.01 + 4, x * 0.01);
@@ -104,15 +120,16 @@ export function createWorld(seed, real = {}) {
     const dw = Math.hypot((x + 300) / 125, (z - 190) / 140) + 0.35 * N.noise(x * 0.008 + 5, z * 0.008 - 3) + 0.15 * N.noise(x * 0.03, z * 0.03);
     const barren = smoothstep(1.05, 0.8, dw) * (1 - city);
     const forest = Math.max(boxMask(wx, wz, -420, -120, -260, 60, 24), 0.0) * (1 - barren) * (1 - city) * (1 - farm);
-    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z));
-    return { city, village, farm, barren, forest, mtn };
+    const newland = x > NEWLAND.x0 - 40 ? pastOld(x, z) * smoothstep(-12, 4, lobeCoast(x, z)) : 0; // the new land's flat ground
+    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland);
+    return { city, village, farm, barren, forest, mtn, newland };
   };
 
   W.height = (x, z) => {
     const m = W.masks(x, z);
     let h = 5 + 5 * N.fbm(x * 0.004, z * 0.004, 4);
     const r = N.ridged(x * 0.0055 + 13, z * 0.0055 - 7, 5);
-    if (kalam && kumrat) {
+    if (m.mtn <= 0) { /* no mountains here */ } else if (kalam && kumrat) {
       const u = (x + HALF) / (2 * HALF), v = (z + HALF) / (2 * HALF);
       const real = lerp(kumrat(u, v), kalam(u, v), smoothstep(-40, -170, z));
       h += m.mtn * (30 + 165 * real + 8 * r);
@@ -137,17 +154,21 @@ export function createWorld(seed, real = {}) {
     h = lerp(h, 4.5 + 1.2 * N.fbm(x * 0.01, z * 0.01, 3), m.farm * 0.92);
     h = lerp(h, 5.2 + 0.8 * N.fbm(x * 0.02, z * 0.02, 3), m.village * 0.95);
     h = lerp(h, 4.0, m.city);
+    h = lerp(h, 5.6 + 1.6 * N.fbm(x * 0.012 + 7, z * 0.012, 3), m.newland * 0.92); // the new land: low, gently rolling ground
     // coast and sea floor
     const L = W.land(x, z);
-    // a wide, gently sloping sandy beach between the land and the sea
-    const beach = 0.25 + Math.max(0, L) * 0.05 + 0.35 * N.noise(x * 0.04, z * 0.04);
-    h = lerp(h, Math.min(h, beach), smoothstep(80, 34, L) * (1 - m.city));
+    // a wide, gently sloping sandy beach between the land and the sea (the old coast keeps its beach
+    // where the new land joins it, so nothing standing there moves)
+    const Lb = x > NEWLAND.x0 - 40 ? lerp(oldLand(x, z), L, pastOld(x, z)) : L;
+    const beach = 0.25 + Math.max(0, Lb) * 0.05 + 0.35 * N.noise(x * 0.04, z * 0.04);
+    const bw = 1 - 0.55 * m.newland; // the new land has a narrower beach, so most of it is solid ground
+    h = lerp(h, Math.min(h, beach), smoothstep(80 * bw, 34 * bw, Lb) * (1 - m.city));
     const sea = -2.5 + L * 0.12 - 3 * Math.abs(N.noise(x * 0.01, z * 0.01));
     const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
     h = lerp(Math.max(sea, -30), h, seaBlend);
     // every edge of the map falls away into the sea along a wandering shoreline
     const edge = Math.max(Math.abs(x), Math.abs(z)) + 28 * N.noise(x * 0.006 + 9, z * 0.006 - 4) + 10 * N.noise(x * 0.02, z * 0.02);
-    const drop = smoothstep(330, 392, edge);
+    const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobe(x, z)));
     if (drop > 0) h = lerp(h, Math.min(h, -14), drop);
     // river valley
     const ri = riverInfo(x, z);
@@ -180,50 +201,73 @@ export function buildTerrain(W, seg) {
   const H = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = W.height(-HALF + i * step, -HALF + j * step);
   W.grid = { H, n, step };
+  // the new land reaches past the map's east edge: a second patch of ground there, on the same grid spacing
+  const px0 = HALF, pz0 = -HALF + Math.floor((NEWLAND.z0 - 40 + HALF) / step) * step;
+  const pnx = Math.ceil((NEWLAND.x1 + 50 - px0) / step) + 1, pnz = Math.ceil((NEWLAND.z1 + 40 - pz0) / step) + 1;
+  const HP = new Float32Array(pnx * pnz);
+  for (let j = 0; j < pnz; j++) for (let i = 0; i < pnx; i++) HP[j * pnx + i] = W.height(px0 + i * step, pz0 + j * step);
+  W.grid2 = { H: HP, nx: pnx, nz: pnz, x0: px0, z0: pz0, step };
+  const px1 = px0 + (pnx - 1) * step, pz1 = pz0 + (pnz - 1) * step;
   W.h = (x, z) => {
+    if (x > HALF && z > pz0 && z < pz1 && x < px1) {
+      const fx = (x - px0) / step, fz = (z - pz0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const a = HP[j * pnx + i], b = HP[j * pnx + i + 1], c = HP[(j + 1) * pnx + i], d = HP[(j + 1) * pnx + i + 1];
+      return lerp(lerp(a, b, u), lerp(c, d, u), v);
+    }
     const fx = clamp((x + HALF) / step, 0, n - 1.001), fz = clamp((z + HALF) / step, 0, n - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
     return lerp(lerp(a, b, u), lerp(c, d, u), v);
   };
 
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, seg, seg);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const biome = new Float32Array(pos.count * 4), extra = new Float32Array(pos.count * 4), bank = new Float32Array(pos.count);
-  for (let k = 0; k < pos.count; k++) {
-    const x = pos.getX(k), z = pos.getZ(k);
-    const i = Math.round((x + HALF) / step), j = Math.round((z + HALF) / step);
-    const y = H[j * n + i];
-    pos.setY(k, y);
-    const m = W.masks(x, z);
-    biome.set([m.city, m.farm, m.barren, m.forest], k * 4);
-    // 04 ambient occlusion baked from the terrain horizon
-    let occ = 0;
-    for (let a = 0; a < 8; a++) {
-      const ang = a / 8 * Math.PI * 2;
-      for (const r of [6, 16, 36]) {
-        const hh = W.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r);
-        occ += clamp((hh - y) / r, 0, 1);
+  const patch = (cx, cz, w, d, sx, sz, seam) => {
+    const geo = new THREE.PlaneGeometry(w, d, sx, sz);
+    geo.rotateX(-Math.PI / 2); geo.translate(cx, 0, cz);
+    const pos = geo.attributes.position;
+    const biome = new Float32Array(pos.count * 4), extra = new Float32Array(pos.count * 4), bank = new Float32Array(pos.count);
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), z = pos.getZ(k);
+      const y = W.h(x, z);
+      pos.setY(k, y);
+      const m = W.masks(x, z);
+      biome.set([m.city, m.farm, m.barren, m.forest], k * 4);
+      // 04 ambient occlusion baked from the terrain horizon
+      let occ = 0;
+      for (let a = 0; a < 8; a++) {
+        const ang = a / 8 * Math.PI * 2;
+        for (const r of [6, 16, 36]) {
+          const hh = W.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r);
+          occ += clamp((hh - y) / r, 0, 1);
+        }
       }
+      const ao = clamp(1 - occ / 24 * 1.6, 0.25, 1);
+      const ri = W.riverInfo(x, z);
+      const wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d);
+      const waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
+      extra.set([m.village, ao, wet, waterY], k * 4);
+      // the river's floodplain: pale dusty ground out to about 50 m from the water
+      bank[k] = smoothstep(ri.width * 0.5 + 55, ri.width * 0.5 + 8, ri.d) * (1 - m.city) * (1 - m.village) * (1 - Math.min(1, m.mtn * 1.6));
     }
-    const ao = clamp(1 - occ / 24 * 1.6, 0.25, 1);
-    const ri = W.riverInfo(x, z);
-    const wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d);
-    const waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
-    extra.set([m.village, ao, wet, waterY], k * 4);
-    // the river's floodplain: pale dusty ground out to about 50 m from the water
-    bank[k] = smoothstep(ri.width * 0.5 + 55, ri.width * 0.5 + 8, ri.d) * (1 - m.city) * (1 - m.village) * (1 - Math.min(1, m.mtn * 1.6));
-  }
-  geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4));
-  geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 4));
-  geo.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
-  geo.computeVertexNormals();
+    geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4));
+    geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 4));
+    geo.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
+    geo.computeVertexNormals();
+    // where the two patches meet, both take their normals from the same heights, so no seam shows
+    const nrm = geo.attributes.normal, e = step;
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), z = pos.getZ(k); if (Math.abs(x - seam) > 0.01) continue;
+      const v = new THREE.Vector3(W.h(x - e, z) - W.h(x + e, z), 2 * e, W.h(x, z - e) - W.h(x, z + e)).normalize();
+      nrm.setXYZ(k, v.x, v.y, v.z);
+    }
+    return geo;
+  };
+  const geo = patch(0, 0, SIZE, SIZE, seg, seg, HALF);
+  const geo2 = patch((px0 + px1) / 2, (pz0 + pz1) / 2, px1 - px0, pz1 - pz0, pnx - 1, pnz - 1, HALF);
 
-  // height texture for the water shader (shore foam, depth colour)
-  const tn = 256, data = new Uint16Array(tn * tn * 4);
+  // height texture for the water shader (shore foam, depth colour); it reaches out over the new land too
+  const tn = Math.round(256 * WATER_HALF / HALF), data = new Uint16Array(tn * tn * 4);
   for (let j = 0; j < tn; j++) for (let i = 0; i < tn; i++) {
-    const x = -HALF + (i + 0.5) / tn * SIZE, z = -HALF + (j + 0.5) / tn * SIZE;
+    const x = -WATER_HALF + (i + 0.5) / tn * 2 * WATER_HALF, z = -WATER_HALF + (j + 0.5) / tn * 2 * WATER_HALF;
     const hv = W.h(x, z);
     const o = (j * tn + i) * 4;
     data[o] = THREE.DataUtils.toHalfFloat(hv); data[o + 1] = 0; data[o + 2] = 0; data[o + 3] = THREE.DataUtils.toHalfFloat(1);
@@ -237,6 +281,8 @@ export function buildTerrain(W, seg) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.castShadow = true;
   mesh.name = 'terrain';
+  const mesh2 = new THREE.Mesh(geo2, mat); mesh2.receiveShadow = true; mesh2.castShadow = true; mesh2.name = 'terrain-newland';
+  mesh.add(mesh2);
   return mesh;
 }
 
@@ -253,7 +299,17 @@ export function setGroundHoles(list) { holeList.push(...list); holeList.slice(0,
 export const BASE = { x: -205, z: 135, r: 44, blend: 18, h: null }; // in the desert east of the railway
 // the airport: inside the rail loop north of the city, outside the city wall, runway along x
 export const AIRPORT = { x: 118, z: -118, hw: 74, hd: 21, blend: 6, h: null }; // west edge kept clear of the farmstead on the river bank
-export const FLAT_SITES = [BASE, AIRPORT];
+// what stands on the new land: centre, half width and depth (metres), and metres per model unit of
+// Imaad's model; the ground under each is levelled. Planes come in to land along z = -103, so nothing
+// tall stands between z = -128 and -78.
+export const NEWSITES = {
+  campus: { x: 318, z: -162, hw: 56, hd: 38, blend: 10, h: null, scale: 18 },   // school campus, gate to the south
+  factory: { x: 432, z: -250, hw: 38, hd: 29, blend: 10, h: null, scale: 13 },  // the industrial area: factory,
+  estate: { x: 522, z: -250, hw: 40, hd: 30, blend: 10, h: null, scale: 13 },   // factory estate beside it,
+  hospital: { x: 548, z: -195, hw: 25, hd: 18, blend: 8, h: null, scale: 12, ry: Math.PI, y0: 0.56 }, // facing the industrial road, its basement under the ground
+  truckYard: { x: 470, z: -165, hw: 37, hd: 27, blend: 10, h: null, scale: 5.3, yOff: -0.9 }, // his yard slab sunk to the road's level // and the truck yard in front
+};
+export const FLAT_SITES = [BASE, AIRPORT, ...Object.values(NEWSITES)];
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
 function terrainShader(mat) {

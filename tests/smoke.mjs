@@ -379,10 +379,36 @@ if (ready) {
     check('desert base: the drone flies down the ramp, through the stairwell to the lowest floor, through a doorway, and back out', !!bs && bs.top.y < bs.floors[0] + 2.5 && bs.top.y < -1 && bs.deep.y < bs.floors[2] + 2.5 && bs.room.x > 10 && bs.out.y > 1 && bs.out.x < -4,
       bs ? `top floor ${bs.top.y.toFixed(1)} m, lowest ${bs.deep.y.toFixed(1)} m (floor at ${bs.floors[2].toFixed(1)}), across it ${bs.room.x.toFixed(0)} m, out at ${bs.out.y.toFixed(1)} m` : '');
   }
+  { // the new land north-east of the city: its ground, the industrial area, the campus, the hospital and its basement
+    const nl = await page.evaluate(async () => {
+      const app = window.__app, N = app.newland, W = app.W; if (!N) return null;
+      await Promise.race([N.ready, new Promise((r) => setTimeout(r, 30000))]);
+      const names = N.group.children.map((o) => o.name).filter(Boolean);
+      const land = [[450, -250], [560, -170], [400, -300]].every(([x, z]) => W.land(x, z) > 5 && W.h(x, z) > 2);
+      const C = app.collision, blocked = [[418, -264], [522, -245], [326, -169], [548, -195]].map(([x, z]) => { let n = 0; for (let dx = -12; dx <= 12; dx += 3) for (let dz = -6; dz <= 6; dz += 3) if (!C.free(x + dx, z + dz, 0.05)) n++; return n; });
+      const roads = app.outerRoads.filter((r) => r.some((p) => p[0] > 380 && p[2] < -150)).length;
+      // the yard truck: out to a loading door and back
+      const T = N.truck, start = T.mesh ? [T.mesh.position.x, T.mesh.position.z] : null; T.wait = 0; let far = 0;
+      for (let i = 0; i < 600; i++) { N.update(0.5, 10, 0, null); if (T.mesh) far = Math.max(far, Math.hypot(T.mesh.position.x - start[0], T.mesh.position.z - start[1])); }
+      // the drone flies down the hospital's ramp into its basement car park and back out
+      const P0 = N.hospitalPad, B = P0.basement, conf = app.city.underground?.confine, G = W.h(548, -215);
+      const P = { x: 548, y: G + 1.5, z: -214 }, step = (dx, dy, dz) => { const prev = { ...P }; P.x += dx; P.y += dy; P.z += dz; if (!conf(P, prev) && P.y < W.h(P.x, P.z) + 1.5) P.y = W.h(P.x, P.z) + 1.5; };
+      const toward = (tx, tz, ty, n) => { for (let i = 0; i < n; i++) { const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz); step(d > 0.3 ? dx / d * 0.3 : 0, Math.max(-0.08, Math.min(0.08, ty - P.y)), d > 0.3 ? dz / d * 0.3 : 0); } };
+      toward(548, -201, G + 1.0, 200); toward(548, -190, B.floor + 1.6, 300); toward(540, -186, B.floor + 1.6, 200); const deep = P.y - B.floor;
+      toward(548, -190, B.floor + 1.6, 200); toward(548, -203, G + 1, 300); toward(548, -214, G + 3, 200); const out = P.y - W.h(P.x, P.z);
+      return { names, land, blocked, roads, far, deep, out, depth: G - B.floor };
+    });
+    check('new land: solid ground north-east of the city, with roads out to it', !!nl && nl.land && nl.roads >= 2, nl ? `land ${nl.land}, ${nl.roads} roads` : 'none');
+    check('new land: factory, estate, truck yard, campus and hospital stand there and block walkers', !!nl && ['factory', 'estate', 'truckYard', 'campus', 'hospital'].every((n) => nl.names.includes(n)) && nl.blocked.every((n) => n > 3), nl ? nl.names.join(', ') + ' | blocked ' + nl.blocked.join(' ') : '');
+    check('new land: the yard truck drives out to a loading door and back', !!nl && nl.far > 60, nl ? `${nl.far.toFixed(0)} m from its bay at most` : '');
+    check('new land: the drone flies down the hospital ramp into the basement car park and back out', !!nl && nl.deep < 2.5 && nl.out > 1, nl ? `in the basement ${nl.deep.toFixed(1)} m above its floor (${nl.depth.toFixed(1)} m down), out ${nl.out.toFixed(1)} m up` : '');
+  }
   { // Imaad's islands far out at sea
     const il = await page.evaluate(async () => { const I = window.__app.islands; if (!I) return null; await Promise.race([I.ready, new Promise((r) => setTimeout(r, 30000))]);
-      const W = window.__app.W; return { n: I.placed.length, wet: I.placed.every((p) => W.h(p.x, p.z) < -2), far: I.placed.every((p) => Math.hypot(p.x, p.z) > 450) }; });
+      const W = window.__app.W; const pl = I.placed.filter((p) => p.kind === 'palm' || p.kind === 'city'); return { n: pl.length, wet: pl.every((p) => W.h(p.x, p.z) < -2), far: pl.every((p) => Math.hypot(p.x, p.z) > 450),
+        mountain: I.placed.filter((p) => p.kind === 'mountain').length, bergs: I.placed.filter((p) => p.kind === 'iceberg').length, peak: I.peak(), over: I.heightAt(-1020, -60 - 60) }; });
     check('islands: three palm islets and the city island stand far out in the sea', !!il && il.n === 4 && il.wet && il.far, il ? JSON.stringify(il) : 'none');
+    check('far sea: Imaad\'s mountain island far out west and 3 to 5 icebergs in the north, with heights the drone keeps above', !!il && il.mountain === 1 && il.bergs >= 3 && il.bergs <= 5 && il.peak > 150 && il.over > 5, il ? `peak ${il.peak.toFixed(0)} m, ${il.bergs} icebergs, ground under a point on the island ${il.over.toFixed(0)} m` : '');
   }
   { // people keep to pavements, streets and open ground: after walking a while none is inside a building or facing a wall
     const wk = await page.evaluate(async () => {

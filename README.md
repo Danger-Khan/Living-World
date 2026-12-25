@@ -212,6 +212,33 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
   few late at night), board one after another when the train stops, and a few get off and walk to
   the back of the platform.
 
+## New land: industrial area, school campus and hospital
+
+North-east of the city, where there was only sea, a new stretch of land (about 260 by 250 m, its
+own wandering coast) holds Imaad's newer models (`js/newland.js`, sites in `NEWSITES` in `js/world.js`):
+
+- **Road out:** a new gate in the city's north wall; the road passes the school campus gate and
+  runs out to the industrial area. Traffic drives on it too.
+- **Industrial area:** his factory and factory estate side by side, his truck yard in front of them.
+  His trucks are split apart; one drives to the loading doors and back in working hours (8:00 to
+  18:00) and counts within the truck cap in `js/caps.js`.
+- **School campus:** his campus at the city end, gate facing the road; the hostel windows light at night.
+- **Hospital:** his hospital faces the industrial road (no city plot is large enough without pulling
+  down mapped buildings). The helicopter stands on his rooftop helipad; the ambulance drives out to
+  the city's north gate and back, its beacon flashing, and counts with the cars. Its basement car
+  park is lit; the ground is cut over his ramp so the drone can fly down into it.
+- Planes come in to land along z = -103, so nothing tall stands near that line.
+- Fly to: Industrial area, School campus, Hospital. Light copies are in `models/glb/`.
+
+## Far sea: mountain island and icebergs
+
+- **Mountain island:** Imaad's wild mountain island far out to the west (about 430 m across, peaks
+  about 220 m), his birds circling it slowly. Fly to: Mountain island.
+- **Icebergs:** five, of his two shapes, drifting and bobbing in the far north sea, cut at the
+  waterline where his white part meets the blue. Fly to: Icebergs.
+- Each keeps a coarse height map, so the drone flies over them and never through them, and its
+  ceiling rises over the island's peaks. Settings in `js/islands.js`.
+
 ## Islands far out at sea
 
 `js/islands.js` places Imaad's own models far out at sea: three palm islets and his round city

@@ -179,7 +179,7 @@ export function setupView(app) {
         prev.copy(cam.position);
         cam.position.addScaledVector(S.vel, dt);
         // the ground, the sea and the ceiling
-        const P = cam.position, under = confineUnder(P, prev), g = Math.max(W.h(P.x, P.z), 0) + 1.5; // under: in a car park or the base
+        const P = cam.position, under = confineUnder(P, prev), g = Math.max(W.h(P.x, P.z), 0, app.islands?.heightAt?.(P.x, P.z) ?? 0) + 1.5; // the far islands and icebergs too // under: in a car park or the base
         if (!under && P.y < g) { P.y = g; S.vel.y = Math.max(0, S.vel.y); }
         app.camUnder = under && P.y < W.h(P.x, P.z) - 0.3; // below ground: the sea's surface runs under the land and must not show
         if (P.y > S.ceiling) { S.vel.y -= (P.y - S.ceiling) * 3 * dt; if (P.y > S.ceiling + 25) P.y = S.ceiling + 25; }
@@ -207,7 +207,7 @@ export function setupView(app) {
         const kx = 1 - Math.exp(-dt * 10), ky = 1 - Math.exp(-dt * 5);
         if (S.eye.distanceToSquared(e) > 400) S.eye.copy(e); // jumped (a new subject, the world wrapped): no long glide
         S.eye.x += (e.x - S.eye.x) * kx; S.eye.z += (e.z - S.eye.z) * kx; S.eye.y += (e.y - S.eye.y) * ky;
-        S.eyeYaw += angDiff(p[3], S.eyeYaw) * (1 - Math.exp(-dt * 3));
+        S.eyeYaw += angDiff(p[3] + (S.subject.gone() ? Math.PI : 0), S.eyeYaw) * (1 - Math.exp(-dt * 3)); // gone indoors: look out at the street from the door
         cam.position.copy(S.eye);
         const yaw = S.eyeYaw + Math.PI + S.look.yaw, pitch = S.look.pitch - (p[4] || 0) * 0.4;
         cam.rotation.set(pitch, yaw, 0, 'YXZ');
