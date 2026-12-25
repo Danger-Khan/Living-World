@@ -9,6 +9,7 @@ import { G } from './globals.js';
 import { createWorld, buildTerrain, lampUniform, BASE, AIRPORT } from './world.js';
 import { buildAirport } from './airport.js';
 import { buildNewLand } from './newland.js';
+import { buildFoodCarts } from './foodcarts.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -133,6 +134,7 @@ const seafront = buildSeafront(W, Q, seed, city.G0);
 scene.add(seafront.group); app.seafront = seafront;
 const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.colliders.push(...quay.colliders);
 // the new land north-east of the city: its roads join the others, so traffic drives out there too
+const foodCarts = buildFoodCarts(W, city, village); scene.add(foodCarts.group); app.foodCarts = foodCarts; // Imaad's food carts on city corners and in the village bazaar
 const newland = buildNewLand(W, app); scene.add(newland.group); app.newland = newland; (app.outerRoads || (app.outerRoads = [])).push(...newland.roads);
 // trees stay off the roads between the city and the village too
 const roadFoot = [...newland.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
@@ -460,7 +462,7 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.newland?.update(dt, app.hour ?? 12, app.G.uNight.value, camera.position); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.newland?.update(dt, app.hour ?? 12, app.G.uNight.value, camera.position); app.foodCarts?.update(app.hour ?? 12, camera.position); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
   water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
@@ -505,5 +507,5 @@ document.body.classList.add('ready');
 // that load later are in.
 function warmShaders() { const hid = []; scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } }); try { renderer.compile(scene, camera); } catch (e) { console.warn('shader warm-up', e); } finally { for (const o of hid) o.visible = false; } }
 setTimeout(warmShaders, 2500);
-Promise.allSettled([app.newland?.ready, app.islands?.ready, app.airport?.ready].filter(Boolean)).then(() => setTimeout(warmShaders, 500));
+Promise.allSettled([app.newland?.ready, app.islands?.ready, app.airport?.ready, app.foodCarts?.ready].filter(Boolean)).then(() => setTimeout(warmShaders, 500));
 requestAnimationFrame(frame);

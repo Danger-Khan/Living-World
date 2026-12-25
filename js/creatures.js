@@ -58,7 +58,7 @@ const STATE_TEXT = {
   graze: 'grazing', walk: 'walking', run: 'running', lie: 'lying down, chewing the cud', stand: 'standing and watching', suckle: 'calf suckling its mother',
   wallow: 'wallowing in the river with only eyes and nostrils above water', browse: 'browsing leaves', rear: 'standing on hind legs to reach leaves', climb: 'climbing up rocks',
   rut: 'rut: males locking horns', rest: 'resting', drink: 'drinking at the river', sleep: 'sleeping', alert: 'alert, head up, ears turned', flee: 'running away',
-  commute: 'walking along the pavement', shop: 'shopping at the stalls', work: 'working in the field', sit: 'sitting and talking', pray: 'gathering for prayer', home: 'gone home for the night', school: 'at school',
+  commute: 'walking along the pavement', shop: 'shopping at the stalls', vend: 'selling snacks from his food cart', work: 'working in the field', sit: 'sitting and talking', pray: 'gathering for prayer', home: 'gone home for the night', school: 'at school',
   forage: 'foraging on the ground', roller: 'roller feeding: back birds fly over the front', murmur: 'murmuration before sunset', roost: 'roosting for the night', soar: 'soaring in circles',
   plunge: 'hovering and plunge-diving for food', follow: 'following the ferry for scraps', beachwalk: 'walking on the beach, bobbing the head', swoop: 'swooping down to snatch food',
   hang: 'hanging upside down in the roost tree, wings wrapped', fan: 'fanning its wings and calling at the roost', depart: 'leaving the roost after sunset', fly: 'flying to fruit trees', feed: 'feeding on fruit and nectar',
@@ -196,9 +196,13 @@ export class Creatures {
         // yard, school, hospital, university), three in ten live in the village, the rest in the city
         const roles2 = ['newlander', 'villager', 'newlander', 'commuter', 'villager', 'newlander', 'shopper', 'villager', 'newlander', 'commuter'];
         a.role = i < 200 ? roles[i % roles.length] : roles2[(i - 200) % roles2.length];
+        // the last few people each keep a food cart (js/foodcarts.js): one seller to a cart
+        { const carts = [...(this.ctx.city?.places?.carts || []), ...(this.ctx.village?.bazaar?.cartSpots || [])], vi = i - (creatureCounts().human - carts.length);
+          if (carts.length && vi >= 0) { a.role = 'vendor'; a.cart = carts[vi]; } }
         a.walk = rnd(r, 1.1, 1.65) * (a.role === 'commuter' ? 1.05 : 1); // preferred walking speed range 1.1-1.65 m/s
         if (r() < 0.12) { a.size *= 0.7; a.child = true; }
         a.female = r() < 0.4;
+        if (a.role === 'vendor') { a.female = false; if (a.child) { a.child = false; a.size /= 0.7; } } // the cart sellers are grown men
         a.skin = new THREE.Color().setHSL(0.07, 0.35 + r() * 0.2, 0.42 + r() * 0.2);
         a.hat = !a.female && r() < 0.45; a.hatCol = pick(r, [0xd9c9a8, 0x8a7a64, 0x5a4a3a, 0xf0e8d8, 0x2a2a2a]);
         a.shawlCol = pick(r, [0xb83a5a, 0x3a5ab8, 0xe0a030, 0x2a7a5a, 0x6a2a7a, 0xf0e0d0, 0x1a1a1a]);
@@ -286,7 +290,7 @@ export class Creatures {
         a._acc = (a._acc || 0) + dt; a._bacc = (a._bacc || 0) + bdt;
         if (d2 > FAR_UPDATE * FAR_UPDATE && (fn + a.i) % 4 !== 0 && a !== this.hideAgent && a !== app.followAgent) { a._skip = true; }
         else {
-          const sdt = Math.min(0.5, a._acc), sbdt = a._bacc * (sdt / a._acc); a._acc = 0; a._bacc = 0; a._skip = false;
+          const sdt = Math.min(0.5, a._acc), sbdt = a._acc > 0 ? a._bacc * (sdt / a._acc) : 0; // a frame with no time in it (the first) would give 0/0 and stop the creature's clock for good a._acc = 0; a._bacc = 0; a._skip = false;
           if (rig === 'bird') this.updateBird(S, a, sdt, sbdt, E);
           else if (rig === 'frog') this.updateFrog(S, a, sdt, sbdt, E);
           else this.updateGround(S, a, sdt, sbdt, E);

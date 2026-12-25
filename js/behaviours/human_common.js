@@ -81,6 +81,18 @@ function humanTargetRaw(S, a, st) {
     return [m[0] + jitter(r, spread), m[1] + 9 + r() * 4];
   }
 
+  // a cart seller stands behind his cart; on a break he sits close by
+  if (a.role === 'vendor' && a.cart) {
+    if (st === 'vend') return a.cart.stand.slice();
+    return [a.cart.stand[0] + jitter(r, 4), a.cart.stand[1] + jitter(r, 4)];
+  }
+  // while the carts are out, some people out shopping or walking stop at a food cart near them to buy
+  if (((a.role === 'shopper' && st === 'shop') || (a.role === 'commuter' && st === 'walk')) && env.hour > 9 && env.hour < 23 && r() < 0.25) {
+    const cs = this.ctx?.city?.places?.carts || []; let best = null, bd = 120 * 120;
+    for (const c of cs) { const d = (c.x - a.x) ** 2 + (c.z - a.z) ** 2; if (d < bd) { bd = d; best = c; } }
+    if (best) { const s = (r() - 0.5) * 1.2; return [best.buy[0] + Math.cos(best.ry) * s, best.buy[1] - Math.sin(best.ry) * s]; }
+  }
+
   // Drivers stay near their stand or home depending on fatigue/weather
   if (a.role === 'driver') {
     if (rainy && tired) return [home[0] + jitter(r, 4), home[1] + jitter(r, 4)];
@@ -206,6 +218,7 @@ export function homeFor(a) {
     const h = pick(r, V.houses);
     if (h?.door) return [h.door[0], h.door[1]];
   }
+  if (a.role === 'vendor' && a.cart) return a.cart.stand.slice(); // behind his cart
   if (a.role === 'newlander') {
     // a place of work or study on the new land: the forecourt in front of its gate (the south side)
     const keys = ['campus', 'factory', 'estate', 'hospital', 'university', 'truckYard', 'university', 'campus'], s = NEWSITES[pick(r, keys)];

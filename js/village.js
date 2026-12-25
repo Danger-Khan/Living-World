@@ -185,7 +185,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   // at night, bare bulbs on the fronts, handcarts at the road edge. Side lanes keep their openings.
   const SHUT = ['#6f7f8c', '#7a5a46', '#c98f9a', '#8c8f92', '#5f7484'], GOODS = ['#d23a2a', '#f0c030', '#3a8a3a', '#e8e2d0', '#3060b0', '#e07a20', '#8a4ab0'];
   const AWN = ['#8a8d90', '#5a6a7a', '#2f6fa0', '#3a7a4a', '#a0503a'];
-  const SH = { solid: [], closed: [], open: [], lit: [], led: [], sign: [], goods: [], spill: [] }, bazaar = { shops: 0, x: VILLAGE.x, z: VILLAGE.z + 80, len: 0, carts: 0, spots: [], parking: [] };
+  const SH = { solid: [], closed: [], open: [], lit: [], led: [], sign: [], goods: [], spill: [] }, bazaar = { shops: 0, x: VILLAGE.x, z: VILLAGE.z + 80, len: 0, carts: 0, cartSpots: [], spots: [], parking: [] };
   {
     const roads = (app.outerRoads || []).map((Rd) => Rd.map((p) => [p[0], p[2]]));
     const inside = (p) => Math.hypot(p[0] - VILLAGE.x, p[1] - VILLAGE.z) < VILLAGE.r - 6;
@@ -224,15 +224,13 @@ export function buildVillage(W, Q, seed, app, osm = null) {
       for (let k = 0; k < 3; k++) { const [px, pz, tx, tz] = at(8 + k * 3.4); bazaar.parking.push({ kind: 'rickshaw', x: px + tz * (BH - 0.9), z: pz - tx * (BH - 0.9), ry: Math.atan2(tx, tz) }); }
       for (let k = 0; k < 4; k++) { const sd = k % 2 ? 1 : -1, [px, pz, tx, tz] = at(L * (0.3 + k * 0.13)); bazaar.parking.push({ kind: 'motorbike', x: px + tz * sd * (BH - 0.55), z: pz - tx * sd * (BH - 0.55), ry: Math.atan2(tx, tz) + sd * 1.1 }); }
     }
-    // handcarts at the road edge: red frame, a glass case, two big wheels
+    // food carts at the road edge (Imaad's food cart model, drawn by foodcarts.js): each stands in front of
+    // a shop, its counter to the road, the seller between the cart and the shop, buyers on the road side
     for (let k = 0; k < Math.min(5, cartSpots.length); k++) {
-      const [cx, cz, ry] = cartSpots[Math.floor(k * cartSpots.length / 5)], y = W.h(cx, cz), P = [];
-      const Bc = (bw, bh, bd, lx, ly, lz, c) => { const q = new THREE.BoxGeometry(bw, bh, bd); q.deleteAttribute('uv'); q.translate(lx, ly + bh / 2, lz); P.push(colored(q, C(c))); };
-      Bc(1.6, 0.08, 0.9, 0, 0.75, 0, 0xb32424); Bc(1.4, 0.6, 0.7, 0, 0.83, 0, 0x9fc4d0); Bc(1.42, 0.05, 0.72, 0, 1.43, 0, 0xb32424);
-      for (const ex of [-0.75, 0.75]) for (const ez of [-0.42, 0.42]) Bc(0.05, 0.7, 0.05, ex, 0.78, ez, 0xb32424);
-      Bc(0.08, 0.06, 0.9, -1.1, 0.78, 0, 0x6a6a6a);
-      for (const wz of [-0.5, 0.5]) { const wh = new THREE.CylinderGeometry(0.45, 0.45, 0.06, 14); wh.rotateX(Math.PI / 2); wh.deleteAttribute('uv'); wh.translate(0.25, 0.45, wz); P.push(colored(wh, C(0x2a2a2a))); }
-      const q = mergeGeometries(P); q.rotateY(ry + Math.PI / 2); q.translate(cx, y, cz); SH.solid.push(q); footprints.push([cx, cz, 1.0, 1.0, -2]); colliders.push([cx, cz, 0.9, 0.55, ry + Math.PI / 2, 1.5]); bazaar.carts++;
+      const [sx, sz, ry] = cartSpots[Math.floor(k * cartSpots.length / 5)], fx = Math.sin(ry), fz = Math.cos(ry), cx = sx + fx * 0.4, cz = sz + fz * 0.4; // a little out from the shop, so the seller has room behind it
+      bazaar.cartSpots.push({ x: cx, z: cz, ry, stand: [cx - fx * 1.45, cz - fz * 1.45], buy: [cx + fx * 1.7, cz + fz * 1.7] });
+      bazaar.spots.push([cx + fx * 1.7, cz + fz * 1.7]); // people stop at the counter to buy
+      footprints.push([cx, cz, 1.0, 1.0, -2]); colliders.push([cx, cz, 0.8, 0.52, ry, 2.0]); bazaar.carts++;
     }
   }
   function buildShop(w, d, x, z, ry, side, cartSpots) {

@@ -261,6 +261,10 @@ Imaad chose to match the village to the real map in every way:
 - The bazaar lines the village's longest mapped lane.
 - The farmsteads keep to the new river banks.
 
+## Food carts
+
+Imaad's food cart (a light copy beside his model: about 3,000 triangles from 195,000, colours kept) stands on four city street corners and in front of five shops in the village bazaar (`js/foodcarts.js`). In the city a cart takes the angle between two streets at a crossing, clear of both kerbs, of buildings and of the stalls, its counter facing the crossing. Each cart has its own seller (role `vendor` in `js/behaviours/human_male.js`): he comes out mid-morning, stands behind the counter facing his buyers, takes short breaks close by and goes home late. People out shopping or walking sometimes stop at a cart near them to buy, and in the village people stop at the counters along the bazaar. The cart's lantern is lit from 17:30 until the carts close at 23:00. All the carts in the city are drawn as one instanced cart and one lantern, and the same for the village, only when the camera is near.
+
 ## 300 people
 
 The world holds 300 people (`js/caps.js`). The first 200 keep their old places. Of the other 100, forty work or study on the new land: by day they keep to the front of the factories, the truck yard, the school, the hospital and the university, some walk between them, and in the evening they go in at their site's gate. Thirty more live in the village and thirty in the city. People further than 40 m away are drawn without their small parts, so the busy views stay within their drawing limits.

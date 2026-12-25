@@ -183,6 +183,10 @@ export function decide(a, E) {
       return pick(r, 'commute', 60, 300, 1, a);
     }
 
+    case 'vendor': { // keeps a food cart: out from mid-morning until late, with short breaks
+      if (h > K.SHOPS_OPEN + 1 && h < K.SHOPS_CLOSE) return r() < 0.12 ? pick(r, 'sit', 90, 300, 1, a) : pick(r, 'vend', 600, 1800, 1, a);
+      return pick(r, 'home', 300, 900, moodScale, a);
+    }
     case 'newlander': // works or studies on the new land, by the same hours as the port
     case 'portworker': {
       if (h > K.PORT_FROM && h < K.PORT_TO) {

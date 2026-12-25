@@ -22,13 +22,13 @@ export function updateGround(S, a, dt, bdt, E) {
     a.micro = rnd(r, 3, 20) * a.bout;
     if (['graze', 'browse', 'shop', 'work'].includes(st)) { const ang = a.yaw + (r() - 0.5) * 1.6; a.tx = a.x + Math.sin(ang) * rnd(r, 1, 5); a.tz = a.z + Math.cos(ang) * rnd(r, 1, 5); if (st === 'shop' && r() < 0.5) { const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1]; } }
     if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (settingsFor(S, a).KEEP_NEAR_LEADER_M ?? 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
-    if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.sidewalk(); a.tx = t[0]; a.tz = t[1]; }
+    if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.freeTarget(a, this.sidewalk()); a.tx = t[0]; a.tz = t[1]; }
   }
   // movement speed per state, from the walking/running speeds in behaviour.json
   const sp = S.data?.speeds || {};
   const walk = (isH ? a.walk : (sp.walk_ms || 1)) * a.pace;
   let v = 0;
-  if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade', 'sit'].includes(st)) /* 'sit': walk to the seat first */ v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
+  if (['walk', 'commute', 'drink', 'climb', 'pray', 'home', 'school', 'suckle', 'wade', 'sit', 'vend'].includes(st)) /* 'sit': walk to the seat first */ v = walk * (isH && this.E.rain > 0.3 ? 1.25 : 1);
   else if (['graze', 'browse', 'shop', 'work'].includes(st)) v = walk * 0.25;
   else if (st === 'flee') v = (sp.run_ms || 4) * 0.8;
   else if (st === 'wallow') v = walk * 0.4;
@@ -63,9 +63,13 @@ export function updateGround(S, a, dt, bdt, E) {
         if (a.blocked > 1.5) { a.blocked = 0; a.side = -a.side; const t = this.freeTarget(a, [a.x - dx, a.z - dz]); a.tx = t[0]; a.tz = t[1]; }
       }
     } else { a.tx = a.x - dx; a.tz = a.z - dz; }
+    // a walker who grazed a corner and ended up touching a wall steps back out into the open
+    if (isH && C && !C.free(a.x, a.z, 0.05)) { const f = C.nearestFree(a.x, a.z, 0.3, 3); a.x = f[0]; a.z = f[1]; }
   }
   // a person standing still with a wall right in front turns round, so nobody stands with their face to a wall
-  if (isH && v === 0 && this.col && !this.col.free(a.x + Math.sin(a.yaw) * 0.7, a.z + Math.cos(a.yaw) * 0.7, 0.15)) a.yaw += Math.PI * Math.min(1, dt * 1.5);
+  // a cart seller at his place turns to face over the counter
+  if (st === 'vend' && arrive && a.cart) { const dy = ((a.cart.ry - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; a.yaw += clamp(dy, -2 * dt, 2 * dt); }
+  else if (isH && v === 0 && this.col && !this.col.free(a.x + Math.sin(a.yaw) * 0.7, a.z + Math.cos(a.yaw) * 0.7, 0.15)) a.yaw += Math.PI * Math.min(1, dt * 1.5);
   a.speed += (v - a.speed) * Math.min(1, dt * 4);
   a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
   // pose targets

@@ -322,7 +322,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     '0,4': 'park', '1,4': 'office', '2,4': 'market', '3,4': 'food', '4,4': 'apartment',
     '0,5': 'taxi', '1,5': 'apartment', '2,5': 'office', '3,5': 'park', '4,5': 'office',
   };
-  const places = { markets: [], taxi: [], port: null, residential: [], offices: [], schools: [] };
+  const places = { markets: [], taxi: [], port: null, residential: [], offices: [], schools: [], carts: [] };
   let parkN = 0;
   // with a real map, these blocks stay as they are; the rest of the inner city comes from the map
   const KEEP = new Set(['fire', 'police', 'gas', 'school', 'university', 'construction', 'taxi']), keep = [];
@@ -393,6 +393,31 @@ export function buildCity(W, Q, seed, app, opt = {}) {
         stalls.push({ x, z, food, tint: cloth[Math.floor(r() * cloth.length)] });
         curList = bldgSolid; box(3.6, 1.0, 2.0, x, G0, z, 0x6b4a2b); curList = solid;
         footprints.push([x, z, 2.0, 1.2]);
+      }
+    }
+    // food carts on street corners (Imaad's food cart model, drawn by foodcarts.js): at a crossing of three or
+    // more streets, in the angle between two of them, clear of both kerbs, of buildings and of the stalls;
+    // the counter faces the crossing, the seller stands behind it. Corners at least 70 m apart.
+    {
+      const deg = new Map(), key = (p) => Math.round(p[0]) + ',' + Math.round(p[2]);
+      for (const d of osmCity.drive) d.pts.forEach((p, i) => { const k = key(p); const e = deg.get(k) || { x: p[0], z: p[2], n: 0, dirs: [], w: 0 }; e.n += (i === 0 || i === d.pts.length - 1) ? 1 : 2; e.w = Math.max(e.w, d.w);
+        for (const j of [i - 1, i + 1]) if (d.pts[j]) { const dx = d.pts[j][0] - p[0], dz = d.pts[j][2] - p[2], L = Math.hypot(dx, dz) || 1; e.dirs.push(Math.atan2(dx / L, dz / L)); } deg.set(k, e); });
+      const kerb = (x, z, m) => dsegs.every((q) => { const dx = q[2] - q[0], dz = q[3] - q[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * dx + (z - q[1]) * dz) / L)); return Math.hypot(q[0] + dx * t - x, q[1] + dz * t - z) > q[4] + m; });
+      const nodes = [...deg.values()].filter((e) => e.n >= 3 && e.x < SEAFRONT.walk - 14).sort((a, b) => (Math.sin(a.x * 12.9898 + a.z * 78.233) * 43758.5) % 1 - (Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5) % 1);
+      for (const e of nodes) {
+        if (places.carts.length >= 6) break;
+        if (places.carts.some((c) => Math.hypot(c.x - e.x, c.z - e.z) < 70)) continue;
+        const A = [...e.dirs].sort((a, b) => a - b); let got = null;
+        for (let i = 0; i < A.length && !got; i++) {
+          let gap = (A[(i + 1) % A.length] - A[i] + Math.PI * 2) % (Math.PI * 2); if (A.length === 1) gap = Math.PI * 2; if (gap < 0.9) continue;
+          const mid = A[i] + gap / 2;
+          for (const R of [e.w / 2 + 2.6, e.w / 2 + 3.6, e.w / 2 + 4.8]) { const x = e.x + Math.sin(mid) * R, z = e.z + Math.cos(mid) * R;
+            if (W.h(x, z) > 0.3 && kerb(x, z, 1.3) && kerb(x - Math.sin(mid) * 1.45, z - Math.cos(mid) * 1.45, 0.6) && !hits(x, z, 1.6) && !placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < 6)) { got = [x, z, mid + Math.PI]; break; } }
+        }
+        if (!got) continue;
+        const [x, z, ry] = got, fx = Math.sin(ry), fz = Math.cos(ry);
+        places.carts.push({ x, z, ry, stand: [x - fx * 1.45, z - fz * 1.45], buy: [x + fx * 1.7, z + fz * 1.7] });
+        footprints.push([x, z, 0.8, 0.8, -1]); placed.push([x, z]); // -1: kept clear of other things; physics.js adds the cart as a turned box
       }
     }
   }
