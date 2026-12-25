@@ -114,7 +114,7 @@ if (ready) {
   const C = s.CAPS;
   check('people within cap', s.people > 0 && s.people <= C.people, `${s.people} of ${C.people}`);
   check('animals within cap', s.animals > 0 && s.animals <= 100, `${s.animals} of 100`);
-  check('birds within cap', s.birds <= 25, `${s.birds} of 25`);
+  { const nb = Object.values(C.birds).reduce((x, y) => x + y, 0); check('birds within cap', s.birds > 0 && s.birds <= nb, `${s.birds} of ${nb}`); }
   for (const k of Object.keys(C.vehicles)) check(`${k === 'bus' ? 'buses' : k + 's'} within cap`, (s.ty[k] || 0) <= C.vehicles[k], `${s.ty[k] || 0} of ${C.vehicles[k]}`);
   check('tractor within cap', (s.props.tractor || 0) <= C.tractor, `${s.props.tractor || 0} of ${C.tractor}`);
   check('bicycles within cap', (s.props.bicycle || 0) <= C.bicycle, `${s.props.bicycle || 0} of ${C.bicycle}`);
@@ -412,7 +412,9 @@ if (ready) {
       const road = app.outerRoads.some((r) => r.some((p) => p[2] < -360 && p[0] > 450));
       const gate = U.doors.find((d) => d.gate), H = app.creatures.species.human.agents, g = H.find((a) => a.hidden < 0.5), keep = [g.x, g.z];
       g.x = gate.at[0]; g.z = gate.at[1] + 4; for (let i = 0; i < 20; i++) N.update(0.25, 10, 0, null); const openDay = gate.o;
-      g.x = keep[0]; g.z = keep[1]; for (let i = 0; i < 20; i++) N.update(0.25, 10, 0, null); const shut = gate.o;
+      // then nobody near: people who work at the university wait in front of the gate by day, so they step back for this check
+      const nearGate = H.filter((a) => a !== g && Math.hypot(a.x - gate.at[0], a.z - gate.at[1]) < 15).map((a) => [a, a.x, a.z]); for (const [a] of nearGate) a.x += 40;
+      g.x = keep[0]; g.z = keep[1]; for (let i = 0; i < 20; i++) N.update(0.25, 10, 0, null); const shut = gate.o; for (const [a, x, z] of nearGate) { a.x = x; a.z = z; }
       N.update(0.1, 22, 1, null); const lamps = U.lampMesh.material.emissiveIntensity; N.update(0.1, 12, 0, null);
       return { sign: names.includes('universitySign'), build: names.includes('universityBuildings'), blocked, road, openDay, shut, lamps, mosque: N.uniMosque };
     });

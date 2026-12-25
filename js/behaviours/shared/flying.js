@@ -44,6 +44,11 @@ export function flock(S, a, dt, centre, o = {}) {
   let ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0, sx = 0, sy = 0, sz = 0; const n = Math.min(7, near.length);
   const sep2 = o.sep2 ?? 2.5;
   for (let i = 0; i < n; i++) { const [b, d2] = near[i]; ax += b.vx; ay += b.vy; az += b.vz; cx += b.x; cy += b.y; cz += b.z; if (d2 < sep2) { sx += a.x - b.x; sy += a.y - b.y; sz += a.z - b.z; } }
+  // a whole flock (o.mates): each bird also heads for the middle of all its flock-mates, not only its
+  // nearest seven, so a big flock stays one flock instead of breaking into little groups
+  if (o.mates && near.length > n) { let mx = 0, my = 0, mz = 0; for (const [b] of near) { mx += b.x; my += b.y; mz += b.z; } const k = n / near.length; cx = mx * k; cy = my * k; cz = mz * k;
+    // a bird far from its flock (back from a dive, or just up from the beach) flies harder to catch up
+    const d = Math.hypot(cx / n - a.x, cz / n - a.z); if (d > 20) { const f = Math.min(3, d / 20); cx = (a.x + (cx / n - a.x) * f) * n; cz = (a.z + (cz / n - a.z) * f) * n; } }
   const t = this.app.G.uTime.value;
   const sw = o.sway || [40, 15, 30];
   const C = [centre[0] + Math.sin(t * 0.13 + (o.phase || 0)) * sw[0], centre[1] + Math.sin(t * 0.21 + (o.phase || 0)) * sw[1], centre[2] + Math.cos(t * 0.11 + (o.phase || 0)) * sw[2]];

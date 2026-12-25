@@ -125,7 +125,7 @@ export class Creatures {
     this.group = new THREE.Group(); this.group.name = 'creatures';
     this.species = {};
     const c = Q.crowd;
-    const counts = creatureCounts(); // see caps.js: 200 people, 100 animals, 25 birds
+    const counts = creatureCounts(); // see caps.js: 300 people, 100 animals, 60 birds
     for (const id in counts) {
       const def = SPECIES[id], n = counts[id];
       const S = { id, def, n, agents: [], parts: buildRig(id, def, n, this.group), data: this.beh[id] };
@@ -192,7 +192,10 @@ export class Creatures {
       case 'chital': { const hd = Math.floor(i / 11); p = this.sample('forest', i % 11 === 0 ? null : [S.agents[hd * 11].x, S.agents[hd * 11].z, 10]); if (i % 11) a.leader = S.agents[hd * 11]; a.male = i % 11 < 2; break; }
       case 'human': {
         const roles = ['commuter', 'commuter', 'commuter', 'shopper', 'shopper', 'student', 'farmer', 'villager', 'villager', 'portworker', 'driver', 'beachgoer'];
-        a.role = roles[i % roles.length];
+        // people past the first 200: four in ten work or study on the new land (factories, truck
+        // yard, school, hospital, university), three in ten live in the village, the rest in the city
+        const roles2 = ['newlander', 'villager', 'newlander', 'commuter', 'villager', 'newlander', 'shopper', 'villager', 'newlander', 'commuter'];
+        a.role = i < 200 ? roles[i % roles.length] : roles2[(i - 200) % roles2.length];
         a.walk = rnd(r, 1.1, 1.65) * (a.role === 'commuter' ? 1.05 : 1); // preferred walking speed range 1.1-1.65 m/s
         if (r() < 0.12) { a.size *= 0.7; a.child = true; }
         a.female = r() < 0.4;
@@ -208,7 +211,7 @@ export class Creatures {
         break;
       }
       case 'starling': { p = this.sample('farm'); a.alt = 0; break; }
-      case 'gull': { p = [rnd(r, -150, 340), rnd(r, 240, 380)]; a.alt = rnd(r, 8, 30); break; }
+      case 'gull': { const GK = BEHAVIOUR.gull.SETTINGS, F = GK.FLOCKS[a.seed < GK.FLOCK_SPLIT ? 0 : 1]; p = [F[0] + rnd(r, -30, 30), F[2] + rnd(r, -20, 20)]; a.alt = rnd(r, 14, 30); break; } // start with its flock
       case 'black_kite': { p = [rnd(r, 140, 300), rnd(r, -20, 180)]; a.alt = rnd(r, 40, 90); a.cx = p[0]; a.cz = p[1]; break; }
       case 'flying_fox': { const t = this.roostTree(); p = [t[0] + (r() - 0.5) * 6, t[1] + (r() - 0.5) * 6]; a.roost = p.slice(); a.departDelay = rnd(r, 20, 30) / 60 + r() * 0.5; break; }
       case 'indian_bullfrog': { const rp = this.riverPoint(0.45, 0.85, false); p = [rp[0], rp[1]]; a.bank = p.slice(); break; }

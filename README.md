@@ -261,9 +261,13 @@ Imaad chose to match the village to the real map in every way:
 - The bazaar lines the village's longest mapped lane.
 - The farmsteads keep to the new river banks.
 
+## 300 people
+
+The world holds 300 people (`js/caps.js`). The first 200 keep their old places. Of the other 100, forty work or study on the new land: by day they keep to the front of the factories, the truck yard, the school, the hospital and the university, some walk between them, and in the evening they go in at their site's gate. Thirty more live in the village and thirty in the city. People further than 40 m away are drawn without their small parts, so the busy views stay within their drawing limits.
+
 ## Gulls in flocks
 
-By day the gulls over the sea fly as two loose flocks, by the three rules Craig Reynolds described in 1986: keep apart from your nearest neighbours, fly the way they fly, and stay close to them. Each gull keeps track of its flock-mates; the flock opens round a crane or a mast and closes again behind it, and now and then one leaves to plunge for a fish. Some gulls still follow the ferry, walk the beach and roost there at night. There are 9 gulls and 11 starlings now (25 birds in all, as before). The flocking code is shared with the starlings' murmuration (`js/behaviours/shared/flying.js`, `js/behaviours/gull.js`).
+By day the gulls over the sea fly as two loose flocks, by the three rules Craig Reynolds described in 1986: keep apart from your nearest neighbours, fly the way they fly, and stay close to them. Each gull keeps track of its flock-mates and heads for the middle of the whole flock, and one that falls behind flies harder to catch up; the flock opens round a crane or a mast and closes again behind it, and now and then one leaves to plunge for a fish. Some gulls still follow the ferry, walk the beach and roost there at night. There are 40 gulls, 13 starlings, 3 black kites and 4 fruit bats (60 birds in all). The flocking code is shared with the starlings' murmuration (`js/behaviours/shared/flying.js`, `js/behaviours/gull.js`).
 
 ## Drawing less, for phones
 
@@ -437,7 +441,7 @@ low-poly), `train.scad` (locomotive, coach, wagon, straight track), `helicopter.
 
 ## How many things move: `js/caps.js`
 
-Every moving thing is capped in one place: 200 people, 100 animals, 25 birds, 5 dolphins, 5 cars,
+Every moving thing is capped in one place: 300 people, 100 animals, 60 birds, 5 dolphins, 5 cars,
 3 buses, 2 trucks, 5 rickshaws, 1 tractor, 10 bicycles, 10 motorbikes, 5 small boats, 1 large ship,
 1 helicopter, and a train of a locomotive and 3 cars. Change a number there and every system
 follows. Trees, buildings and crops are not capped.

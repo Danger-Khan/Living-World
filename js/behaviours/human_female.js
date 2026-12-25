@@ -183,6 +183,7 @@ export function decide(a, E) {
       return pick(r, r() < 0.65 ? 'home' : 'commute', 120, 600, 1, a);
     }
 
+    case 'newlander': // works or studies on the new land, by the same hours as the port
     case 'portworker': {
       if (h > K.PORT_FROM && h < K.PORT_TO) {
         if (r() < indoorChance * 0.4) return pick(r, 'home', 240, 660, 1, a);

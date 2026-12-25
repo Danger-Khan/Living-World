@@ -183,6 +183,7 @@ export function decide(a, E) {
       return pick(r, 'commute', 60, 300, 1, a);
     }
 
+    case 'newlander': // works or studies on the new land, by the same hours as the port
     case 'portworker': {
       if (h > K.PORT_FROM && h < K.PORT_TO) {
         if ((hot || tired) && h > 12.5 && h < 15 && prev !== 'sit' && r() < 0.55) {

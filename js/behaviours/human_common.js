@@ -2,7 +2,7 @@
 // people are near, where they go for each state, and the sleep check. The daily routine itself
 // (what to do next) is in human_male.js and human_female.js, so each can be changed on its own.
 // These functions run as methods of the Creatures class (js/creatures.js), so `this` is the creature system.
-import { CITY } from '../world.js';
+import { CITY, NEWSITES } from '../world.js';
 import { pick } from './shared/util.js';
 
 function jitter(r, spread) {
@@ -134,6 +134,12 @@ function humanTargetRaw(S, a, st) {
     return [home[0] + jitter(r, spread), home[1] + jitter(r, spread)];
   }
 
+  // on the new land they keep to the front of their site by day, and some stroll the roads between sites
+  if (a.role === 'newlander') {
+    if (st === 'commute' && r() < 0.35) { const o = NEWSITES[pick(r, ['campus', 'factory', 'estate', 'hospital', 'truckYard'])]; return [o.x + jitter(r, o.hw * 0.6), o.z + o.hd + 3 + r() * 4]; }
+    return [home[0] + jitter(r, tired ? 6 : 12), home[1] + jitter(r, 3)];
+  }
+
   if (a.role === 'portworker' || a.role === 'student') {
     const xSpread = st === 'commute' ? 24 : (tired ? 10 : 16);
     const zSpread = st === 'commute' ? 16 : (tired ? 6 : 10);
@@ -164,6 +170,7 @@ export function doorFor(a) {
   if (a.door) return a.door;
   const home = Array.isArray(a.home) ? a.home : [a.x, a.z];
   if (a.role === 'farmer' || a.role === 'villager') return (a.door = home.slice()); // already a house door
+  if (a.role === 'newlander' && a.site) return (a.door = [a.site.x + jitter(this.r, 4), a.site.z + a.site.hd + 1.2]); // in at the site's gate
   let best = null, bd = Infinity;
   const consider = (x, z) => { const d = (x - home[0]) ** 2 + (z - home[1]) ** 2; if (d < bd) { bd = d; best = [x, z]; } };
   for (const h of this.ctx?.village?.houses || []) if (h.door) consider(h.door[0], h.door[1]);
@@ -198,6 +205,12 @@ export function homeFor(a) {
   if ((a.role === 'farmer' || a.role === 'villager') && V?.houses?.length) {
     const h = pick(r, V.houses);
     if (h?.door) return [h.door[0], h.door[1]];
+  }
+  if (a.role === 'newlander') {
+    // a place of work or study on the new land: the forecourt in front of its gate (the south side)
+    const keys = ['campus', 'factory', 'estate', 'hospital', 'university', 'truckYard', 'university', 'campus'], s = NEWSITES[pick(r, keys)];
+    a.site = s;
+    return [s.x + jitter(r, s.hw * 0.7), s.z + s.hd + 2 + r() * 5];
   }
   if (a.role === 'shopper' && places?.markets?.length) {
     const m = pick(r, places.markets);
