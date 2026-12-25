@@ -80,11 +80,13 @@ def build(n, extras):
     top=max(p['y1'] for p in hair); hw=max(max(abs(p['x0']),abs(p['x1'])) for p in hs); face=hs[0]; hairW=max(max(-p['x0'],p['x1']) for p in hair)
     hz0=min(p['z0'] for p in hs); hz1=max(p['z1'] for p in hs); chin=face['y0']
     def ring(r,y,nseg=10,z=0,sx=1,sz=1): return [np.array([np.sin(a)*r*sx, y, np.cos(a)*r*sz+z]) for a in np.linspace(0,2*np.pi,nseg+1)[:-1]]
-    def lathe(prof,seg,cls,nseg=10,zc=0,sz=1):
+    def lathe(prof,seg,cls,nseg=10,zc=0,sz=1,openAbove=None):
         rings=[ring(r,y,nseg,zc,1,sz) for r,y in prof]
         for a in range(len(rings)-1):
             for i in range(nseg):
                 j=(i+1)%nseg; q=[rings[a][i],rings[a][j],rings[a+1][j],rings[a+1][i]]
+                mid=(i+0.5)/nseg*2*np.pi; mid=min(mid,2*np.pi-mid)
+                if openAbove is not None and min(prof[a][1],prof[a+1][1])>=openAbove-1e-6 and mid<1.0: continue  # the face stays open
                 for tri in ((0,1,2),(0,2,3)):
                     pts=np.array([q[x] for x in tri]); nrm=np.cross(pts[1]-pts[0],pts[2]-pts[0]); nrm/=np.linalg.norm(nrm)+1e-9
                     c=np.array([0,pts[:,1].mean(),zc]); 
@@ -93,7 +95,7 @@ def build(n, extras):
     zc=(hz0+hz1)/2; rz=(hz1-hz0)/2/hw
     if 'cap' in extras: lathe([(hairW*0.98,top-0.07),(hairW*1.08,top-0.05),(hairW*1.05,top+0.005),(hairW*0.8,top+0.03),(0.001,top+0.035)],'cap','cap',12,zc,rz)
     if 'beard' in extras: lathe([(hw*0.55,chin+0.07),(hw*0.85,chin+0.05),(hw*0.7,chin),(hw*0.3,chin-0.03),(0.001,chin-0.035)],'beard',CLS['Hair'],10,zc+0.02,rz)
-    if 'veil' in extras: lathe([(0.001,top+0.03),(hairW*0.85,top+0.012),(hairW*1.1,top-0.08),(hairW*1.12,chin+0.03),(max(hairW*0.85,armX*0.8),neckY-0.02),(armX*1.05,neckY-0.12),(armX*1.12,neckY-0.32)],'veil','veil',12,zc-0.02,rz*1.1)
+    if 'veil' in extras: lathe([(0.001,top+0.03),(hairW*0.85,top+0.012),(hairW*1.1,top-0.08),(hairW*1.12,chin+0.03),(max(hairW*0.85,armX*0.8),neckY-0.02),(armX*1.05,neckY-0.12),(armX*1.12,neckY-0.32)],'veil','veil',12,zc-0.02,rz*1.1,openAbove=chin+0.03)
     dims=dict(hipX=hipX*K,hipY=hipY*K,l1=(hipY-kneeY)*K,l2=kneeY*K,shX=shX*K,shDY=(shY-hipY)*K,a1=(shY-elbowY)*K,a2=(elbowY-wristY)*K,neckDY=(neckY-hipY)*K,top=top*K)
     return np.array(V,np.float32),np.array(Nn,np.float32),np.array(Sh,np.float32),np.array(Sg,np.float32),np.array(Cl,np.float32),np.array(I,np.uint32),dims
 EXTRA={'man':['cap','beard'],'woman':['veil'],'girl':['veil'],'boy':['cap'],'old_man':['cap','beard'],'old_woman':['veil']}
