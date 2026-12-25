@@ -105,6 +105,8 @@ def osm_area(name, a):
   way["leisure"~"park|garden|pitch"]({bbox});
   way["man_made"~"pier|breakwater|groyne|quay"]({bbox});
   way["railway"]({bbox});
+  way["amenity"~"university|college|school|hospital"]({bbox});
+  relation["amenity"~"university|college|school|hospital"]({bbox});
   node["amenity"]({bbox});
   node["shop"]({bbox});
   node["natural"="tree"]({bbox});
@@ -124,6 +126,11 @@ out body geom;"""
             else:
                 out['places'].append({'x': x, 'z': z, 'amenity': t.get('amenity') or ('shop' if 'shop' in t else ''), 'name': t.get('name:en') or t.get('name', '')})
             continue
+        if el['type'] == 'relation':  # a campus mapped as several outer rings: keep each ring as its own outline
+            for m in el.get('members', []):
+                if m.get('role') == 'outer' and m.get('geometry'):
+                    out['areas'].append({'p': [P(g['lat'], g['lon']) for g in m['geometry']], 'type': t.get('amenity', ''), 'name': t.get('name:en') or t.get('name', '')})
+            continue
         pts = [P(g['lat'], g['lon']) for g in el.get('geometry', [])]
         if len(pts) < 2:
             continue
@@ -136,8 +143,8 @@ out body geom;"""
         elif 'waterway' in t or t.get('natural') in ('water', 'coastline'):
             out['water'].append({'p': pts, 'type': t.get('waterway') or t.get('natural')})
         else:
-            kind = t.get('landuse') or t.get('leisure') or t.get('natural') or t.get('man_made') or t.get('railway')
-            out['areas'].append({'p': pts, 'type': kind})
+            kind = t.get('amenity') or t.get('landuse') or t.get('leisure') or t.get('natural') or t.get('man_made') or t.get('railway')
+            out['areas'].append({'p': pts, 'type': kind, **({'name': t.get('name:en') or t.get('name', '')} if t.get('amenity') else {})})
     path = os.path.join(OUT, f'osm_{name}.json')
     with open(path, 'w') as f:
         json.dump(out, f, separators=(',', ':'))
