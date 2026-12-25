@@ -5,7 +5,7 @@ export const CAPS = {
   // land animals other than people: 100 in all
   animals: { cattle: 16, sheep: 22, goat: 14, water_buffalo: 8, markhor: 10, chital: 14, indian_bullfrog: 10, asian_common_toad: 6 },
   // birds (the flying fox counts here): 25 in all
-  birds: { starling: 14, gull: 6, black_kite: 2, flying_fox: 3 },
+  birds: { starling: 11, gull: 9, black_kite: 2, flying_fox: 3 }, // still 25 in all; three more gulls so their flocks over the sea read as flocks
   // fish and dolphins in the sea: 25 at most
   fish: 25, dolphins: 5,
   // road traffic (taxis count as cars)

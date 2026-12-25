@@ -261,10 +261,15 @@ Imaad chose to match the village to the real map in every way:
 - The bazaar lines the village's longest mapped lane.
 - The farmsteads keep to the new river banks.
 
+## Gulls in flocks
+
+By day the gulls over the sea fly as two loose flocks, by the three rules Craig Reynolds described in 1986: keep apart from your nearest neighbours, fly the way they fly, and stay close to them. Each gull keeps track of its flock-mates; the flock opens round a crane or a mast and closes again behind it, and now and then one leaves to plunge for a fish. Some gulls still follow the ferry, walk the beach and roost there at night. There are 9 gulls and 11 starlings now (25 birds in all, as before). The flocking code is shared with the starlings' murmuration (`js/behaviours/shared/flying.js`, `js/behaviours/gull.js`).
+
 ## Drawing less, for phones
 
 - Trees more than 180 m away are drawn as plain two-tier cones and round crowns in the same seasonal colours, all kinds together, so the whole forest costs a handful of draws.
 - Reeds, pebbles and similar small plants, small props and four-legged animals are drawn only while they are more than a few pixels big.
+- People further than 40 m are drawn without their small parts (hands, beard, cap, veil, waistcoat), and the base's tanks and turrets from within 130 m.
 - Roof tanks, solar panels, low props and small body parts cast no shadows; the sea's mirror image is not redrawn when the camera is low and well inland.
 - The mountain island is drawn from a coarse copy when it is far off.
 - All shaders are compiled at the start, so nothing stalls when it first comes into view.

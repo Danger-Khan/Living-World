@@ -60,17 +60,19 @@ export function createWorld(seed, real = {}) {
   // On the map it runs a little further west at first, where Imaad's desert base stands; it keeps
   // clear of the base and joins the mapped course at (-136, 154).
   const RP = [[-30, -410], [-55, -300], [-88, -228], [-104, -160], [-130, -98], [-150, -22], [-158, 44], [-148, 92], [-140, 124], [-136, 154],
-    [-107, 177], [-96, 183], [-70, 176], [-60, 165], [-25, 182], [6, 206], [16, 250], [22, 320]];
+    [-107, 177], [-80, 181], [-52, 171], [-25, 182], [6, 206], [16, 250], [22, 320]]; // the map's small wiggles near (-70, 175) are smoothed: at this scale they are tighter than the river is wide
   const LV = [[0, 64], [0.18, 34], [0.32, 13], [0.44, 4.2], [0.55, 3.0], [0.7, 2.3], [0.85, 0.9], [0.93, 0.05], [1, 0]];
-  const pts = [];
+  const pts = []; let along = 0; // the wander is by distance along the river, so short stretches don't zigzag (that folded the water's surface into stripes)
   for (let i = 0; i < RP.length - 1; i++) {
+    const segL = Math.hypot(RP[i + 1][0] - RP[i][0], RP[i + 1][1] - RP[i][1]);
     for (let k = 0; k < 20; k++) {
       const t = k / 20, a = RP[Math.max(0, i - 1)], b = RP[i], c = RP[i + 1], d = RP[Math.min(RP.length - 1, i + 2)];
       // Catmull-Rom
       const t2 = t * t, t3 = t2 * t;
       const f = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
-      pts.push([f(a[0], b[0], c[0], d[0]) + N.noise(i + t * 3, 5) * 6, f(a[1], b[1], c[1], d[1])]);
+      pts.push([f(a[0], b[0], c[0], d[0]) + N.noise((along + t * segL) / 35, 5) * 6, f(a[1], b[1], c[1], d[1])]);
     }
+    along += segL;
   }
   pts.push(RP[RP.length - 1]);
   let acc = 0; const cum = [0];

@@ -51,6 +51,7 @@ const SPECIES = {
 };
 // how far away each kind of creature is still drawn (m), inside the haze; beyond FAR_UPDATE they are
 // updated four times less often
+const PEOPLE_DETAIL_M = 40, SMALL_PARTS = ['hand', 'beard', 'cap', 'veil', 'vest'];
 const DRAW_DIST = { biped: 260, quad: 520, bird: 700, frog: 70 }; // a 1.7 m person at 260 m is about four pixels tall
 const FAR_UPDATE = 220;
 const STATE_TEXT = {
@@ -271,7 +272,7 @@ export class Creatures {
     // what the camera can see: creatures out of view or far away are not drawn, and those far from
     // the camera think and move four times less often (with four times the time step), so the
     // world carries on everywhere at a quarter of the cost where nobody is looking
-    const cam = app.camera, cp = cam.position, fr = this.frustum || (this.frustum = new THREE.Frustum()), sph = this.sph || (this.sph = new THREE.Sphere());
+    const cam = app.camera, cp = this._cp = cam.position, fr = this.frustum || (this.frustum = new THREE.Frustum()), sph = this.sph || (this.sph = new THREE.Sphere());
     cam.updateMatrixWorld(); fr.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const fn = this.lodFrame = (this.lodFrame || 0) + 1;
     for (const id in this.species) {
@@ -300,11 +301,17 @@ export class Creatures {
     const t = this.app.G.uTime.value;
     // only the creatures in view are drawn: they take the first instance slots, each slot keeps
     // the colours of the creature in it, and the meshes draw just that many
-    const shown = S.agents.filter((a) => a._show), slots = S.slots || (S.slots = []);
+    let shown = S.agents.filter((a) => a._show); const slots = S.slots || (S.slots = []);
+    // people further than DETAIL_M away are drawn without their small parts (hands, beard, cap,
+    // veil, waistcoat), a few pixels each from there: the near ones take the first slots, so those
+    // parts simply draw fewer copies (the order is kept, so slots seldom change)
+    let nearN = shown.length;
+    if (def.rig === 'biped' && this._cp) { const c = this._cp, D2 = PEOPLE_DETAIL_M * PEOPLE_DETAIL_M, near = [], far = [];
+      for (const a of shown) ((a.x - c.x) ** 2 + (a.y - c.y) ** 2 + (a.z - c.z) ** 2 < D2 ? near : far).push(a); nearN = near.length; shown = near.concat(far); }
     let recolor = false;
     shown.forEach((a, j) => { if (slots[j] !== a) { slots[j] = a; this.colorAgent(S, a, j); recolor = true; } });
     slots.length = shown.length;
-    for (const k in P) { const im = P[k]; im.count = shown.length * im.userData.multi; im.visible = shown.length > 0; }
+    for (const k in P) { const im = P[k], n = SMALL_PARTS.includes(k) ? nearN : shown.length; im.count = n * im.userData.multi; im.visible = n > 0; }
     this.drawn = (this.drawn || 0) + shown.length;
     shown.forEach((a, i) => {
       const hide = a.hidden > 0.97;

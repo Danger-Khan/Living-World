@@ -1,5 +1,7 @@
-// Gulls: a quarter of them follow the ferry, a quarter walk the beach at times, the rest soar over
-// the sea and now and then plunge for fish. They roost on the beach at night.
+// Gulls: a quarter of them follow the ferry, a quarter walk the beach at times, the rest fly over the
+// sea by day as two loose flocks (Reynolds' rules: keep apart, fly the way the neighbours fly, stay
+// close), which open round a crane or a mast and close again behind it; now and then one leaves the
+// flock to plunge for a fish. They roost on the beach at night.
 
 export const SETTINGS = {
   FOLLOW_FERRY_RING_M: 10,          // how far round the ferry the followers circle
@@ -9,6 +11,8 @@ export const SETTINGS = {
   PLUNGE_CHANCE: 0.03,              // roughly the share of time a soaring gull spends plunging
   RAIN_ROOST_ABOVE: 0.65,           // heavy rain sends gulls back to the beach/roost
   SPEED: 10,
+  FLOCKS: [[140, 26, 300], [-40, 22, 300]], // where the two flocks wander, over the sea off the port and off the river mouth
+  FLOCK_SPLIT: 0.72,                // gulls with a seed below this fly in the first flock (the bigger one)
 };
 const K = SETTINGS;
 
@@ -51,19 +55,15 @@ export function fly(S, a, dt, bdt, E) {
         a.x += Math.sin(t * 0.2 + a.seed * 9) * 0.5 * dt;
       }
     } else {
-      // Soar over the sea; pause plunging near dusk/dawn when visibility drops
-      mode = 'soar';
-      const dir = a.seed > 0.5 ? 1 : -1;
-      const ang = t * 0.08 * dir + a.seed * 20;
-      tx = 60 + a.seed * 260 + Math.cos(ang) * 40;
-      tz = 290 + Math.sin(ang) * 30;
-      ty = K.SOAR_HEIGHT_M[0] + a.seed * (K.SOAR_HEIGHT_M[1] - K.SOAR_HEIGHT_M[0]);
-
+      // Fly with the flock over the sea; now and then leave it to plunge (not in the dim light at dusk and dawn)
       const goodLight = (E.sinceRise === undefined || E.sinceRise > 0.4) && (E.toSet === undefined || E.toSet > 0.4);
       if (goodLight && Math.sin(t * 0.21 + a.seed * 30) > 1 - K.PLUNGE_CHANCE) {
-        mode = 'plunge';
-        ty = 0.4;
-        speed *= 1.25;
+        mode = 'plunge'; ty = 0.4; speed *= 1.25; tx = a.x + a.vx; tz = a.z + a.vz;
+      } else {
+        const f = a.seed < K.FLOCK_SPLIT ? 0 : 1;
+        this.flock(S, a, dt, K.FLOCKS[f], { sep2: 9, min: 7, max: 11, sway: [70, 6, 30], wave: 0.4, phase: f * 2.1, cell: 18, minY: 8, avoid: () => null, mates: (b) => b.state === 'soar' && (b.seed < K.FLOCK_SPLIT) === (f === 0) });
+        this.integrateBird(S, a, dt, null, 0, 'soar', false); // the flock sets the speed; this moves the bird and sets its wings
+        return;
       }
     }
   }

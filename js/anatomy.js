@@ -78,16 +78,16 @@ export function humanParts() {
   P.armL = limb(0.05, 0.042, 0.26, 1, 8);
   P.hand = (() => { const g = ell(0.07, 0.1, 0.045, 0, -0.04, 0, 1, 1); return g; })();
   // head on its neck: skull, nose, ears, dark eyes and brows
-  P.head = merge([limb(0.052, 0.055, 0.1, 1, 8).translate(0, 0.1, 0), ell(0.17, 0.22, 0.2, 0, 0.19, 0.01), ell(0.035, 0.05, 0.05, 0, 0.17, 0.105, 0.92, 1),
-    ...[-1, 1].flatMap((s) => [ell(0.03, 0.03, 0.02, s * 0.04, 0.2, 0.095, 0.08, 1), ell(0.05, 0.012, 0.02, s * 0.042, 0.228, 0.1, 0.25, 0), ell(0.03, 0.05, 0.03, s * 0.088, 0.18, 0.0, 0.92, 1)])]);
-  P.hair = merge([ell(0.178, 0.13, 0.205, 0, 0.255, -0.012)]);
-  P.beard = merge([ell(0.15, 0.13, 0.12, 0, 0.115, 0.055), ell(0.08, 0.02, 0.04, 0, 0.155, 0.1, 1, 0)]);
+  P.head = merge([limb(0.052, 0.055, 0.1, 1, 8).translate(0, 0.1, 0), ell(0.17, 0.22, 0.2, 0, 0.19, 0.01, 1, 1), ell(0.035, 0.05, 0.05, 0, 0.17, 0.105, 0.92, 0),
+    ...[-1, 1].flatMap((s) => [ell(0.03, 0.03, 0.02, s * 0.04, 0.2, 0.095, 0.08, 0), ell(0.05, 0.012, 0.02, s * 0.042, 0.228, 0.1, 0.25, 0), ell(0.03, 0.05, 0.03, s * 0.088, 0.18, 0.0, 0.92, 0)])]);
+  P.hair = merge([ell(0.178, 0.13, 0.205, 0, 0.255, -0.012, 1, 1)]);
+  P.beard = merge([ell(0.15, 0.13, 0.12, 0, 0.115, 0.055, 1, 1), ell(0.08, 0.02, 0.04, 0, 0.155, 0.1, 1, 0)]);
   // pakol: a flat wool cap with a rolled brim (its colour picks pakol brown or a white topi)
-  P.cap = merge([(() => { const g = new THREE.CylinderGeometry(0.108, 0.104, 0.07, 18); g.translate(0, 0.315, -0.005); return shade(g, 1); })(),
-    (() => { const g = new THREE.TorusGeometry(0.1, 0.025, 6, 18); g.rotateX(Math.PI / 2); g.translate(0, 0.29, -0.005); return shade(g, 0.88); })()]);
+  P.cap = merge([(() => { const g = new THREE.CylinderGeometry(0.108, 0.104, 0.07, 12); g.translate(0, 0.315, -0.005); return shade(g, 1); })(),
+    (() => { const g = new THREE.TorusGeometry(0.1, 0.025, 4, 12); g.rotateX(Math.PI / 2); g.translate(0, 0.29, -0.005); return shade(g, 0.88); })()]);
   // dupatta: over the head and down over the shoulders and back
-  P.veil = merge([(() => { const g = new THREE.SphereGeometry(0.125, 14, 10, 0, TAU, 0, Math.PI * 0.62); g.scale(1, 1.05, 1.1); g.translate(0, 0.21, -0.01); return shade(g, 1); })(),
-    lathe([[0.001, 0.2], [0.1, 0.17], [0.16, 0.08], [0.23, -0.05], [0.25, -0.18], [0.24, -0.28]], 1, 16, 0.78).translate(0, 0.0, -0.01)]);
+  P.veil = merge([(() => { const g = new THREE.SphereGeometry(0.125, 10, 7, 0, TAU, 0, Math.PI * 0.62); g.scale(1, 1.05, 1.1); g.translate(0, 0.21, -0.01); return shade(g, 1); })(),
+    lathe([[0.001, 0.2], [0.1, 0.17], [0.16, 0.08], [0.23, -0.05], [0.25, -0.18], [0.24, -0.28]], 1, 12, 0.78).translate(0, 0.0, -0.01)]);
   return P;
 }
 

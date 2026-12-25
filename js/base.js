@@ -20,7 +20,7 @@ import { spaces } from './underground.js';
 export const SETTINGS = {
   SCALE: 15,                 // metres per unit of Imaad's base model (a 77 x 63 m site)
   TANK_SCALE: 1.45,
-  DETAIL_M: 320,             // tanks and turrets are drawn only from closer than this TURRET_SCALE: 2.2,
+  DETAIL_M: 130,             // tanks and turrets are drawn only from closer than this (a 7 m tank is about 35 pixels long there) TURRET_SCALE: 2.2,
   TURRET_SCAN_RAD: 1.1,      // how far each turret turns either way while it watches
   TURRET_SCAN_RATE: 0.07,
   DOOR_W: 4,                 // doorway cut in the middle of each inner wall that runs right across a floor
