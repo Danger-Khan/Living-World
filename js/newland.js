@@ -51,7 +51,7 @@ export function buildNewLand(W, app, opts = {}) {
       const nx = -dz / l, nz = dx / l, y = W.h(p[0], p[1]) + 0.25 + ri * 0.012;
       pos.push(p[0] - nx * hw, y, p[1] - nz * hw, p[0] + nx * hw, y, p[1] + nz * hw);
       ar.push(-hw, along[k], hw, mark[k], hw, along[k], hw, mark[k]);
-      if (k) { const a = (k - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      if (k) { const a = (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } // wound to face up
       poly.push([p[0], y, p[1]]);
       if (k % 2 === 0) footprints.push([p[0], p[1], hw + 1.5, hw + 1.5]);
     });

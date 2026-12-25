@@ -214,6 +214,7 @@ export function buildTerrain(W, seg) {
       const a = HP[j * pnx + i], b = HP[j * pnx + i + 1], c = HP[(j + 1) * pnx + i], d = HP[(j + 1) * pnx + i + 1];
       return lerp(lerp(a, b, u), lerp(c, d, u), v);
     }
+    if (x < -HALF || x > HALF || z < -HALF || z > HALF) return -20; // open sea past the map's edge (not the edge row stretched out)
     const fx = clamp((x + HALF) / step, 0, n - 1.001), fz = clamp((z + HALF) / step, 0, n - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];

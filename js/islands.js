@@ -20,6 +20,7 @@ export const SETTINGS = {
   // Imaad, 25 Dec: "this one far far afar on the left": his wild mountain island far out to the west,
   // beyond the palm islets and the city island, a hazy shape on the horizon from the main island
   MOUNTAIN: [-1020, -60, 115, 0.9], // x, z, metres per model unit (about 430 m across, peaks about 230 m), turn
+  MOUNTAIN_Y: 1.4,             // raised so his beach meets the waterline all round, above the waves
   BIRDS_TURN: -0.05,           // his birds circle the island slowly, the other way round (radians a second)
   // his icebergs drift and bob in the far north sea, behind the snowy mountains: x, z, metres per unit, turn, shape
   ICEBERGS: [[-260, -600, 44, 0.4, 0], [-40, -720, 30, 2.2, 1], [200, -580, 58, 4.1, 0], [440, -700, 36, 1.3, 1], [-500, -740, 26, 5.0, 1]],
@@ -124,10 +125,10 @@ export function buildIslands(opts = {}) {
     loader.loadAsync(url('mountain_island.glb')).then((gl) => {
       const m = parts(gl), [x, z, s, ry] = K.MOUNTAIN;
       const bg = m.Birds; delete m.Birds;
-      const g = merged(m), mesh = new THREE.Mesh(g, mat); mesh.castShadow = true;
-      const o = new THREE.Group(); o.position.set(x, -0.3, z); o.scale.setScalar(s); o.rotation.y = ry; o.add(mesh); group.add(o); o.name = 'mountainIsland';
+      const g = merged(m), mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })); mesh.castShadow = true; // his grass and beach face down in the file: drawn from both sides
+      const o = new THREE.Group(); o.position.set(x, K.MOUNTAIN_Y, z); o.scale.setScalar(s); o.rotation.y = ry; o.add(mesh); group.add(o); o.name = 'mountainIsland';
       if (bg) { birds = new THREE.Mesh(bg, mat); o.add(birds); }
-      solids.push({ x, z, s, ry, y: -0.3, grid: heightGrid(g, 96), r: 2.2 * s });
+      solids.push({ x, z, s, ry, y: K.MOUNTAIN_Y, grid: heightGrid(g, 96), r: 2.2 * s });
       placed.push({ kind: 'mountain', x, z, s });
     }),
     Promise.all(['iceberg.glb', 'iceberg_round.glb'].map((f) => loader.loadAsync(url(f)).then(parts))).then((shapes) => {
