@@ -54,7 +54,13 @@ export function createWorld(seed, real = {}) {
   W.real = { kalam: !!kalam, kumrat: !!kumrat, cholistan: !!cholistan };
 
   // River: polyline from the mountains to the sea, with water level along it.
-  const RP = [[-30, -410], [-55, -300], [-28, -190], [10, -95], [32, -10], [62, 70], [58, 150], [80, 250], [92, 330]];
+  // Matched to the map of the real village (Imaad, 25 Dec: "Match everything"): the river comes down
+  // from the mountains inside the railway loop, west of the village, and from (-136, 154) follows the
+  // mapped river through the village's south-west, at the village's scale, then out to the sea.
+  // On the map it runs a little further west at first, where Imaad's desert base stands; it keeps
+  // clear of the base and joins the mapped course at (-136, 154).
+  const RP = [[-30, -410], [-55, -300], [-88, -228], [-104, -160], [-130, -98], [-150, -22], [-158, 44], [-148, 92], [-140, 124], [-136, 154],
+    [-107, 177], [-96, 183], [-70, 176], [-60, 165], [-25, 182], [6, 206], [16, 250], [22, 320]];
   const LV = [[0, 64], [0.18, 34], [0.32, 13], [0.44, 4.2], [0.55, 3.0], [0.7, 2.3], [0.85, 0.9], [0.93, 0.05], [1, 0]];
   const pts = [];
   for (let i = 0; i < RP.length - 1; i++) {

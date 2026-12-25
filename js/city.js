@@ -459,8 +459,11 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     roads.push(pts.map((p) => [p[0], p[1], p[2]]));
   }
-  road(CITY.z0 + CITY.cell * 2, 0, CITY.x0, 'Old bridge');
-  road(CITY.z0 + CITY.cell * 5, -150, CITY.x0, 'New bridge');
+  // the two roads from the city end at the village's edge and run on as its mapped lanes (as on the
+  // real map, no city road crosses the village)
+  const edgeX = (z) => VILLAGE.x + Math.sqrt(Math.max(0, VILLAGE.r * VILLAGE.r - (z - VILLAGE.z) ** 2)) + 3;
+  road(CITY.z0 + CITY.cell * 2, edgeX(CITY.z0 + CITY.cell * 2), CITY.x0, 'Old bridge');
+  road(CITY.z0 + CITY.cell * 5, edgeX(CITY.z0 + CITY.cell * 5), CITY.x0, 'New bridge');
   app.outerRoads = roads; app.outerRoadMeshes = roadMeshes;
 
   // ---- city wall: the boundary between the countryside and the city, with gates where the roads leave ----
@@ -600,7 +603,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       const tm = new THREE.InstancedMesh(tg, patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.55 }), { wet: 1 }), roofTanks.length);
       const cols = [0x1d1d1d, 0x1d1d1d, 0x1d1d1d, 0x2b6cb0, 0xe6e4de].map((c2) => new THREE.Color(c2)), mm = new THREE.Matrix4();
       roofTanks.forEach(([x, y, z, q], i) => { tm.setMatrixAt(i, mm.makeTranslation(x, y, z)); tm.setColorAt(i, cols[Math.floor(q * cols.length)]); });
-      tm.castShadow = tm.receiveShadow = true; tm.name = 'cityRoofTanks'; group.add(tm); app.cityRoofTanks = roofTanks.length;
+      tm.castShadow = false; tm.receiveShadow = true; tm.name = 'cityRoofTanks'; group.add(tm); app.cityRoofTanks = roofTanks.length; // (a roof tank's shadow falls on its own roof: not worth a shadow draw)
     }
     if (consSite && kit.variants.construction_tower) {
       placements.push({ name: 'construction_tower', matrix: new THREE.Matrix4().makeTranslation(consSite[0], G0, consSite[1]), tint: 0xffffff });

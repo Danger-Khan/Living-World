@@ -52,7 +52,7 @@ export function buildFarmsteads(W, seed, avoid = []) {
   // farmstead is a row of buildings and pens laid along the river, with the river on one side
   // first pass: whole farmsteads; second pass: the pens still without a site go as a row of pens alone
   // where the upper river is taken (the airport stands there), the search goes on down the river too
-  const order = []; for (let i = Math.floor(R.pts.length * 0.62); i > 2; i--) order.push(i); for (let i = Math.floor(R.pts.length * 0.62) + 1; i < R.pts.length * 0.85; i++) order.push(i);
+  const order = []; for (let i = Math.floor(R.pts.length * 0.62); i > 2; i--) order.push(i); for (let i = Math.floor(R.pts.length * 0.62) + 1; i < R.pts.length * 0.95; i++) order.push(i);
   for (const penOnly of [false, true]) for (const i of order) { if (farms.length >= LAYOUT.length) break;
     const t = R.cum[i] / R.total, p = R.pts[i], q = R.pts[i - 2], dx = p[0] - q[0], dz = p[1] - q[1];
     const alongZ = Math.abs(dz) > Math.abs(dx);                      // the row runs the way the river does
@@ -61,7 +61,7 @@ export function buildFarmsteads(W, seed, avoid = []) {
       const L = LAYOUT[farms.length];
       const len = (penOnly ? 1 : 8 + 3 + 12 + 8) + L.reduce((s2, P) => s2 + P.w + 1, 0), dep = Math.max(...L.map((P) => P.d), penOnly ? 8 : 14) + 2;
       // try a few distances from the bank: the river bends, so a long row may need more room
-      for (const extra of [8, 16, 26, 36]) {
+      for (const extra of [8, 16, 26, 36, 50, 66]) { // (the river now runs the mapped course west of the village, where the banks are busier)
         const off = R.widthAt(t) * 0.5 + extra + dep / 2;
         const cx = alongZ ? p[0] + side * off : p[0], cz = alongZ ? p[1] : p[1] + side * off;
         const [hx, hz] = alongZ ? [dep / 2, len / 2] : [len / 2, dep / 2];

@@ -475,7 +475,8 @@ function frame() {
   // shadows and the mirror image are redrawn every other frame (sun and water move slowly)
   frameN++;
   renderer.shadowMap.needsUpdate = frameN % SHADOW_EVERY.v === 0;
-  water.sea.userData.skip = mirrorOff || (frameN % Q.reflEvery) !== 0;
+  // low down and well inland the sea is hidden behind the land, so its mirror image is not redrawn there (the last one stays)
+  water.sea.userData.skip = mirrorOff || (frameN % Q.reflEvery) !== 0 || (camera.position.y < W.h(camera.position.x, camera.position.z) + 25 && W.land(camera.position.x, camera.position.z) > 70);
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
   app.calls = renderer.info.render.calls; app.tris = renderer.info.render.triangles;
@@ -498,4 +499,11 @@ const minimap = buildMinimap(W, app, { city, village });
 const movement = setupView(app); // drone, follow and through-their-eyes views
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');
+// Compile every material's shader early, hidden things too (far trees, underground rooms, platform
+// people...), so a shader is never compiled in the middle of play when something first comes into
+// view; that compile can hold up a frame for a long moment on a slow phone. Again once the models
+// that load later are in.
+function warmShaders() { const hid = []; scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } }); try { renderer.compile(scene, camera); } catch (e) { console.warn('shader warm-up', e); } finally { for (const o of hid) o.visible = false; } }
+setTimeout(warmShaders, 2500);
+Promise.allSettled([app.newland?.ready, app.islands?.ready, app.airport?.ready].filter(Boolean)).then(() => setTimeout(warmShaders, 500));
 requestAnimationFrame(frame);

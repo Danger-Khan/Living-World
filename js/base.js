@@ -24,7 +24,7 @@ export const SETTINGS = {
   TURRET_SCAN_RAD: 1.1,      // how far each turret turns either way while it watches
   TURRET_SCAN_RATE: 0.07,
   DOOR_W: 4,                 // doorway cut in the middle of each inner wall that runs right across a floor
-  NEAR_M: 170,               // the underground is drawn within this distance
+  NEAR_M: 100,               // the underground is drawn within this distance (its ramp opens 44 m from the centre)
 };
 const K = SETTINGS, S = K.SCALE;
 const Y0 = 1.4737;           // the model's ground level

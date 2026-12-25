@@ -25,6 +25,7 @@ export const SETTINGS = {
   // his icebergs drift and bob in the far north sea, behind the snowy mountains: x, z, metres per unit, turn, shape
   ICEBERGS: [[-260, -600, 44, 0.4, 0], [-40, -720, 30, 2.2, 1], [200, -580, 58, 4.1, 0], [440, -700, 36, 1.3, 1], [-500, -740, 26, 5.0, 1]],
   ICE_SEA: [1.06, 1.08],       // each shape's waterline, in its own units (where his white part meets the blue)
+  MOUNTAIN_FAR_M: 650,     // beyond this the mountain island is drawn from its coarse copy
   DRIFT_M: 18,                 // how far an iceberg wanders round its place, metres
 };
 const K = SETTINGS;
@@ -122,12 +123,14 @@ export function buildIslands(opts = {}) {
   const heightAt = (x, z) => { let h = -Infinity; for (const o of solids) { const r = o.r; if (Math.abs(x - o.x) < r && Math.abs(z - o.z) < r) h = Math.max(h, topOf(o, x, z)); } return h; };
   let birds = null; const bergs = [];
   const farSea = Promise.all([
-    loader.loadAsync(url('mountain_island.glb')).then((gl) => {
+    Promise.all([loader.loadAsync(url('mountain_island.glb')), loader.loadAsync(url('mountain_island_far.glb')).catch(() => null)]).then(([gl, glFar]) => {
       const m = parts(gl), [x, z, s, ry] = K.MOUNTAIN;
       const bg = m.Birds; delete m.Birds;
       const g = merged(m), mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })); mesh.castShadow = true; // his grass and beach face down in the file: drawn from both sides
-      const o = new THREE.Group(); o.position.set(x, K.MOUNTAIN_Y, z); o.scale.setScalar(s); o.rotation.y = ry; o.add(mesh); group.add(o); o.name = 'mountainIsland';
-      if (bg) { birds = new THREE.Mesh(bg, mat); o.add(birds); }
+      const o = new THREE.Group(); o.position.set(x, K.MOUNTAIN_Y, z); o.scale.setScalar(s); o.rotation.y = ry; group.add(o); o.name = 'mountainIsland';
+      // from far off (most of the time: it lies a kilometre out) a coarse copy of the same island is drawn
+      if (glFar) { const mf = parts(glFar); delete mf.Birds; delete mf.Deer; const far = new THREE.Mesh(merged(mf), mesh.material); const lod = new THREE.LOD(); lod.addLevel(mesh, 0); lod.addLevel(far, K.MOUNTAIN_FAR_M); o.add(lod); } else o.add(mesh);
+      if (bg) { birds = new THREE.Mesh(bg, mat); mesh.add(birds); }
       solids.push({ x, z, s, ry, y: K.MOUNTAIN_Y, grid: heightGrid(g, 96), r: 2.2 * s });
       placed.push({ kind: 'mountain', x, z, s });
     }),

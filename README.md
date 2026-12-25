@@ -251,6 +251,24 @@ Imaad's university campus model stands on the new land north of the factories, o
 - The buildings block walkers and the drone wall by wall, so the paths between them stay open.
 - "University (UET)" in Fly to takes you there.
 
+## The village matched to its map
+
+Imaad chose to match the village to the real map in every way:
+
+- Houses stand only inside the village's mapped edge, along its mapped lanes, so there are fewer of them (about 100).
+- The river comes down from the mountains inside the railway loop, west of the village, and then follows the mapped river through the village's south-west to the sea. Near the top it bends round Imaad's desert base, which stands where the map's river runs.
+- The two city roads end at the village's edge and run on as its lanes; no city road crosses the village.
+- The bazaar lines the village's longest mapped lane.
+- The farmsteads keep to the new river banks.
+
+## Drawing less, for phones
+
+- Trees more than 180 m away are drawn as plain two-tier cones and round crowns in the same seasonal colours, all kinds together, so the whole forest costs a handful of draws.
+- Reeds, pebbles and similar small plants, small props and four-legged animals are drawn only while they are more than a few pixels big.
+- Roof tanks, solar panels, low props and small body parts cast no shadows; the sea's mirror image is not redrawn when the camera is low and well inland.
+- The mountain island is drawn from a coarse copy when it is far off.
+- All shaders are compiled at the start, so nothing stalls when it first comes into view.
+
 ## Islands far out at sea
 
 `js/islands.js` places Imaad's own models far out at sea: three palm islets and his round city

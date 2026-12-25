@@ -28,13 +28,16 @@ export function buildVillage(W, Q, seed, app, osm = null) {
   const roadSegs = []; for (const R of app.outerRoads || []) for (let i = 1; i < R.length; i++) roadSegs.push([R[i - 1][0], R[i - 1][2], R[i][0], R[i][2]]);
   const roadDist = (x, z) => { let best = 1e9; for (const [ax, az, bx, bz] of roadSegs) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = Math.max(0, Math.min(1, u)); best = Math.min(best, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return best; };
   const ROAD_HALF = 4;
+  let mainLane = [];
+  let outlineW = null; // the mapped residential edge (Imaad, 25 Dec: match the village to the map)
+  const inOutline = (x, z) => { if (!outlineW) return true; let c = false; for (let i = 0, j = outlineW.length - 1; i < outlineW.length; j = i++) { const [xi, zi] = outlineW[i], [xj, zj] = outlineW[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
   const cands = [], laneGeo = [], lanePts = [], mapInfo = { scale: 0, outline: false, laneM: 0, alongLanes: 0, filled: 0 };
   if (osm && osm.roads.length) {
     const segs = []; for (const rd of osm.roads) for (let i = 1; i < rd.p.length; i++) segs.push([rd.p[i - 1], rd.p[i]]);
     // the village outline: the mapped residential area that holds the place's own centre
     const res = (osm.areas || []).filter((a) => a.type === 'residential').map((a) => {
       const xs = a.p.map((p) => p[0]), zs = a.p.map((p) => p[1]);
-      return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+      return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), p: a.p };
     }).find((b) => b.x0 < 0 && b.x1 > 0 && b.z0 < 0 && b.z1 > 0);
     let best, S;
     if (res) { best = { cx: (res.x0 + res.x1) / 2, cz: (res.z0 + res.z1) / 2 }; S = (VILLAGE.r * 2 * 0.9) / Math.max(res.x1 - res.x0, res.z1 - res.z0); }
@@ -47,6 +50,9 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     }
     const T = (p) => [VILLAGE.x + (p[0] - best.cx) * S, VILLAGE.z + (p[1] - best.cz) * S];
     mapInfo.scale = S; mapInfo.outline = !!res;
+    if (res) outlineW = res.p.map(T); // the village's mapped edge, in the world: houses stay inside it
+    // the village's main street: its longest mapped lane (the bazaar lines it, now that no city road runs through)
+    for (const rd of osm.roads) { const pts = rd.p.map(T).filter((q) => Math.hypot(q[0] - VILLAGE.x, q[1] - VILLAGE.z) < VILLAGE.r - 6); let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (L > (mainLane.L || 0)) { mainLane = pts; mainLane.L = L; } }
     for (const rd of osm.roads) {
       const pts = rd.p.map(T);
       for (let i = 1; i < pts.length; i++) {
@@ -185,6 +191,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const inside = (p) => Math.hypot(p[0] - VILLAGE.x, p[1] - VILLAGE.z) < VILLAGE.r - 6;
     let line = [];
     for (const Rd of roads) { const run = Rd.filter(inside); if (run.length > line.length) line = run; }
+    let BH = ROAD_HALF; if (line.length < 10 && mainLane.length > 1) { line = mainLane; BH = 2.0; } // no road runs through: the bazaar lines the main lane
     const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
     const L = cum[cum.length - 1] || 0; bazaar.len = L;
     const at = (s) => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const a = line[i - 1], b = line[i], u = (s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1; return [a[0] + tx * u, a[1] + tz * u, tx / tl, tz / tl]; };
@@ -202,20 +209,20 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     for (const side of [1, -1]) {
       let s = 6;
       while (s < L - 6) {
-        const w = 3.4 + r() * 1.6, d = 6, [px, pz, tx, tz] = at(s + w / 2), nx = tz * side, nz = -tx * side, off = ROAD_HALF + 1.3 + d / 2;
+        const w = 3.4 + r() * 1.6, d = 6, [px, pz, tx, tz] = at(s + w / 2), nx = tz * side, nz = -tx * side, off = BH + 1.3 + d / 2;
         const x = px + nx * off, z = pz + nz * off, ry = Math.atan2(-nx, -nz), Rr = rectOf(x, z, ry, w, d, 0);
         if (onLane(Rr, 0.4) || reserved.some(([rx, rz, rq]) => Math.hypot(x - rx, z - rz) < rq + 4)) { s += 2.5; continue; } // a side lane comes in here
         { const ri = W.riverInfo(x, z); if (ri.d < ri.width * 0.5 + 6) { s += 2.5; continue; } }
         rects.push(Rr); footprints.push([x, z, w / 2, d / 2, -2]); colliders.push([x, z, w / 2, d / 2, ry, 4]); buildShop(w, d, x, z, ry, side, cartSpots); bazaar.shops++;
         // places for people: on the pavement in front of the shop and out in the road
-        bazaar.spots.push([px + nx * (ROAD_HALF + 0.95), pz + nz * (ROAD_HALF + 0.95)], [px + nx * (ROAD_HALF - 0.6) + tx * (r() - 0.5) * w, pz + nz * (ROAD_HALF - 0.6) + tz * (r() - 0.5) * w]);
+        bazaar.spots.push([px + nx * (BH + 0.95), pz + nz * (BH + 0.95)], [px + nx * (BH - 0.6) + tx * (r() - 0.5) * w, pz + nz * (BH - 0.6) + tz * (r() - 0.5) * w]);
         s += w;
       }
     }
     // a row of rickshaws waiting at one end, and motorbikes parked along the road edge
     if (L > 40) {
-      for (let k = 0; k < 3; k++) { const [px, pz, tx, tz] = at(8 + k * 3.4); bazaar.parking.push({ kind: 'rickshaw', x: px + tz * (ROAD_HALF - 0.9), z: pz - tx * (ROAD_HALF - 0.9), ry: Math.atan2(tx, tz) }); }
-      for (let k = 0; k < 4; k++) { const sd = k % 2 ? 1 : -1, [px, pz, tx, tz] = at(L * (0.3 + k * 0.13)); bazaar.parking.push({ kind: 'motorbike', x: px + tz * sd * (ROAD_HALF - 0.55), z: pz - tx * sd * (ROAD_HALF - 0.55), ry: Math.atan2(tx, tz) + sd * 1.1 }); }
+      for (let k = 0; k < 3; k++) { const [px, pz, tx, tz] = at(8 + k * 3.4); bazaar.parking.push({ kind: 'rickshaw', x: px + tz * (BH - 0.9), z: pz - tx * (BH - 0.9), ry: Math.atan2(tx, tz) }); }
+      for (let k = 0; k < 4; k++) { const sd = k % 2 ? 1 : -1, [px, pz, tx, tz] = at(L * (0.3 + k * 0.13)); bazaar.parking.push({ kind: 'motorbike', x: px + tz * sd * (BH - 0.55), z: pz - tx * sd * (BH - 0.55), ry: Math.atan2(tx, tz) + sd * 1.1 }); }
     }
     // handcarts at the road edge: red frame, a glass case, two big wheels
     for (let k = 0; k < Math.min(5, cartSpots.length); k++) {
@@ -304,8 +311,9 @@ export function buildVillage(W, Q, seed, app, osm = null) {
       }
       joined = true;
     }
-    else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; ry = Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2; }
+    else { const ang = r() * Math.PI * 2, rad = 8 + Math.sqrt(r()) * (VILLAGE.r - 10); x = VILLAGE.x + Math.cos(ang) * rad; z = VILLAGE.z + Math.sin(ang) * rad; if (!inOutline(x, z)) continue; ry = Math.round(r() * 3) * Math.PI / 2 + (r() - 0.5) * 0.2; }
     if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > VILLAGE.r - 4) continue;
+    if (!inOutline(x, z)) continue;                                                   // only inside the village's mapped edge
     if (reserved.some(([rx, rz, rq]) => Math.hypot(x - rx, z - rz) < rq + 1.5)) continue; // packed close round the mosque and the hujra
     const R = rectOf(x, z, ry, w, d, cd);
     if (onLane(R, 1.65)) continue;                                                   // never on a lane
@@ -449,7 +457,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const pm = new THREE.InstancedMesh(g, patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.35 }), { wet: 1 }), panels.length);
     const m4 = new THREE.Matrix4();
     panels.forEach(([px, py, pz], i) => pm.setMatrixAt(i, m4.makeTranslation(px, py, pz)));
-    pm.castShadow = pm.receiveShadow = true; pm.name = 'solarPanels'; group.add(pm);
+    pm.castShadow = false; pm.receiveShadow = true; pm.name = 'solarPanels'; group.add(pm); // (low on the roof: their shadow is not worth a shadow draw)
   }
   // small round water tanks on some roofs (white, grey or black plastic)
   if (tanks.length) {
@@ -460,7 +468,7 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     const tm = new THREE.InstancedMesh(tg, patchStandard(new THREE.MeshStandardMaterial({ roughness: 0.6 }), { wet: 1 }), tanks.length);
     const cols = [0xe8e6e0, 0x8a8d90, 0x222222].map((c) => C(c)), m4 = new THREE.Matrix4();
     tanks.forEach(([tx, ty, tz, k], i) => { tm.setMatrixAt(i, m4.makeTranslation(tx, ty, tz)); tm.setColorAt(i, cols[k]); });
-    tm.castShadow = tm.receiveShadow = true; tm.name = 'roofTanks'; group.add(tm);
+    tm.castShadow = false; tm.receiveShadow = true; tm.name = 'roofTanks'; group.add(tm);
   }
   // the bazaar's meshes: shop fronts, shutters (shut or rolled up), lights inside, LED strips, boards
   const shopMat = patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { wet: 1 });

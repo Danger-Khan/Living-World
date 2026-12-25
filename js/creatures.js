@@ -51,7 +51,7 @@ const SPECIES = {
 };
 // how far away each kind of creature is still drawn (m), inside the haze; beyond FAR_UPDATE they are
 // updated four times less often
-const DRAW_DIST = { biped: 380, quad: 520, bird: 700, frog: 70 };
+const DRAW_DIST = { biped: 260, quad: 520, bird: 700, frog: 70 }; // a 1.7 m person at 260 m is about four pixels tall
 const FAR_UPDATE = 220;
 const STATE_TEXT = {
   graze: 'grazing', walk: 'walking', run: 'running', lie: 'lying down, chewing the cud', stand: 'standing and watching', suckle: 'calf suckling its mother',
@@ -71,7 +71,11 @@ function buildRig(sp, def, n, group) {
   const multOf = (name) => name === 'leg' ? (def.rig === 'quad' ? 4 : 2) : (name === 'arm' || name === 'horn') ? 2 : 1; // birds and frogs
   const add = (name, geo, m, color) => { const k = multOf(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = def.rig === 'quad' || def.rig === 'biped'; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
   const multOf2 = (name) => (name === 'legU' || name === 'legL') ? (def.rig === 'quad' ? 4 : 2) : (name === 'armU' || name === 'armL' || name === 'hand' || name === 'horn') ? 2 : 1;
-  const add2 = (name, geo, m, color = true) => { const k = multOf2(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = true; im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
+  // only the body casts a shadow (the kameez of a person, the trunk of an animal), and only for animals
+  // a metre long or more: that is the shadow the eye reads on the ground, and every other part would cost
+  // one more draw in the shadow pass for each kind of creature in view
+  const SHADOW_PARTS = (def.rig === 'biped' || (def.L || 0) >= 1) ? ['body', 'torso'] : [];
+  const add2 = (name, geo, m, color = true) => { const k = multOf2(name); const im = new THREE.InstancedMesh(geo, m, n * k); im.userData.multi = k; im.frustumCulled = false; im.castShadow = SHADOW_PARTS.includes(name); im.layers.set(1); if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * k * 3).fill(1), 3); group.add(im); parts[name] = im; };
   if (def.rig === 'quad') {
     const G = quadParts(def, sp), am = anatomyMaterial({ sss: def.wool ? 0.4 : 0.15 });
     for (const k of ['body', 'neck', 'head', 'legU', 'legL', 'tail']) add2(k, G[k], am);
@@ -272,7 +276,7 @@ export class Creatures {
     const fn = this.lodFrame = (this.lodFrame || 0) + 1;
     for (const id in this.species) {
       const S = this.species[id];
-      const rig = S.def.rig, drawDist = DRAW_DIST[rig] || 400;
+      const rig = S.def.rig, drawDist = rig === 'quad' && S.def.L ? Math.min(DRAW_DIST.quad, 140 * S.def.L) : (DRAW_DIST[rig] || 400); // a four-legged animal is drawn while it is more than a few pixels long (a 1.2 m sheep to about 170 m)
       for (const a of S.agents) {
         const dx = a.x - cp.x, dy = a.y - cp.y, dz = a.z - cp.z, d2 = dx * dx + dy * dy + dz * dz;
         a._acc = (a._acc || 0) + dt; a._bacc = (a._bacc || 0) + bdt;

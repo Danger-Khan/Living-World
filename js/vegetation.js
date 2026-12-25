@@ -273,7 +273,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   // build instanced meshes in spatial chunks so off-screen trees are culled
   const CH = 400, // fewer, larger chunks: fewer draw calls
    _ch = 0, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
-  let total = 0; const lodSets = [];
+  let total = 0; const lodSets = [], genSets = [];
   for (const k in kinds) {
     const K = kinds[k]; const buckets = new Map();
     for (const it of K.items) { const key = it.v + ':' + Math.floor((it.x + HALF) / CH) + ':' + Math.floor((it.z + HALF) / CH); if (!buckets.has(key)) buckets.set(key, []); buckets.get(key).push(it); }
@@ -286,7 +286,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
         im.setMatrixAt(i, m4);
         const t = 0.85 + r() * 0.3; col.setRGB(t * (0.95 + r() * 0.1), t, t * (0.9 + r() * 0.1)); im.setColorAt(i, col);
       });
-      im.castShadow = true; im.receiveShadow = true;
+      im.castShadow = !['reed', 'pebbles', 'stump', 'log'].includes(k); im.receiveShadow = true; // ground-hugging things cast no shadow worth a draw
       im.computeBoundingSphere();
       group.add(im); total += list.length; K.ims.push(im);
       if (K.far) { // a far copy of the chunk: each tree is drawn by one or the other, by its distance
@@ -294,7 +294,7 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
         const sph = im.boundingSphere.clone(); sph.radius += 14; im.boundingSphere = sph; imFar.boundingSphere = sph;
         lodSets.push({ K, im, imFar, xz: list.map((it) => [it.x, it.z]), mats: im.instanceMatrix.array.slice(), cols: im.instanceColor.array.slice() });
         group.add(imFar); K.fars.push(imFar);
-      }
+      } else genSets.push({ k, K, im, xz: list.map((it) => [it.x, it.z]), mats: im.instanceMatrix.array.slice(), cols: im.instanceColor.array.slice() });
     }
   }
   // swap in the OpenSCAD trees once their models have loaded (same instances, new shape)
@@ -306,6 +306,29 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
   // near and far versions: every 0.4 s each tree goes to the near or the far copy of its chunk
   // trees beyond FAR_MAX (more from high up) are lost in the haze and not drawn at all
   const LOD2 = 90 * 90, FAR_MAX = 650; let lodT = -1; const stats = { near: 0, far: 0, hidden: 0 };
+  // The other kinds have no far version of their own, so every kind, variant and chunk in view was a
+  // draw of its own at any distance. Past GEN_NEAR m each tree is drawn instead as one of two plain
+  // shapes (a cone for the conifers, a round crown for the rest) in the kind's own leaf colour, all
+  // kinds together in one draw per shape; reeds, pebbles, shrubs, rocks, stumps and logs are drawn
+  // only within SMALL_M m. Same trees in the same places: only their far drawing is simpler.
+  const GEN_NEAR = 180, SMALL_M = 150, SMALL = ['reed', 'pebbles', 'shrub', 'rock', 'stump', 'log', 'dead'];
+  const CONE = ['pine', 'bluepine', 'spruce', 'fir', 'deodar', 'chilgoza', 'juniper', 'toyPine', 'scadPine', 'scadLayered'];
+  const genShape = (cone) => { const leaf = cone ? new THREE.ConeGeometry(1, 0.82, 7) : new THREE.IcosahedronGeometry(1, 0); if (cone) leaf.translate(0, 0.59, 0); else { leaf.scale(1, 0.62, 1); leaf.translate(0, 0.62, 0); }
+    const trunk = new THREE.CylinderGeometry(0.07, 0.1, 0.24, 5); trunk.translate(0, 0.12, 0);
+    if (cone) { const top = new THREE.ConeGeometry(0.62, 0.5, 7); top.translate(0, 0.75, 0); leaf.scale(1, 0.75, 1); leaf.translate(0, -0.05, 0); leaf.copy(mergeGeometries([leaf.index ? leaf.toNonIndexed() : leaf, top.index ? top.toNonIndexed() : top])); } // two tiers
+    // the leaf mark (aLeaf) as the near trees have it: 1 for broadleaves, which turn in autumn, less for evergreens
+    const paint = (g, c, lf) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(n).fill(lf), 1)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; };
+    return mergeGeometries([paint(leaf, [1, 1, 1], cone ? 0.6 : 1), paint(trunk, [0.45, 0.36, 0.28], 0)]); };
+  // two materials, as for the near trees: the wild trees take the season's leaf colour from the shader, the toy and model trees keep their own
+  const genMats = [patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { leafAttr: true, sss: 0.9 }), patchStandard(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { sss: 0.5 })];
+  const genIdx = (S) => (CONE.includes(S.k) ? 0 : 1) + (S.K.toy || S.K.scad || S.K.matte ? 2 : 0);
+  const GEN = [0, 1, 2, 3].map((gi) => { let cap = 0; for (const S of genSets) if (!SMALL.includes(S.k) && genIdx(S) === gi) cap += S.xz.length;
+    const im = new THREE.InstancedMesh(genShape(gi % 2 === 0), genMats[gi >> 1], Math.max(1, cap)); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.setColorAt(0, new THREE.Color()); im.name = 'farTrees' + gi; group.add(im); return im; });
+  const gm = new THREE.Matrix4(), gs = new THREE.Matrix4(), gc = new THREE.Color();
+  // a kind's size (height, crown radius) and leaf colour, read from the shape it is drawn with now
+  const sizeOf = (S) => { const g = S.im.geometry; if (S.geo === g) return; S.geo = g; g.computeBoundingBox(); const b = g.boundingBox, h = b.max.y - Math.max(0, b.min.y), rad = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    const c = g.attributes.color, p = g.attributes.position; let r0 = 0, g0 = 0, b0 = 0, n = 0; if (c) for (let i = 0; i < c.count; i += 3) if (p.getY(i) > b.min.y + h * 0.45) { r0 += c.getX(i); g0 += c.getY(i); b0 += c.getZ(i); n++; }
+    S.size = [Math.max(0.3, rad), Math.max(0.5, h)]; S.leaf = n ? [r0 / n, g0 / n, b0 / n] : [0.35, 0.55, 0.25]; };
   function update(cam, t) {
     if (t - lodT < 0.4 && lodT >= 0) return; lodT = t; stats.near = 0; stats.far = 0; stats.hidden = 0;
     const cx = cam.position.x, cz = cam.position.z, fm = FAR_MAX + Math.max(0, cam.position.y) * 1.2, FAR2 = fm * fm;
@@ -322,6 +345,20 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
       L.im.instanceMatrix.needsUpdate = true; L.imFar.instanceMatrix.needsUpdate = true; L.im.instanceColor.needsUpdate = true; L.imFar.instanceColor.needsUpdate = true;
       stats.near += nN; stats.far += nF;
     }
+    const nG = [0, 0, 0, 0];
+    for (const S of genSets) {
+      const small = SMALL.includes(S.k), lim = small ? SMALL_M : GEN_NEAR, L2 = lim * lim, A = S.im.instanceMatrix.array, CA = S.im.instanceColor.array; let nN = 0;
+      const gi = small ? 0 : genIdx(S), G = small ? null : GEN[gi]; if (G) sizeOf(S);
+      for (let i = 0; i < S.xz.length; i++) {
+        const dx = S.xz[i][0] - cx, dz = S.xz[i][1] - cz, d2 = dx * dx + dz * dz;
+        if (d2 < L2) { A.set(S.mats.subarray(i * 16, i * 16 + 16), nN * 16); CA.set(S.cols.subarray(i * 3, i * 3 + 3), nN * 3); nN++; continue; }
+        if (!G || d2 > FAR2) { stats.hidden++; continue; }
+        gm.fromArray(S.mats, i * 16); gs.makeScale(S.size[0], S.size[1], S.size[0]); gm.multiply(gs); G.setMatrixAt(nG[gi], gm);
+        gc.setRGB(S.cols[i * 3] * S.leaf[0], S.cols[i * 3 + 1] * S.leaf[1], S.cols[i * 3 + 2] * S.leaf[2]); G.setColorAt(nG[gi], gc); nG[gi]++; stats.far++;
+      }
+      S.im.count = nN; S.im.visible = nN > 0; S.im.instanceMatrix.needsUpdate = true; S.im.instanceColor.needsUpdate = true; stats.near += nN;
+    }
+    GEN.forEach((G, i) => { G.count = nG[i]; G.visible = nG[i] > 0; G.instanceMatrix.needsUpdate = true; if (G.instanceColor) G.instanceColor.needsUpdate = true; });
   }
   return { group, count: total, kinds, useScad, update, lodStats: stats };
 }

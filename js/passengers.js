@@ -58,7 +58,7 @@ export function buildPassengers(rail, railway, opts = {}) {
 
   let stopKey = '';
   // people 1.7 m tall are under a pixel from high up, so they are drawn only when the camera is low or near a station
-  function shownFrom(cam) { if (!cam) return true; let best = 1e9; for (const st of stations) best = Math.min(best, Math.hypot(cam.x - st.x, cam.z - st.z, cam.y - (st.y ?? 0))); return best < 260; }
+  function shownFrom(cam) { if (!cam) return true; let best = 1e9; for (const st of stations) best = Math.min(best, Math.hypot(cam.x - st.x, cam.z - st.z, cam.y - (st.y ?? 0))); return best < 140; }
   function update(dt, hour, cam) { group.visible = shownFrom(cam);
     const st = railway.state, day = hour >= 6 && hour < 22, night = hour >= 23 || hour < 5;
     const cap = night ? 1 : day ? K.PER_PLATFORM : 3;

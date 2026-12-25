@@ -114,7 +114,8 @@ export function loadProps(items, W, ground, url = './assets/scad_models.glb') {
         const y = it.osm ? ground : Math.min(W.h(it.x, it.z), W.h(it.x + it.hw, it.z + it.hd), W.h(it.x - it.hw, it.z - it.hd)) - 0.05;
         q.setFromAxisAngle(up, it.ry); im.setMatrixAt(i, m4.compose(v.set(it.x, y, it.z), q, sc.set(it.sx || it.s, it.s, it.sz || it.s)));
       });
-      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); group.add(im);
+      geos[name].computeBoundingBox(); const bb = geos[name].boundingBox, ht = (bb.max.y - bb.min.y) * (list[0].s || 1);
+      im.castShadow = ht > 1.6; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); // things lower than a person (benches, pots, crates) cast no shadow worth a draw
       tris += (geos[name].index ? geos[name].index.count : geos[name].attributes.position.count) / 3 * list.length;
     }
     group.userData.tris = tris; group.userData.geos = geos; group.userData.mat = mat; resolve(group);
