@@ -228,7 +228,9 @@ export function buildVillage(W, Q, seed, app, osm = null) {
     // a shop, its counter to the road, the seller between the cart and the shop, buyers on the road side
     for (let k = 0; k < Math.min(5, cartSpots.length); k++) {
       const [sx, sz, ry] = cartSpots[Math.floor(k * cartSpots.length / 5)], fx = Math.sin(ry), fz = Math.cos(ry), cx = sx + fx * 0.4, cz = sz + fz * 0.4; // a little out from the shop, so the seller has room behind it
-      bazaar.cartSpots.push({ x: cx, z: cz, ry, stand: [cx - fx * 1.45, cz - fz * 1.45], buy: [cx + fx * 1.7, cz + fz * 1.7] });
+      // the cart stands on the bazaar road, which is laid 0.3 m above the ground under it (as the lanes are), on its highest corner
+      let gy = -1e9; for (const [a, b] of [[-0.8, -0.5], [0.8, -0.5], [-0.8, 0.5], [0.8, 0.5]]) gy = Math.max(gy, W.h(cx + a * fz + b * fx, cz - a * fx + b * fz));
+      bazaar.cartSpots.push({ x: cx, z: cz, y: gy + 0.3, ry, stand: [cx - fx * 1.45, cz - fz * 1.45], buy: [cx + fx * 1.7, cz + fz * 1.7] });
       bazaar.spots.push([cx + fx * 1.7, cz + fz * 1.7]); // people stop at the counter to buy
       footprints.push([cx, cz, 1.0, 1.0, -2]); colliders.push([cx, cz, 0.8, 0.52, ry, 2.0]); bazaar.carts++;
     }

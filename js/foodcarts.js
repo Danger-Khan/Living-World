@@ -27,7 +27,7 @@ export function buildFoodCarts(W, city, village, opts = {}) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     for (const set of sets) {
       const a = new THREE.InstancedMesh(gBody, body, set.length), b = gLamp ? new THREE.InstancedMesh(gLamp, glow, set.length) : null;
-      set.forEach((c, i) => { q.setFromAxisAngle(up, c.ry); m.compose(new THREE.Vector3(c.x, W.h(c.x, c.z), c.z), q, one); a.setMatrixAt(i, m); b?.setMatrixAt(i, m); });
+      set.forEach((c, i) => { q.setFromAxisAngle(up, c.ry); m.compose(new THREE.Vector3(c.x, c.y ?? W.h(c.x, c.z), c.z), q, one); a.setMatrixAt(i, m); b?.setMatrixAt(i, m); });
       a.castShadow = true; a.receiveShadow = true; a.name = 'foodCartBodies'; group.add(a); a.computeBoundingSphere();
       if (b) { b.name = 'foodCartLanterns'; group.add(b); b.computeBoundingSphere(); }
       groups.push({ set, meshes: [a, b].filter(Boolean) });

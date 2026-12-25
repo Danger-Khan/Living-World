@@ -17,11 +17,12 @@ vec3 waterNormal(vec2 p){
   // run faster without the pattern shearing as time goes on); both ripple layers and the foam move
   // the same way, downstream, at the same speed
   if (uRiver > 0.5) { q1 = vec2(vRiv.x*0.6, vRiv.y*0.35 - t*uFlow*0.35); q2 = vec2(vRiv.x*1.3+3.1, vRiv.y*0.8 - t*uFlow*0.8); }
-  else { q1 = p*0.045 + w*t*0.03; q2 = p*0.13 - w.yx*t*0.05 + 4.0; }
-  float h0 = snoise(q1) + 0.5*snoise(q2);
-  float hx = snoise(q1+vec2(e,0.0)) + 0.5*snoise(q2+vec2(e,0.0));
-  float hz = snoise(q1+vec2(0.0,e)) + 0.5*snoise(q2+vec2(0.0,e));
-  float amp = (uRiver > 0.5 ? 0.18 + vSlope*3.0 : 0.12) * (0.5 + uWind.z);
+  else { q1 = p*0.03 + w*t*0.02; q2 = p*0.08 - w.yx*t*0.03 + 4.0; }
+  // small gentle waves: one broad swell and a faint finer ripple on top (Imaad: less noisy)
+  float h0 = snoise(q1) + 0.25*snoise(q2);
+  float hx = snoise(q1+vec2(e,0.0)) + 0.25*snoise(q2+vec2(e,0.0));
+  float hz = snoise(q1+vec2(0.0,e)) + 0.25*snoise(q2+vec2(0.0,e));
+  float amp = (uRiver > 0.5 ? 0.07 + vSlope*1.5 : 0.045) * (0.6 + 0.6*uWind.z);
   vec3 n = normalize(vec3(-(hx-h0)/e*amp, 1.0, -(hz-h0)/e*amp));
   // rain drop rings
   if (uRain > 0.01) {
@@ -39,8 +40,8 @@ void main(){
   float ground = (huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) ? texture2D(uHeight, huv).r : -40.0;
   float depth = max(vW.y - ground, 0.0);
   // 03 roughness map: wind streaks and foam are rough, calm patches mirror-like
-  float rough = 0.06;
-  if (uFxRough > 0.5) rough = mix(0.02, 0.22, smoothstep(-0.3, 0.6, snoise(vW.xz*0.01 + uTime*0.01))) + uRain*0.2;
+  float rough = 0.14;
+  if (uFxRough > 0.5) rough = mix(0.12, 0.2, smoothstep(-0.3, 0.6, snoise(vW.xz*0.01 + uTime*0.01))) + uRain*0.2; // a soft, even sheen: no mirror-bright patches
   // 07 planar reflection (mirror camera) or sky colour
   vec3 R = reflect(-V, N);
   vec3 refl;
@@ -50,24 +51,28 @@ void main(){
     if (uRiver > 0.5) refl = mix(refl, skyBase(R), clamp(vW.y/25.0, 0.0, 0.7));
   } else refl = skyBase(R) * 0.9;
   if (any(isnan(refl)) || any(isinf(refl))) refl = skyBase(R) * 0.9; // a bad mirror pixel must never reach the screen (it spread as a black block through fog and bloom)
+  refl = mix(refl, skyBase(R) * 0.9, 0.45); // the mirror image softened toward the sky: shapes show only as a faint hint
   refl *= 1.0 - rough*1.5;
   // water reflects more at grazing angles (Schlick's Fresnel term, part of the reflection)
-  float F = 0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  vec3 deep = vec3(0.004,0.025,0.045), shallow = vec3(0.02,0.16,0.17);
+  // reflections only as a faint hint (Imaad: less reflective): a quarter of the Fresnel term
+  float F = (0.02 + 0.98*pow(1.0 - max(dot(N, V), 0.0), 5.0)) * 0.14;
+  // colour from depth, painted and opaque: light turquoise over the shallows, smoothly darker to deep
+  // blue far out (fully deep by 14 m, the depth of the open sea floor, so the edge of the map data shows no seam)
+  vec3 shallow = vec3(0.10,0.40,0.40), mid = vec3(0.025,0.17,0.27), deep = vec3(0.004,0.035,0.10);
   // the river uses the sea's colours, so the two read as one water where they meet
   float dayL = clamp(uSunI/3.0, 0.03, 1.0);
-  vec3 body = mix(shallow, deep, clamp(depth/9.0, 0.0, 1.0)) * (0.25 + 0.75*dayL) * (uSunColor*0.5+0.5);
+  float dk = clamp(depth/14.0, 0.0, 1.0);
+  vec3 body = mix(mix(shallow, mid, smoothstep(0.0, 0.35, dk)), deep, smoothstep(0.25, 1.0, dk)) * (0.07 + 0.93*dayL) * (uSunColor*0.5+0.5); // dark at night: the light colours would glow otherwise
   vec3 col = mix(body, refl, F);
   // sun glint, wider when rough
   vec3 H = normalize(uLightDir + V);
   float sp = pow(max(dot(N, H), 0.0), 2.0/(rough*rough+0.0005));
-  col += uSunColor * uSunI * sp * (0.6/(rough*30.0+1.0)) * step(0.0, uLightDir.y);
+  col += uSunColor * uSunI * sp * (0.25/(rough*30.0+1.0)) * step(0.0, uLightDir.y);
   // shore foam and white water on rapids
-  float foam = smoothstep(0.7, 0.0, depth) * smoothstep(0.1, 0.6, 0.5 + 0.5*snoise(vW.xz*0.35 + uTime*0.3));
-  if (uRiver > 0.5) foam = max(foam*0.6, smoothstep(0.03, 0.12, vSlope) * (0.5+0.5*snoise(vec2(vRiv.x*2.0, vRiv.y*0.6 - uTime*uFlow*0.6))));
+  float foam = smoothstep(0.35, 0.0, depth) * smoothstep(0.2, 0.7, 0.5 + 0.5*snoise(vW.xz*0.35 + uTime*0.3)) * 0.6; // a thin line at the shore
+  if (uRiver > 0.5) foam = max(foam*0.6, smoothstep(0.03, 0.12, vSlope) * (0.5+0.5*snoise(vec2(vRiv.x*2.0, vRiv.y*0.6 - uTime*uFlow*0.6))) * 0.6);
   col = mix(col, vec3(0.9)*(0.3+0.7*dayL), clamp(foam, 0.0, 1.0)*0.75);
-  float alpha = mix(0.55, 0.97, clamp(depth/4.0, 0.0, 1.0));
-  alpha = max(alpha, F);
+  float alpha = mix(0.72, 1.0, smoothstep(0.0, 1.2, depth)); // opaque: the bottom shows only at the very edge of the shore
   if (uRiver > 0.5) alpha *= smoothstep(0.0, 0.45, depth); // the river fades into its banks instead of ending in a hard jagged edge
   if (any(isnan(col))) col = vec3(0.02, 0.1, 0.12);
   gl_FragColor = vec4(col, alpha);

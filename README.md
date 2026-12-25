@@ -57,7 +57,7 @@ Every effect has its own switch in the left panel. Compare the first two screens
 | 04 | Ambient occlusion | Valleys, gullies, river banks | Baked per terrain vertex by sampling the horizon in 8 directions |
 | 05 | Soft shadows | Everything under the sun or moon | PCF soft shadow map; the shadow box follows the camera |
 | 06 | Subsurface scattering | Leaves, animal ears and skin lit from behind | Wrap lighting plus a back-light transmission term in a patched PBR shader |
-| 07 | Planar reflection | Sea and river | A mirrored camera renders the world into a texture, distorted by the water normals |
+| 07 | Planar reflection | Sea and river | A mirrored camera renders the world into a texture, distorted by the water normals; kept faint, so cranes and hills show only as a soft hint |
 | 08 | Water caustics | River bed and shallow sea floor | Animated caustic pattern added under the water line, fading with depth |
 | 09 | Volumetric fog | Winter haze, dust storms, rain mist, sun shafts | Full-screen ray march through 3D noise fog with a Henyey-Greenstein phase, using the depth buffer |
 | 10 | Emissive bloom | Windows, street lamps, lanterns, headlights, lighthouse | HDR render target plus Unreal bloom |
@@ -260,6 +260,10 @@ Imaad chose to match the village to the real map in every way:
 - The two city roads end at the village's edge and run on as its lanes; no city road crosses the village.
 - The bazaar lines the village's longest mapped lane.
 - The farmsteads keep to the new river banks.
+
+## Calmer, painted water
+
+At Imaad's ask the sea, the river and the harbour are calmer and more opaque (`js/water.js`). The surface has one broad, slow swell with a faint finer ripple on top, the reflection is a quarter of what it was and softened toward the sky, and the sun glint is weaker. The colour comes from the depth of the water: light turquoise over the shallows, smoothly darker to deep blue far out, fully deep by 14 m, the depth of the open sea floor, so the edge of the map data shows no seam. The bottom shows only at the very edge of the shore, foam is a thin line there, and at night the water goes dark. The river uses the same colours, so the two read as one water where they meet, and still flows downstream.
 
 ## Food carts
 
