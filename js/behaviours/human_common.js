@@ -226,9 +226,9 @@ export function homeFor(a) {
     return [s.x + jitter(r, s.hw * 0.7), s.z + s.hd + 2 + r() * 5];
   }
   if (a.role === 'shopper' && places?.markets?.length) {
-    const m = pick(r, places.markets);
+    const m = pick(r, places.markets), mx = m.x ?? m[0], mz = m.z ?? m[1]; // a market is {x, z} or [x, z]
     const spread = homebody > 0.65 ? 12 : 22;
-    return [m.x + jitter(r, spread), m.z + jitter(r, spread)];
+    if (Number.isFinite(mx) && Number.isFinite(mz)) return [mx + jitter(r, spread), mz + jitter(r, spread)];
   }
   if (a.role === 'student' && places?.schools?.length) {
     const s = pick(r, places.schools);

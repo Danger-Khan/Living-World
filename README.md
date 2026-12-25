@@ -261,6 +261,10 @@ Imaad chose to match the village to the real map in every way:
 - The bazaar lines the village's longest mapped lane.
 - The farmsteads keep to the new river banks.
 
+## Cargo ship loop
+
+Imaad's coaster now sails between the port and the city island far out at sea, as Imaad asked: "make it loop through the other city island but 3 to 4 hrs stay at each port and with full loading and unloading" (`js/behaviours/cargo_ship.js`, routes in `js/fleet.js`). Where the ship is comes from the world clock (Peshawar time): a timetable is worked out from 06:00 on 1 January 2026, so everyone sees the same ship at the same hour. At each end the cranes lift all 30 containers off, one at a time, and then put 30 new ones on, each load in its own colours, so what comes off is not what goes on. A stay is 3 to 4 hours of crane work, and the cranes keep their night rest (none from 20:00 to 06:00), so a ship in port at night waits and finishes in the morning. At the port the two gantry cranes take turns, their trolleys running out over the ship and back over the quay; what comes off is stacked between the crane legs, the next load waits either side, and lorries clear and refill the yard while the ship is away. At the island the ship lies alongside the pier, bow to the shore, under a new harbour crane on the pier whose jib turns from the ship to the pier and the beach; to leave it backs out, then turns for home. The run out is about 660 m and the run home about 700 m, at 4.5 m/s, slowing into each berth. On the way a fault was found and fixed: 43 shoppers headed for a market given as a pair of numbers instead of a place, got no position at all and were never drawn; following one through their eyes broke the camera (`js/behaviours/human_common.js` now reads either form). The smoke test's walking check now sets the clock to late morning and lets people wake, so it gives the same answer at any hour it is run.
+
 ## Calmer, painted water
 
 At Imaad's ask the sea, the river and the harbour are calmer and more opaque (`js/water.js`). The surface has one broad, slow swell with a faint finer ripple on top, the reflection is a quarter of what it was and softened toward the sky, and the sun glint is weaker. The colour comes from the depth of the water: light turquoise over the shallows, smoothly darker to deep blue far out, fully deep by 14 m, the depth of the open sea floor, so the edge of the map data shows no seam. The bottom shows only at the very edge of the shore, foam is a thin line there, and at night the water goes dark. The river uses the same colours, so the two read as one water where they meet, and still flows downstream.
@@ -446,7 +450,7 @@ low-poly), `train.scad` (locomotive, coach, wagon, straight track), `helicopter.
   the river twice on bridges with piers and railings, and each station has a platform, a shelter
   and a sign. The train (locomotive and three cars) slows into each station, waits, and sets off.
 - **Sea** (`js/fleet.js`): five fishing boats, each on its own wandering loop over open water; the
-  cargo ship sails out from the quay, round the bay and back to dock; old boats lie on the beach; a
+  cargo ship sails a loop between the port and the city island (see Cargo ship loop); old boats lie on the beach; a
   pod of dolphins swims offshore and leaps now and then; star containers sit on the port stacks.
 - **Air:** the helicopter flies a slow loop over the city with its main and tail rotors turning;
   a helipad sits on the hospital roof.

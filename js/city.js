@@ -561,7 +561,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       for (const dx of [-4, 4]) for (const dz of [-3, 3]) box(0.8, 26, 0.8, gx + dx, G0, gz + dz, 0x2a6ab0);
       box(10, 1.6, 30, gx, G0 + 26, gz + 8, 0x2a6ab0);
       const tr = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 3), new THREE.MeshStandardMaterial({ color: 0xf2b705 })); tr.position.set(gx, G0 + 24.5, gz); group.add(tr);
-      anim.push({ t: 'trolley', m: tr, z0: gz - 4, z1: gz + 20, ph: k * 2.1 });
+      anim.push({ t: 'trolley', m: tr, z0: gz - 4, z1: gz + 20, ph: k * 2.1, gx, gz, y: G0 + 24.5 }); // js/fleet.js drives it while the cargo ship is being worked (hold)
     }
     lamps.push([P.cx, P.cz + 10, 12]);
   }
@@ -679,7 +679,8 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       else if (a.t === 'bob') { a.m.position.y = Math.sin(t * 0.9 + a.ph) * a.amp; a.m.rotation.z = Math.sin(t * 0.7 + a.ph) * 0.03; }
       else if (a.t === 'trolley') { // port gantry cranes: parked at the quay end from 20:00 to 06:00
         const target = craneResting(app.hour ?? 12) ? 1 : 0; if (a.rest == null) a.rest = target; a.rest += (target - a.rest) * Math.min(1, dt * 0.25);
-        a.m.position.z = (a.z0 + (a.z1 - a.z0) * (0.5 + 0.5 * Math.sin(t * 0.15 + a.ph))) * (1 - a.rest) + (a.z0 + 1) * a.rest;
+        if (a.hold != null) a.m.position.z = a.hold; // over the ship or the quay, moving a container
+        else a.m.position.z = (a.z0 + (a.z1 - a.z0) * (0.5 + 0.5 * Math.sin(t * 0.15 + a.ph))) * (1 - a.rest) + (a.z0 + 1) * a.rest;
       }
       else if (a.t === 'ferry') { const ang = t * 0.012; a.m.position.set(a.cx + Math.cos(ang) * a.r, Math.sin(t) * 0.15, a.cz + Math.sin(ang) * a.r * 0.5); a.m.rotation.y = -ang + Math.PI; }
       else if (a.t === 'beam') { a.p.rotation.y = t * 0.8; a.b.material.opacity = app.G.uNight.value * 0.12; }
@@ -687,5 +688,5 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     polT += dt;
   }
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane') };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane'), trolleys: anim.filter((a) => a.t === 'trolley') };
 }

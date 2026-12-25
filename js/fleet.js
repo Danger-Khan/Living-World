@@ -1,6 +1,7 @@
 import { CAPS } from './caps.js';
 import * as FISHING from './behaviours/fishing_boat.js';
 import * as CARGO from './behaviours/cargo_ship.js';
+import { SETTINGS as ISLANDS } from './islands.js';
 import * as DOLPHIN from './behaviours/dolphin.js';
 import * as HELI from './behaviours/helicopter.js';
 import * as THREE from 'three';
@@ -58,16 +59,12 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail, h
   const FB = FISHING.SETTINGS, PM = FB.PATCH_M;
   for (let k = 0; k < Math.min(CAPS.smallShips, grounds.length); k++) sail('fishing_boat', grounds[k][0] + r() * 40, grounds[k][1] + r() * 20, PM[0][0] + r() * (PM[0][1] - PM[0][0]), PM[1][0] + r() * (PM[1][1] - PM[1][0]), FB.SPEED_MS, FB.KEEP_OFF_SHORE_M, FB.BOB_M, FB.SINK_M);
 
-  // the one large ship (Imaad's coaster): lies at the quay, sails out to sea, comes round and
-  // docks again. Its red hull is under water: the waterline is 2.5 m up its side.
-  if (CAPS.largeShips > 0 && geos.cargo_ship) {
-    const m = add('cargo_ship');
-    const bx = P ? P.cx + 8 : 220, bz = P ? P.cz + 34 : 300;
-    const way = [[bx, bz], [bx + 60, bz + 10], [bx + 115, bz + 70], [bx + 40, bz + 135], [bx - 120, bz + 120], [bx - 170, bz + 60], [bx - 90, bz + 14], [bx - 45, bz + 2]]
-      .map(([x, z], k) => { if (k > 1 && k < 7) for (let t = 0; t < 40 && !deep(18)(x, z); t++) z += 8; return new THREE.Vector3(x, 0, z); });
-    const c = new THREE.CatmullRomCurve3(way, true, 'centripetal'), Ln = c.getLength(), ln = { L: Ln, P: c.getSpacedPoints(Math.ceil(Ln / 2)) };
-    const CS = CARGO.SETTINGS; movers.push({ m, ln, s: 0, speed: 0, bob: CS.BOB_M, ph: 0, sink: CS.SINK_M, dock: { wait: CS.DOCK_WAIT_S, t: CS.DOCK_WAIT_S } });
-  }
+  // the one large ship (Imaad's coaster) sails a loop between the port and the city island, by the
+  // world clock, and the cranes at each end lift its 30 containers off and 30 new ones on
+  // (timetable and crane work: js/behaviours/cargo_ship.js). Its red hull is under water.
+  let cargo = null;
+  if (CAPS.largeShips > 0 && geos.cargo_ship && P) cargo = cargoLoop(W, geos.cargo_ship, mat, P, city, group, deep);
+  if (cargo) movers.push(cargo.mover);
   // old boats pulled up on the sand, tilted on their keels
   if (beach?.boats?.length && geos.beached_boat) {
     const im = new THREE.InstancedMesh(geos.beached_boat, mat, beach.boats.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -125,12 +122,13 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail, h
     if (CAPS.helicopters > 1) { const parked = make(); parked.g.position.set(px, py + 0.12, pz); parked.g.rotation.y = 0.6; heli.push({ ...parked, parked: true }); }
   }
   const app = { t: 0 };
-  function update(dt, t, hour = 12, night = 0) {
+  function update(dt, t, hour = 12, night = 0, simUtc = Date.now()) {
     if (padLights) padLights.emissiveIntensity = night > 0.3 ? 3 : 0;
+    if (cargo) cargo.update(dt, t, simUtc);
     for (const v of movers) {
+      if (v.loop) continue; // the cargo ship: placed by cargo.update
       const sw = Math.sin(t * 0.9 + v.ph);
       if (v.fixed) { v.m.position.y = sw * v.bob; continue; }
-      if (v.dock) CARGO.dock(v, dt); // js/behaviours/cargo_ship.js
       v.s += v.speed * dt; const a = along(v.ln, v.s), b = along(v.ln, v.s + 6);
       v.m.position.set(a.x, v.sink + sw * v.bob, a.z); // sink: how far the hull's base sits below the surface
       const yaw = Math.atan2(a.dx, a.dz), yaw2 = Math.atan2(b.dx, b.dz); let turn = yaw2 - yaw; if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
@@ -149,5 +147,146 @@ export function buildFleet(W, geos, mat, { city, beach, props, seed = 7, rail, h
     for (const h of heli) HELI.fly(h, dt, t, along, hour); // js/behaviours/helicopter.js
   }
   // flyHeli: one step of the helicopter's flight, for the checks
-  return { group, update, movers, heli, flyHeli: (h, dt, t, hour) => HELI.fly(h, dt, t, along, hour) };
+  return { group, update, movers, heli, cargo, flyHeli: (h, dt, t, hour) => HELI.fly(h, dt, t, along, hour) };
+}
+
+// ---- the cargo ship's loop -------------------------------------------------------------------------
+// a path through points, sampled by distance: at(s) gives the place and heading s metres along
+function polyPath(pts) {
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = cum[cum.length - 1];
+  const at = (s) => { s = Math.max(0, Math.min(L, s)); let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+    const a = pts[lo], b = pts[hi], u = (s - cum[lo]) / Math.max(1e-6, cum[hi] - cum[lo]); return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, dx: b[0] - a[0], dz: b[1] - a[1] }; };
+  return { L, at };
+}
+const smooth = (way, step = 2) => { const c = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.ceil(c.getLength() / step)).map((p) => [p.x, p.z]); };
+
+function cargoLoop(W, shipGeo, mat, P, city, group, deep) {
+  const K = CARGO.SETTINGS, N = K.CONTAINERS, G0 = city.G0;
+  // the hull without the containers modelled on its deck (5 bays, 3 rows, 2 tiers): those are drawn
+  // as boxes of their own, so they can be lifted off and new ones put on
+  const g0 = shipGeo.index ? shipGeo.toNonIndexed() : shipGeo, p0 = g0.attributes.position, keep = [];
+  const inHold = (i) => Math.abs(p0.getX(i)) < 3.65 && p0.getY(i) > 5.05 && p0.getY(i) < 9.95 && p0.getZ(i) > -8.1 && p0.getZ(i) < 22.1;
+  for (let t = 0; t < p0.count; t += 3) if (!(inHold(t) && inHold(t + 1) && inHold(t + 2))) keep.push(t);
+  const hull = new THREE.BufferGeometry();
+  for (const nm of Object.keys(g0.attributes)) { const a = g0.attributes[nm], sz = a.itemSize, arr = new a.array.constructor(keep.length * 3 * sz); keep.forEach((t, k) => arr.set(a.array.subarray(t * sz, (t + 3) * sz), k * 3 * sz)); hull.setAttribute(nm, new THREE.BufferAttribute(arr, sz, a.normalized)); } // keep the colours' 0-255 scale
+  const ship = new THREE.Mesh(hull, mat); ship.castShadow = ship.receiveShadow = true; ship.name = 'cargoShip'; group.add(ship);
+  const box = new THREE.BoxGeometry(2.38, 2.38, 6.0); box.deleteAttribute('uv');
+  const boxMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.15 });
+  const slot = (n) => { const k = Math.floor(n / 15), r = n % 15, i = Math.floor(r / 3), j = r % 3; return [(j - 1) * 2.4, 5.1 + 1.2 + k * 2.4, 19 - i * 6]; }; // on deck, in the ship's own frame
+  const deck = new THREE.InstancedMesh(box, boxMat, N); deck.name = 'shipContainers'; deck.castShadow = true; ship.add(deck);
+  { const m4 = new THREE.Matrix4(); for (let n = 0; n < N; n++) { const [x, y, z] = slot(n); deck.setMatrixAt(n, m4.makeTranslation(x, y, z)); deck.setColorAt(n, new THREE.Color(0xffffff)); } }
+
+  // the two ends: the berth at the port, under the gantry cranes, heading east, and the island pier
+  const A = [P.cx + 2, P.cz + 35]; // its containers under the two gantry cranes
+  const [icx, icz, is, iry] = ISLANDS.CITY, U = [Math.cos(iry), -Math.sin(iry)], V = [Math.sin(iry), Math.cos(iry)];
+  const isl = (lx, lz) => [icx + (lx * U[0] + lz * V[0]) * is, icz + (lx * U[1] + lz * V[1]) * is]; // the island model's own frame, in its units
+  const B = isl(2.9, -0.22), Q = isl(5.9, -0.22), Q2 = isl(7.4, -0.22);
+  const sea = (p, m = 14) => { for (let t = 0; t < 40 && !deep(m)(p[0], p[1]); t++) p[1] += 8; return p; };
+  const add = (p, dx, dz) => [p[0] + dx, p[1] + dz];
+  // out: east from the berth, round to sea and in to the island pier along a straight last run
+  const out = smooth([A, add(A, 55, 8), sea(add(A, 120, 60)), Q2, Q]);
+  for (let k = 1; k <= 20; k++) out.push([Q[0] + (B[0] - Q[0]) * k / 20, Q[1] + (B[1] - Q[1]) * k / 20]);
+  const R1 = polyPath(out), Lrev = Math.hypot(B[0] - Q[0], B[1] - Q[1]);
+  // home: from where it backed out to, a wide turn away from the island, then north to the port,
+  // coming in from the west along the quay
+  const q = (a, b) => [Q[0] + U[0] * a + V[0] * b, Q[1] + U[1] * a + V[1] * b];
+  const R2 = polyPath(smooth([Q, q(-40, -8), q(-65, -50), q(-45, -110), sea(add(A, -140, 60)), sea(add(A, -90, 14), 8), add(A, -45, 2), A]));
+  const TT = CARGO.timetable(R1.L, R2.L, Lrev);
+
+  // containers in the yards and on the cranes: one instanced mesh (4 yards of 30, 3 hanging boxes, 3 cables)
+  const yard = new THREE.InstancedMesh(box, boxMat, 4 * N + 6); yard.name = 'portContainers'; yard.castShadow = yard.receiveShadow = true; group.add(yard);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v3 = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+  // at the port: import rows inside the gantry legs, export rows either side of them (x along the quay)
+  const yardA = (rows) => (m) => { const k = Math.floor(m / 10), r = Math.floor((m % 10) / 5), i = m % 5; return { x: P.cx - 13.5 + i * 6.15, y: G0 + 1.19 + k * 2.42, z: P.cz + rows[r], yaw: Math.PI / 2 }; };
+  const impA = yardA([20.7, 23.3]), expA = yardA([17.4, 26.6]);
+  // at the island: what comes off goes on the pier, what goes on waits on the beach beside it
+  const pierY = (0.38 - ISLANDS.CITY_SEA) * is, beachY = (0.37 - ISLANDS.CITY_SEA) * is, yawB = iry + Math.PI / 2;
+  const impB = (m) => { const k = Math.floor(m / 10), r = Math.floor((m % 10) / 5), i = m % 5, [x, z] = isl(1.87 + (3.2 + i * 6.15) / is, (r ? 1.3 : -1.3) / is); return { x, y: pierY + 1.19 + k * 2.42, z, yaw: yawB }; };
+  const expB = (m) => { const k = Math.floor(m / 10), r = Math.floor((m % 10) / 2), i = m % 2, [x, z] = isl(1.86 + i * 0.146, 0.12 + r * 2.6 / is); return { x, y: beachY + 1.19 + k * 2.42, z, yaw: yawB }; };
+  // the island's crane: a harbour crane on the pier, its jib turning to the ship and back
+  const craneB = new THREE.Group(); craneB.name = 'islandCrane';
+  { const cm = new THREE.MeshStandardMaterial({ color: 0xd9a21b, roughness: 0.6, metalness: 0.3 }), dark = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.7 });
+    const [cx, cz] = isl(2.28, 0); craneB.position.set(cx, pierY, cz);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.2, 4.5).translate(0, 0.6, 0), dark), tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 20, 1.8).translate(0, 11, 0), cm);
+    const jib = new THREE.Group(); jib.position.y = 21;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(38, 1.1, 1.3).translate(19, 0, 0), cm), counter = new THREE.Mesh(new THREE.BoxGeometry(8, 1.6, 2.4).translate(-5, 0, 0), dark), cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 2.2).translate(1.2, -1.6, 1.6), cm);
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 1.6), dark); trolley.position.set(10, -0.9, 0);
+    jib.add(arm, counter, cab, trolley); craneB.add(base, tower, jib); for (const o of [base, tower, arm, counter, cab]) o.castShadow = true;
+    craneB.userData = { jib, trolley, top: pierY + 21, x: cx, z: cz }; group.add(craneB); }
+
+  const mover = { m: ship, loop: true, dock: true }; // `dock`: the checks count it as the large ship
+  let lastDeck = -1, lastLoad = null;
+  const shipAt = (leg, T) => {
+    const tau = (T - leg.t0) * 3600;
+    if (leg.kind === 'A') { const a = R1.at(0); return { ...a, s: 0, path: R1 }; }
+    if (leg.kind === 'R1') return { ...R1.at(leg.run.at(Math.min(tau, leg.run.T))), path: R1 };
+    if (leg.kind === 'B') return { ...R1.at(R1.L), path: R1 };
+    if (leg.kind === 'REV') return { ...R1.at(R1.L - leg.run.at(Math.min(tau, leg.run.T))), path: R1 };
+    return { ...R2.at(leg.run.at(Math.min(tau, leg.run.T))), path: R2 };
+  };
+  function setBox(i, p, load, n, scaleY = 1) { if (!p) { yard.setMatrixAt(i, zero); return; } qt.setFromAxisAngle(up, p.yaw ?? 0); yard.setMatrixAt(i, m4.compose(v3.set(p.x, p.y, p.z), qt, sc.set(1, scaleY, 1))); yard.setColorAt(i, col.setHex(CARGO.boxColour(load, n))); }
+  function cable(i, top, bot) { if (!top) { yard.setMatrixAt(i, zero); return; } const L = Math.max(0.1, top.y - bot.y); qt.identity(); yard.setMatrixAt(i, m4.compose(v3.set(top.x, bot.y + 1.2 + L / 2, top.z), qt, sc.set(0.025, (L - 1.2) / 2.38, 0.0067))); yard.setColorAt(i, col.setHex(0x222222)); }
+  const lerp = (a, b, u) => a + (b - a) * u;
+
+  function update(dt, t, simUtc) {
+    const T = CARGO.hoursSinceStart(simUtc), { leg } = TT.at(T), c = leg.cyc, L = TT.legs, legOf = (cy, k) => L[cy * 5 + k];
+    // where the ship is and which way it faces (backing out it faces the pier)
+    const sp = shipAt(leg, T), sw = Math.sin(t * 0.9);
+    ship.position.set(sp.x, K.SINK_M + sw * K.BOB_M, sp.z);
+    const yaw = Math.atan2(sp.dx, sp.dz);
+    ship.rotation.set(Math.sin(t * 0.7) * K.BOB_M * 0.12, yaw, Math.sin(t * 0.8) * K.BOB_M * 0.15, 'YXZ'); ship.updateMatrixWorld(true);
+    // the work in port, the boxes on deck and in the four yards
+    const inA = leg.kind === 'A', inB = leg.kind === 'B';
+    const pw = inA || inB ? CARGO.portWork(CARGO.workBetween(leg.t0, Math.min(T, leg.t1)), leg.W, inA ? 2 : 1) : null;
+    let deckN = N, deckLoad;
+    if (inA) { deckN = pw.ship; deckLoad = pw.f > N ? 2 * c : 2 * c - 1; }
+    else if (leg.kind === 'R1') deckLoad = 2 * c; else if (inB) { deckN = pw.ship; deckLoad = pw.f > N ? 2 * c + 1 : 2 * c; } else deckLoad = 2 * c + 1;
+    if (deckN !== lastDeck || deckLoad !== lastLoad) { for (let n = 0; n < N; n++) deck.setColorAt(n, col.setHex(CARGO.boxColour(deckLoad, n))); deck.count = deckN; deck.instanceColor.needsUpdate = true; lastDeck = deckN; lastLoad = deckLoad; }
+    const clear = (t1) => Math.round(N * Math.min(1, Math.max(0, 1 - (T - t1) / K.YARD_CLEAR_H))), fill = (t2) => Math.round(N * Math.min(1, Math.max(0, 1 - (t2 - T) / K.YARD_FILL_H)));
+    // port yards: while the ship is there, what the cranes have done; while it is away, lorries clear and fill them
+    let aImp, aExp, aImpLoad, aExpLoad;
+    if (inA) { aImp = pw.importYard; aExp = pw.exportYard; aImpLoad = 2 * c - 1; aExpLoad = 2 * c; }
+    else { aImp = clear(legOf(c, 0).t1); aImpLoad = 2 * c - 1; aExp = fill(legOf(c, 4).t1); aExpLoad = 2 * c + 2; }
+    let bImp, bExp, bImpLoad, bExpLoad;
+    if (inB) { bImp = pw.importYard; bExp = pw.exportYard; bImpLoad = 2 * c; bExpLoad = 2 * c + 1; }
+    else if (leg.kind === 'REV' || leg.kind === 'R2') { bImp = clear(legOf(c, 2).t1); bImpLoad = 2 * c; bExp = fill(L[(c + 1) * 5 + 1]?.t1 ?? T + 99); bExpLoad = 2 * c + 3; }
+    else { bImp = c > 0 ? clear(legOf(c - 1, 2).t1) : 0; bImpLoad = 2 * c - 2; bExp = fill(legOf(c, 1).t1); bExpLoad = 2 * c + 1; }
+    for (let m = 0; m < N; m++) {
+      setBox(m, m < aImp ? impA(m) : null, aImpLoad, m); setBox(N + m, m < aExp ? expA(m) : null, aExpLoad, m);
+      setBox(2 * N + m, m < bImp ? impB(m) : null, bImpLoad, m); setBox(3 * N + m, m < bExp ? expB(m) : null, bExpLoad, m);
+    }
+    // the boxes on the cranes: carried from where they were to where they go
+    const deckWorld = (n) => { const [x, y, z] = slot(n); v3.set(x, y, z).applyMatrix4(ship.matrixWorld); return { x: v3.x, y: v3.y, z: v3.z, yaw }; };
+    const trolleys = city.trolleys || [];
+    for (const tr of trolleys) tr.hold = null;
+    for (let h = 0; h < 3; h++) { setBox(4 * N + h, null); cable(4 * N + 3 + h, null); }
+    const cb = craneB.userData;
+    let jibYaw = cb.restYaw ??= Math.atan2(-U[1], U[0]), trolleyR = 8, hookY = cb.top - 4; // at rest: along the pier, the trolley in, the hook up
+    if (pw) for (const mv of pw.moves) {
+      if (mv.m < 0) continue;
+      const unl = mv.m < N, from = unl ? deckWorld(N - 1 - mv.m) : (inA ? expA : expB)(N - 1 - (mv.m - N)), to = unl ? (inA ? impA : impB)(mv.m) : deckWorld(mv.m - N);
+      const sh = CARGO.moveShape(mv.u), load = unl ? deckLoad : (inA ? aExpLoad : bExpLoad), id = unl ? N - 1 - mv.m : N - 1 - (mv.m - N);
+      const liftY = (inA ? G0 + 17 : cb.top - 6), endY = sh.carry < 0.5 ? from.y : to.y, y = lerp(liftY, endY, sh.hook);
+      const x = lerp(from.x, to.x, sh.carry), z = lerp(from.z, to.z, sh.carry), bx = { x, y, z, yaw: lerp(from.yaw, to.yaw, sh.carry) };
+      if (inA) {
+        const tr = trolleys[mv.crane]; if (!tr) continue;
+        tr.hold = z; setBox(4 * N + mv.crane, sh.hold ? bx : null, load, id);
+        cable(4 * N + 3 + mv.crane, { x: tr.gx, y: tr.y, z }, { x: tr.gx, y: y + (sh.hold ? 0 : -1.19) });
+      } else {
+        // the jib turns to the box and the trolley runs out to it
+        jibYaw = Math.atan2(-(z - cb.z), x - cb.x); trolleyR = Math.hypot(x - cb.x, z - cb.z); hookY = y;
+        setBox(4 * N + 2, sh.hold ? bx : null, load, id);
+        const tx = cb.x + Math.cos(jibYaw) * trolleyR, tz = cb.z - Math.sin(jibYaw) * trolleyR;
+        cable(4 * N + 5, { x: tx, y: cb.top - 1.3, z: tz }, { x: tx, y: y + (sh.hold ? 0 : -1.19) });
+      }
+    }
+    // the island crane eases to where it is wanted
+    cb.yaw = cb.yaw == null ? jibYaw : cb.yaw + Math.atan2(Math.sin(jibYaw - cb.yaw), Math.cos(jibYaw - cb.yaw)) * Math.min(1, dt * 3);
+    cb.jib.rotation.y = cb.yaw; cb.trolley.position.x += (Math.min(37, Math.max(4, trolleyR)) - cb.trolley.position.x) * Math.min(1, dt * 3);
+    yard.instanceMatrix.needsUpdate = true; if (yard.instanceColor) yard.instanceColor.needsUpdate = true;
+  }
+  // for the checks and the README: where it is now, and the timetable around it
+  const status = (simUtc) => { const T = CARGO.hoursSinceStart(simUtc), r = TT.at(T); return { kind: r.leg.kind, cycle: r.leg.cyc, from: r.leg.t0, to: r.leg.t1, T, deck: lastDeck }; };
+  return { mover, update, status, R1, R2, A, B, Q, timetable: TT, ship, yard, crane: craneB };
 }

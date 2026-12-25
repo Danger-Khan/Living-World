@@ -28,7 +28,7 @@ Under it is one `decide` function (for birds, `fly`) that uses those numbers.
 | `train.js` | the train | top speed and how fast it speeds up and slows (stop length is in caps.js) |
 | `helicopter.js` | helicopter | speed, height, its loop, how it tilts and banks |
 | `fishing_boat.js` | small ships | speed, how far off shore, how much they rock |
-| `cargo_ship.js` | the large ship | time at the quay, speed at sea, how it slows into the berth |
+| `cargo_ship.js` | the large ship | its loop between the port and the city island by the world clock: hours of crane work at each end (none 20:00 to 06:00), speed at sea, the 30 containers lifted off and on |
 | `dolphin.js` | dolphins | speed, depth, how often and how high they leap |
 | `crane.js` | tower crane | how far and fast the jib swings, the trolley and the hook |
 | `index.js` | | the list that links each creature to its file |

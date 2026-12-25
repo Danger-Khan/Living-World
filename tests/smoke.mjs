@@ -431,10 +431,12 @@ if (ready) {
   { // people keep to pavements, streets and open ground: after walking a while none is inside a building or facing a wall
     const wk = await page.evaluate(async () => {
       const app = window.__app, C = app.collision, H = app.creatures.species.human.agents, keep = app.state.timeMode;
-      for (let i = 0; i < 600; i++) app.creatures.update(0.1, app); // a minute of walking
+      app.state.timeMode = 'custom'; app.state.hour = 11; for (let t = 0; t < 60 && !(app.hour > 10.5 && app.hour < 11.5); t++) await new Promise((r) => setTimeout(r, 500)); // late morning, whatever the clock says, so people are out
+      for (let i = 0; i < 7200; i++) app.creatures.update(0.1, app); // twelve minutes: they wake, step out and walk
       let n = 0, inside = 0, facing = 0; const who = [];
       for (const g of H) { if (g.hidden > 0.5) continue; n++; if (!C.free(g.x, g.z, 0.05)) { inside++; who.push(`${g.role}/${g.state} at ${g.x.toFixed(1)},${g.z.toFixed(1)}`); } if (!C.free(g.x + Math.sin(g.yaw) * 0.7, g.z + Math.cos(g.yaw) * 0.7, 0.15) && g.speed < 0.2 && g.state !== 'vend') facing++; /* a seller faces over his cart's counter */ }
-      return { n, inside, facing, who: who.slice(0, 3).join('; '), hour: app.hour };
+      const hour = app.hour; app.state.timeMode = keep;
+      return { n, inside, facing, who: who.slice(0, 3).join('; '), hour };
     });
     check('people walk for a minute and none is inside a building or standing with their face to a wall', wk.n > 50 && wk.inside === 0 && wk.facing === 0, `${wk.n} people out: ${wk.inside} inside a building${wk.who ? ' (' + wk.who + ')' : ''}, ${wk.facing} standing facing a wall, at ${(wk.hour ?? 0).toFixed(1)} h`);
   }
