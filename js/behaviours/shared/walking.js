@@ -43,17 +43,19 @@ export function updateGround(S, a, dt, bdt, E) {
     const C = this.col, rad = a.rad || 0.3;
     const ground = (px, pz) => { const y = W.h(px, pz); return y > (isH ? 0.3 : 0.6) || st === 'wallow' || (st === 'wade' && y > -0.6); };
     const nx = a.x + Math.sin(a.yaw) * v * dt, nz = a.z + Math.cos(a.yaw) * v * dt;
-    if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * rad, nz + Math.cos(a.yaw) * rad, rad))) { a.x = nx; a.z = nz; a.blocked = 0; }
+    // people look a step ahead and keep half a metre off walls, so they never walk with their face to one
+    const ahead = isH ? 0.9 : rad, keep = isH ? Math.max(rad, 0.45) : rad;
+    if (ground(nx, nz) && (!C || C.free(nx + Math.sin(a.yaw) * ahead, nz + Math.cos(a.yaw) * ahead, keep))) { a.x = nx; a.z = nz; a.blocked = 0; }
     else if (C && ground(nx, nz)) {
       // something is in the way: if the goal is just behind it, stop here; otherwise steer round it,
       // keeping to one side so the walker follows the wall instead of dithering
-      if (d < 3) { a.tx = a.x; a.tz = a.z; }
+      if (d < 3) { if (isH) { const t = this.freeTarget(a, this.targetFor(S, a, st)); a.tx = t[0]; a.tz = t[1]; a.yaw += Math.PI * 0.5 * a.side; } else { a.tx = a.x; a.tz = a.z; } } // a person turns away to a new spot rather than stand facing the wall
       else {
         let ok = false;
         for (const off of [0.45, 0.9, 1.35, 1.8, 2.4]) {
           for (const sgn of [a.side, -a.side]) {
             const yy = a.yaw + off * sgn, px = a.x + Math.sin(yy) * v * dt, pz = a.z + Math.cos(yy) * v * dt;
-            if (ground(px, pz) && C.free(px + Math.sin(yy) * rad, pz + Math.cos(yy) * rad, rad)) { a.x = px; a.z = pz; a.yaw += clamp(off * sgn, -5 * dt, 5 * dt); a.side = sgn; ok = true; break; }
+            if (ground(px, pz) && C.free(px + Math.sin(yy) * ahead, pz + Math.cos(yy) * ahead, keep)) { a.x = px; a.z = pz; a.yaw += clamp(off * sgn, -5 * dt, 5 * dt); a.side = sgn; ok = true; break; }
           }
           if (ok) break;
         }
@@ -62,6 +64,8 @@ export function updateGround(S, a, dt, bdt, E) {
       }
     } else { a.tx = a.x - dx; a.tz = a.z - dz; }
   }
+  // a person standing still with a wall right in front turns round, so nobody stands with their face to a wall
+  if (isH && v === 0 && this.col && !this.col.free(a.x + Math.sin(a.yaw) * 0.7, a.z + Math.cos(a.yaw) * 0.7, 0.15)) a.yaw += Math.PI * Math.min(1, dt * 1.5);
   a.speed += (v - a.speed) * Math.min(1, dt * 4);
   a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
   // pose targets

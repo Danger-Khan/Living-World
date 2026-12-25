@@ -200,6 +200,10 @@ export function setupView(app) {
         v1.set(p[0], p[1] + Math.min(1, (FOLLOW_DIST[S.kind] || 8) * 0.08), p[2]).sub(controls.target); controls.target.add(v1); cam.position.add(v1);
       } else { // through its eyes, smoothed
         const e = eyePoint(p, v2);
+        { const C = app.collision; if (C && !C.free(e.x, e.z, 0.12)) { e.x = p[0]; e.z = p[2]; } } // eyes never poke into a wall: back to the body's middle
+        if (S.subject.gone()) { // gone indoors: step back from the door and up a little, rather than stare at it
+          const bx = e.x - Math.sin(p[3]) * 3.5, bz = e.z - Math.cos(p[3]) * 3.5, C = app.collision;
+          if (!C || C.free(bx, bz, 0.3)) { e.x = bx; e.z = bz; } e.y += 1.2; }
         const kx = 1 - Math.exp(-dt * 10), ky = 1 - Math.exp(-dt * 5);
         if (S.eye.distanceToSquared(e) > 400) S.eye.copy(e); // jumped (a new subject, the world wrapped): no long glide
         S.eye.x += (e.x - S.eye.x) * kx; S.eye.z += (e.z - S.eye.z) * kx; S.eye.y += (e.y - S.eye.y) * ky;

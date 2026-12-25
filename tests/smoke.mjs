@@ -384,6 +384,16 @@ if (ready) {
       const W = window.__app.W; return { n: I.placed.length, wet: I.placed.every((p) => W.h(p.x, p.z) < -2), far: I.placed.every((p) => Math.hypot(p.x, p.z) > 450) }; });
     check('islands: three palm islets and the city island stand far out in the sea', !!il && il.n === 4 && il.wet && il.far, il ? JSON.stringify(il) : 'none');
   }
+  { // people keep to pavements, streets and open ground: after walking a while none is inside a building or facing a wall
+    const wk = await page.evaluate(async () => {
+      const app = window.__app, C = app.collision, H = app.creatures.species.human.agents, keep = app.state.timeMode;
+      for (let i = 0; i < 600; i++) app.creatures.update(0.1, app); // a minute of walking
+      let n = 0, inside = 0, facing = 0;
+      for (const g of H) { if (g.hidden > 0.5) continue; n++; if (!C.free(g.x, g.z, 0.05)) inside++; if (!C.free(g.x + Math.sin(g.yaw) * 0.7, g.z + Math.cos(g.yaw) * 0.7, 0.15) && g.speed < 0.2) facing++; }
+      return { n, inside, facing };
+    });
+    check('people walk for a minute and none is inside a building or standing with their face to a wall', wk.n > 50 && wk.inside === 0 && wk.facing === 0, `${wk.n} people out: ${wk.inside} inside a building, ${wk.facing} standing facing a wall`);
+  }
   { // the airport: Imaad's airfield and planes; a plane lands, taxis in and parks, then another leaves; one on the runway at a time
     const ap = await page.evaluate(async () => {
       const A = window.__app.airport; if (!A) return null; await Promise.race([A.ready, new Promise((r) => setTimeout(r, 30000))]);

@@ -125,11 +125,9 @@ export function setupUI(app) {
       if (V && V.mode !== 'drone' && V.subject) {
         if (app.followAgent) {
           const d = app.creatures.describe(app.followAgent);
-          $('#fcName').textContent = d.name; $('#fcSci').textContent = d.sci; $('#fcState').textContent = d.state;
-          const a = $('#fcSrc'); a.href = d.source; a.textContent = d.source ? 'Behaviour source' : '';
+          $('#fcName').textContent = d.name; // the name only: what it is doing and its sources stay in SOURCES.md and the behaviour files
         } else {
-          const sp = V.subject.speed ? V.subject.speed() : 0;
-          $('#fcName').textContent = KIND_NAME[V.kind] || V.kind; $('#fcSci').textContent = ''; $('#fcState').textContent = sp > 0.01 ? 'under way' : 'standing still'; $('#fcSrc').textContent = '';
+          $('#fcName').textContent = KIND_NAME[V.kind] || V.kind;
         }
         // gone indoors, asleep or hiding: say so, and offer the next one
         const g = $('#fcGone'); g.hidden = !V.gone;

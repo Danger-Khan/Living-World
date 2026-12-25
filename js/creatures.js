@@ -258,7 +258,7 @@ export class Creatures {
       }
     }
   }
-  freeTarget(a, t) { return this.col ? this.col.nearestFree(t[0], t[1], a.rad || 0.3, 10) : t; }
+  freeTarget(a, t) { return this.col ? this.col.nearestFree(t[0], t[1], a.id === 'human' ? 1.5 : (a.rad || 0.3), 10) : t; } // people aim for a spot with room round it, not against a wall
   // ---------- update ----------
   update(dt, app) {
     const E = this.env(app);

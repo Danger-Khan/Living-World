@@ -74,3 +74,9 @@ body.stats .gpu { position: fixed; left: 50%; transform: translateX(-50%); botto
 .clean #gpuHint { display: none !important; }
 /* phones: the graphics name does not fit the top bar, and the saved-data banner sits above the two bottom panels */
 @media (max-width: 460px) { #gpu { display: none; } #savedBanner { bottom: 104px; width: calc(100vw - 40px); } }
+/* phones: the eyes and follow card is a small strip beside the minimap, out of the view's middle; the map credit sits above the bottom panels */
+@media (max-width: 760px) {
+  .card { top: var(--hudTop, 106px); bottom: auto; left: 148px; right: 10px; transform: none; max-width: none; padding: 6px 8px; font-size: 12px; text-align: left; }
+  .card .fcBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; } .card .fcBtns .mini { width: 100%; padding: 4px 6px; }
+  #osmcredit { bottom: 74px; }
+}
