@@ -384,6 +384,25 @@ if (ready) {
       const W = window.__app.W; return { n: I.placed.length, wet: I.placed.every((p) => W.h(p.x, p.z) < -2), far: I.placed.every((p) => Math.hypot(p.x, p.z) > 450) }; });
     check('islands: three palm islets and the city island stand far out in the sea', !!il && il.n === 4 && il.wet && il.far, il ? JSON.stringify(il) : 'none');
   }
+  { // the airport: Imaad's airfield and planes; a plane lands, taxis in and parks, then another leaves; one on the runway at a time
+    const ap = await page.evaluate(async () => {
+      const A = window.__app.airport; if (!A) return null; await Promise.race([A.ready, new Promise((r) => setTimeout(r, 30000))]);
+      const C = A.control, P = A.planes; if (P.length < 2) return { n: P.length };
+      const names = []; A.group.traverse((o) => { if (o.name) names.push(o.name); });
+      const was = C.frozen; C.frozen = true; const keep = P.map((p) => ({ ...p })); // the test steps the planes itself
+      C.frozen = false; P[1].state = 'away'; P[1].g.visible = false; P[1].t = 999; P[0].t = 999; C.arrive(1);
+      let maxOn = 0, landed = false, steps = 0; const seen = new Set();
+      while (P[1].state !== 'parked' && steps < 4000) { C.update(0.1, 0); steps++; seen.add(P[1].state); maxOn = Math.max(maxOn, C.onRunway()); if (P[1].state === 'rollout') landed = Math.abs(P[1].y - A.ground) < 0.5; }
+      const parkedAt = [P[1].x - P[1].stand.x, P[1].z - P[1].stand.z].map((v) => Math.abs(v));
+      P[0].t = 0; steps = 0; while (P[0].state !== 'away' && steps < 4000) { C.update(0.1, 0); steps++; seen.add(P[0].state); maxOn = Math.max(maxOn, C.onRunway()); }
+      const climbed = P[0].state === 'away';
+      C.frozen = was;
+      return { n: P.length, names: names.filter((n) => /airport/i.test(n)), states: [...seen], landed, parked: parkedAt[0] < 1 && parkedAt[1] < 1, climbed, maxOn };
+    });
+    check('airport: Imaad\'s airfield buildings and two of his planes are in place', !!ap && ap.n === 2 && ap.names.includes('airportBuildings'), ap ? JSON.stringify({ n: ap.n, names: ap.names }) : 'no airport');
+    check('airport: a plane lands, taxis to its stand and parks, another takes off, one on the runway at a time', !!ap && ap.landed && ap.parked && ap.climbed && ap.maxOn === 1,
+      ap ? `states ${ap.states.join(' > ')}; landed ${ap.landed}, parked ${ap.parked}, took off ${ap.climbed}, most on the runway at once ${ap.maxOn}` : '');
+  }
   { // passengers wait on the platforms by day and board when the train stops
     const ps = await page.evaluate(() => {
       const app = window.__app, Pg = app.passengers; if (!Pg) return null;

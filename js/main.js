@@ -6,7 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { G } from './globals.js';
-import { createWorld, buildTerrain, lampUniform, BASE } from './world.js';
+import { createWorld, buildTerrain, lampUniform, BASE, AIRPORT } from './world.js';
+import { buildAirport } from './airport.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -138,6 +139,7 @@ const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
 // the military base in the desert, mostly underground (Imaad's base, turret and tank)
 const islands = buildIslands(); scene.add(islands.group); app.islands = islands; // Imaad's islands far out at sea
 const base = buildBase(W); scene.add(base.group); app.base = base; roadFoot.push([BASE.x, BASE.z, 2.6 * 15, 2.2 * 15]);
+const airport = buildAirport(W); scene.add(airport.group); app.airport = airport; roadFoot.push([AIRPORT.x, AIRPORT.z, AIRPORT.hw + 1, AIRPORT.hd + 2]); // Imaad's airfield and planes
 // farmsteads up the river, with the farm animals in fenced pens
 const farms = buildFarmsteads(W, seed, [...city.footprints.filter((f) => f[4] !== -1), ...village.footprints, ...roadFoot]);
 scene.add(farms.group); app.farms = farms; roadFoot.push(...farms.footprints);
@@ -187,6 +189,7 @@ const collision = buildCollision({ city, village, beach, seafront, signs, vegeta
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 { const n0 = base.colliders.length; base.ready.then(() => { for (const c of base.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the base's models block walkers once they load
+for (const c of airport.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); { const n0 = airport.colliders.length; airport.ready.then(() => { for (const c of airport.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the airfield's fence and buildings
 // instanced grass and crops round the camera
 const grass = params.has('nograss') ? null : buildGrass(W, Q, app, collision); if (grass) { scene.add(grass.group); grass.group.traverse((o) => o.layers.set(1)); } app.grass = grass; /* grass is left out of the water's mirror image (a whole second drawing of it) */ app.colMs = Math.round(performance.now() - tCol); app.creatures = creatures; app.traffic = traffic;
 
@@ -451,7 +454,7 @@ function frame() {
   }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
   water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
   traffic.update(dt, app);
   if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);

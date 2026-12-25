@@ -159,10 +159,10 @@ export function createWorld(seed, real = {}) {
       const target = ri.d < half ? bed : bank;
       h = lerp(h, Math.min(h, target), carve);
     }
-    for (const st of FLAT_SITES) {
-      const d = Math.hypot(x - st.x, z - st.z); if (d > st.r + st.blend || st.busy) continue;
+    for (const st of FLAT_SITES) { // round sites (r), or oblong ones (hw by hd)
+      const d = st.hw ? Math.hypot(Math.max(0, Math.abs(x - st.x) - st.hw), Math.max(0, Math.abs(z - st.z) - st.hd)) : Math.hypot(x - st.x, z - st.z) - st.r; if (d > st.blend || st.busy) continue;
       if (st.h == null) { st.busy = true; st.h = W.height(st.x, st.z); st.busy = false; }
-      h = lerp(h, st.h, smoothstep(st.r + st.blend, st.r, d));
+      h = lerp(h, st.h, smoothstep(st.blend, 0, d));
     }
     return h;
   };
@@ -251,7 +251,9 @@ export function setGroundHoles(list) { holeList.push(...list); holeList.slice(0,
 // level sites: the ground is flattened to the height at the centre within r, blending out over blend
 // metres (the desert base; later the airport)
 export const BASE = { x: -205, z: 135, r: 44, blend: 18, h: null }; // in the desert east of the railway
-export const FLAT_SITES = [BASE];
+// the airport: inside the rail loop north of the city, outside the city wall, runway along x
+export const AIRPORT = { x: 118, z: -118, hw: 74, hd: 21, blend: 6, h: null }; // west edge kept clear of the farmstead on the river bank
+export const FLAT_SITES = [BASE, AIRPORT];
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
 function terrainShader(mat) {

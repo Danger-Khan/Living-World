@@ -20,12 +20,12 @@ const TOUR = {
   Overview: [[260, 180, 430], [40, 10, 40]], City: [[330, 90, 260], [220, 20, 90]], Port: [[300, 40, 330], [230, 6, 225]],
   Construction: [[290, 120, 170], [210, 60, 90]], Bazaar: [[245, 22, 150], [210, 5, 125]], Flyover: [[150, 18, 140], [190, 8, 110]],
   Village: [[-10, 40, 100], [-50, 5, 30]], Farms: [[-40, 45, 230], [-90, 5, 140]], River: [[90, 30, -40], [30, 5, -10]],
-  Forest: [[-160, 60, 80], [-240, 20, -60]], Mountains: [[-60, 150, -120], [-120, 80, -300]], Desert: [[-180, 60, 270], [-290, 20, 170]], 'Military base': [[-150, 45, 200], [-205, 4, 135]], Sea: [[60, 25, 330], [200, 2, 300]], Seafront: [[365, 18, 40], [318, 5, 95]],
+  Forest: [[-160, 60, 80], [-240, 20, -60]], Mountains: [[-60, 150, -120], [-120, 80, -300]], Desert: [[-180, 60, 270], [-290, 20, 170]], 'Military base': [[-150, 45, 200], [-205, 4, 135]], Airport: [[200, 60, -40], [118, 4, -112]], Sea: [[60, 25, 330], [200, 2, 300]], Seafront: [[365, 18, 40], [318, 5, 95]],
 };
 const SPECIES_UI = [['human', 'People'], ['cattle', 'Cattle'], ['sheep', 'Sheep'], ['goat', 'Goats'], ['water_buffalo', 'Water buffalo'], ['markhor', 'Markhor'], ['chital', 'Chital deer'],
   ['starling', 'Starlings'], ['gull', 'Gulls'], ['black_kite', 'Black kites'], ['flying_fox', 'Fruit bats'], ['indian_bullfrog', 'Indian bullfrogs'], ['asian_common_toad', 'Asian toads']];
-const VEHICLES_UI = [['car', 'Cars'], ['taxi', 'Taxis'], ['rickshaw', 'Rickshaws'], ['bus', 'Buses'], ['truck', 'Trucks'], ['train', 'The train'], ['boat', 'Fishing boats'], ['ship', 'The cargo ship'], ['helicopter', 'The helicopter']];
-const KIND_NAME = Object.fromEntries(VEHICLES_UI.map(([k, n]) => [k, { car: 'Car', taxi: 'Taxi', rickshaw: 'Auto-rickshaw', bus: 'Bus', truck: 'Truck', train: 'Train', boat: 'Fishing boat', ship: 'Cargo ship', helicopter: 'Helicopter' }[k]]));
+const VEHICLES_UI = [['car', 'Cars'], ['taxi', 'Taxis'], ['rickshaw', 'Rickshaws'], ['bus', 'Buses'], ['truck', 'Trucks'], ['train', 'The train'], ['boat', 'Fishing boats'], ['ship', 'The cargo ship'], ['helicopter', 'The helicopter'], ['plane', 'Aeroplanes']];
+const KIND_NAME = Object.fromEntries(VEHICLES_UI.map(([k, n]) => [k, { car: 'Car', taxi: 'Taxi', rickshaw: 'Auto-rickshaw', bus: 'Bus', truck: 'Truck', train: 'Train', plane: 'Aeroplane', boat: 'Fishing boat', ship: 'Cargo ship', helicopter: 'Helicopter' }[k]]));
 
 export function setupUI(app) {
   const $ = (s) => document.querySelector(s);

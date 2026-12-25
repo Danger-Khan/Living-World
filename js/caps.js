@@ -15,6 +15,7 @@ export const CAPS = {
   // sea: small boats (Imaad's fishing boats) and one large ship under way
   smallShips: 5, largeShips: 1,
   helicopters: 1,
+  planes: 2,                      // at the airport: one at a time on the runway
   trainCars: 3,                   // behind the locomotive
   trainStopMinutes: 15,           // how long the train stands at each station, on the world's clock
 };

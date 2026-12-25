@@ -51,7 +51,9 @@ export function buildFarmsteads(W, seed, avoid = []) {
   // walk up the river (from its middle towards the mountains) looking for sites on either bank; a
   // farmstead is a row of buildings and pens laid along the river, with the river on one side
   // first pass: whole farmsteads; second pass: the pens still without a site go as a row of pens alone
-  for (const penOnly of [false, true]) for (let i = Math.floor(R.pts.length * 0.62); i > 2 && farms.length < LAYOUT.length; i -= 1) {
+  // where the upper river is taken (the airport stands there), the search goes on down the river too
+  const order = []; for (let i = Math.floor(R.pts.length * 0.62); i > 2; i--) order.push(i); for (let i = Math.floor(R.pts.length * 0.62) + 1; i < R.pts.length * 0.85; i++) order.push(i);
+  for (const penOnly of [false, true]) for (const i of order) { if (farms.length >= LAYOUT.length) break;
     const t = R.cum[i] / R.total, p = R.pts[i], q = R.pts[i - 2], dx = p[0] - q[0], dz = p[1] - q[1];
     const alongZ = Math.abs(dz) > Math.abs(dx);                      // the row runs the way the river does
     for (const side of [-1, 1]) {

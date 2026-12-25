@@ -108,6 +108,7 @@ export function setupView(app) {
     if (['car', 'taxi', 'rickshaw', 'bus', 'truck'].includes(kind)) return (app.traffic?.cars || []).filter((c) => c.type === kind).map((c) => ({ ...moving(kind, () => c.pos.lengthSq() ? [c.pos.x, c.pos.y, c.pos.z, c.yaw] : null), gone: () => !c.pos.lengthSq() }));
     if (kind === 'train' && app.railway) { const c = app.railway.cars[0]; return [moving('train', () => { c.updateMatrixWorld?.(); const e = c.matrixWorld.elements; return [e[12], e[13], e[14]]; })]; }
     if (kind === 'boat' || kind === 'ship') return (app.fleet?.movers || []).filter((v) => (kind === 'ship') === !!v.dock).map((v) => moving(kind, () => [v.m.position.x, v.m.position.y, v.m.position.z, v.m.rotation.y]));
+    if (kind === 'plane') return (app.airport?.planes || []).map((p) => ({ ...moving('plane', () => (p.g.visible ? [p.x, p.y, p.z, p.yaw] : null)), gone: () => !p.g.visible }));
     if (kind === 'helicopter') return (app.fleet?.heli || []).filter((h) => !h.parked).map((h) => moving('helicopter', () => [h.g.position.x, h.g.position.y, h.g.position.z, h.g.rotation.y]));
     return [];
   };
@@ -120,7 +121,7 @@ export function setupView(app) {
   S.watch = (kind, mode, step = 0) => {
     const list = S.subjects(kind); if (!list.length) return false;
     S.idx = kind === S.kind && S.list ? pick(list, S.idx + step, step) : pick(list, 0, 1);
-    S.kind = kind; S.list = list; S.subject = list[S.idx]; S.fly = null; S.look.yaw = 0; S.look.pitch = mode === 'eyes' && ['starling', 'gull', 'black_kite', 'flying_fox', 'helicopter'].includes(kind) ? -0.25 : 0;
+    S.kind = kind; S.list = list; S.subject = list[S.idx]; S.fly = null; S.look.yaw = 0; S.look.pitch = mode === 'eyes' && ['starling', 'gull', 'black_kite', 'flying_fox', 'helicopter', 'plane'].includes(kind) ? -0.25 : 0;
     setMode(mode, true);
     app.followAgent = S.subject.agent || null; app.followSubject = S.subject;
     return true;

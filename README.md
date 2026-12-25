@@ -176,6 +176,22 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
   "No thanks", nothing is kept, and anything kept before is deleted. "Saved data" in World controls
   asks again. Only the answer itself is remembered either way.
 
+## Airport
+
+- **Airport (`js/airport.js`, `js/behaviours/aeroplane.js`):** built from Imaad's airfield and plane
+  models (`models/glb/airfield.glb`, `plane.glb`, light versions). It stands outside the city wall, on
+  the levelled grass inside the rail loop between the city and the mountains: a 140 m runway east to
+  west along the mountains, a parallel taxiway, an apron, his terminal with its jet bridge, control
+  tower, hangar, service vehicles and windsock, and his runway lights, which come on at night with the
+  terminal glass. Steel mesh fences run round the field, with a solid wall behind the terminal and a
+  guarded gate on the west side. The runway and the buildings are scaled separately (the runway long,
+  the buildings and planes to people).
+- **Planes:** two of his planes (`CAPS.planes`) take turns. One stands at the terminal while the other
+  is pushed back, taxis to the east end, takes off westward and climbs away; a few minutes later it
+  comes back in from the east over the sea on a 4 degree glide, lands, turns off at the west end and
+  taxis back to its stand. Only one plane moves at a time, so only one is ever on the runway.
+  "Airport" in Fly to goes there, and "Aeroplanes" can be followed or seen through their eyes.
+
 ## Military base in the desert, and passengers
 
 - **Military base (`js/base.js`):** Imaad's own desert base, mostly underground, with his turret
@@ -495,6 +511,7 @@ js/village.js     village houses with solar panels, bazaar, power lines, window 
 js/farmsteads.js  farmsteads up the river with fenced pens, channels and troughs
 js/underground.js car park ramps cut into the ground and lit decks below
 js/saved.js       saved-data banner, remembered settings (with sw.js, the service worker)
+js/airport.js     airport from Imaad's airfield and planes; behaviours/aeroplane.js the planes
 js/base.js        military base in the desert (Imaad's base, turret and tank), flyable floors
 js/passengers.js  passengers on the station platforms
 js/islands.js     Imaad's palm islets and city island far out at sea
