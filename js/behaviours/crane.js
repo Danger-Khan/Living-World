@@ -30,7 +30,9 @@ export function work(a, t, hour = 12, night = 0, dt = 0.016) {
   a.cable.position.set(tx, -drop / 2, 0); a.cable.scale.y = drop; a.load.position.set(tx, -drop, 0);
   a.load.visible = r < 0.5; // the load is set down for the night
   if (a.trolleyLamp) a.trolleyLamp.position.x = tx;
+  if (a.glowPos) { a.glowPos.setX(2, tx); a.glowPos.needsUpdate = true; } // the trolley's glow
   const blink = Math.sin(t * K.LIGHT_BLINK_RATE) > 0;
   a.tip.material.emissiveIntensity = night > 0.3 ? (blink ? 4 : 1.2) : (blink ? 3 : 0.2);
   if (a.lampMat) a.lampMat.emissiveIntensity = night > 0.3 ? (Math.sin(t * 1.2) > -0.3 ? 3.5 : 1) : 0;
+  if (a.glows) { const on = night > 0.3; for (const g of a.glows) g.visible = on; a.glowMat.opacity = Math.sin(t * 1.2) > -0.3 ? 1 : 0.45; } // the glow round each lamp, at night only
 }

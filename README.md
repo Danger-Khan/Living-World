@@ -188,7 +188,10 @@ People, animals, frogs, birds and the camera don't pass through buildings, walls
   out, using the same underground system as the car park; the rooms' contents are his: barracks
   bunks, command room, vehicles, the missile silo and the missile, which stands still. Nothing
   fires. It stands inland in the desert, east of the railway, on a levelled 77 × 63 m site
-  (15 m to one unit of his model). "Military base" in Fly to goes there. His files are in `models/glb/` (light versions).
+  (15 m to one unit of his model). His inner walls stand on the middle and lowest floors, each with a
+  doorway cut in its middle, and the drone cannot pass through them. Each floor says what it is: the
+  command room on top (a long table and a wall of lit screens), rows of two-tier bunks with lockers in
+  the middle, and the vehicle bay below with painted bays. "Military base" in Fly to goes there. His files are in `models/glb/` (light versions).
 - **Passengers (`js/passengers.js`):** people gather on each platform between trains (more by day,
   few late at night), board one after another when the train stops, and a few get off and walk to
   the back of the platform.

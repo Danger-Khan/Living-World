@@ -14,6 +14,7 @@ export const SETTINGS = {
     [-60, 640, 10, 0.4], [520, 560, 9, 2.1], [700, -40, 11, 4.0],
   ],
   CITY: [180, 760, 42, 0.6],   // the city island, further out
+  TOWER_FLOOR_M: 3.4,          // storey height of the island's glass towers, for their lit floors at night
   PALM_SEA: 0.26, CITY_SEA: 0.20, // the models' sea level, in their own units
   FAR_M: 260,                  // beyond this the far versions are drawn
 };
@@ -43,6 +44,20 @@ export function buildIslands(opts = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= step(1.0 - uLitFrac, vLit) * uLit;');
   };
   winMat.customProgramCacheKey = () => 'islandWindows';
+  // the glass towers have no window pieces, so their floors light up in the shader: one light per floor and side,
+  // and the same share of floors lit as in the city at that hour (uLit, uLitFrac)
+  const towerMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, emissive: 0xffc878, emissiveIntensity: 1.5 });
+  towerMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLit = kitUniforms.uLit; sh.uniforms.uLitFrac = kitUniforms.uLitFrac; sh.uniforms.uFloor = { value: K.TOWER_FLOOR_M / K.CITY[2] };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLit, uLitFrac, uFloor; varying vec3 vOP; varying vec3 vON;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float fy = vOP.y / uFloor, fl = floor(fy), sideKey = floor(atan(vON.z, vON.x) * 0.637 + 0.5) + floor((vOP.x + vOP.z) * 3.0) * 7.0;
+      float hsh = fract(sin(fl * 12.9898 + sideKey * 78.233) * 43758.5453);
+      float band = step(0.22, fract(fy)) * step(fract(fy), 0.78) * step(abs(vON.y), 0.4);
+      totalEmissiveRadiance *= band * step(1.0 - uLitFrac, hsh) * uLit;`);
+  };
+  towerMat.customProgramCacheKey = () => 'islandTowers';
 
   const ready = Promise.all([
     loader.loadAsync(url('palm_island.glb')).then((gl) => {
@@ -63,8 +78,10 @@ export function buildIslands(opts = {}) {
         g2.setAttribute('lit', new THREE.BufferAttribute(lit, 1)); m.__win = g2;
       }
       const lod = new THREE.LOD();
-      const nearG = new THREE.Group(); nearG.add(new THREE.Mesh(merged(m, Object.keys(m).filter((k) => k !== '__win')), mat)); if (m.__win) nearG.add(new THREE.Mesh(m.__win, winMat));
-      const farG = new THREE.Group(); farG.add(new THREE.Mesh(merged(m, CITY_FAR), mat)); if (m.__win) farG.add(new THREE.Mesh(m.__win, winMat));
+      const towers = m.Towers;
+      const nearG = new THREE.Group(); nearG.add(new THREE.Mesh(merged(m, Object.keys(m).filter((k) => k !== '__win' && k !== 'Towers')), mat)); if (m.__win) nearG.add(new THREE.Mesh(m.__win, winMat));
+      const farG = new THREE.Group(); farG.add(new THREE.Mesh(merged(m, CITY_FAR.filter((k) => k !== 'Towers')), mat)); if (m.__win) farG.add(new THREE.Mesh(m.__win, winMat));
+      if (towers) { nearG.add(new THREE.Mesh(towers, towerMat)); farG.add(new THREE.Mesh(towers, towerMat)); }
       lod.addLevel(nearG, 0); lod.addLevel(farG, K.FAR_M * 2);
       lod.position.set(x, -K.CITY_SEA * s, z); lod.scale.setScalar(s); lod.rotation.y = ry; group.add(lod); placed.push({ kind: 'city', x, z, s });
       // the lighthouse lamp: a warm light and a soft beam that turns, at night
@@ -72,15 +89,18 @@ export function buildIslands(opts = {}) {
       const top = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.max.y, (bb.min.z + bb.max.z) / 2);
       beam = new THREE.Group(); beam.position.copy(top).multiplyScalar(1); lod.add(beam);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1c0 })); beam.add(lamp);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-      cone.rotation.z = Math.PI / 2; cone.position.x = 1.2; beam.add(cone); beam.userData = { lamp, cone };
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 2.0, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      { const p = cone.geometry.attributes.position, c = new Float32Array(p.count * 3); // bright at the lamp, fading along the beam
+        for (let i = 0; i < p.count; i++) { const f = Math.max(0, 0.5 + p.getY(i) / 2.0) ** 1.5; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = f; }
+        cone.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); cone.material.vertexColors = true; }
+      cone.rotation.z = Math.PI / 2; cone.position.x = 1.0; beam.add(cone); beam.userData = { lamp, cone };
     }),
   ]).catch((e) => console.warn('islands', e));
 
   function update(t, night) {
     if (!beam) return;
     beam.rotation.y = t * 0.6;
-    beam.userData.cone.material.opacity = night * 0.16; beam.userData.lamp.visible = night > 0.2;
+    beam.userData.cone.material.opacity = night * 0.14; // faint: a beam seen through night air, not a solid wedge beam.userData.lamp.visible = night > 0.2;
   }
   return { group, ready, update, placed };
 }

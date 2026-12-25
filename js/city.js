@@ -86,6 +86,11 @@ function colored(geo, c) {
   return g;
 }
 
+// a light beam's cone, bright at the lamp end and fading out along its length (lamp at x = 0)
+function fadeAlong(g, len) { const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const f = Math.max(0, 1 - Math.abs(p.getX(i)) / len) ** 1.5; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = f; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+
 export function buildCity(W, Q, seed, app, opt = {}) {
   const osm = opt.osm || null; // a real street map: if given, the inner blocks come from it
   const r = mulberry32(seed * 13 + 5);
@@ -269,8 +274,16 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     const backLamp = new THREE.Mesh(lampGeo, lampMat); backLamp.position.set(-12, 1.2, 0); jib.add(backLamp);
     const trolleyLamp = new THREE.Mesh(lampGeo, lampMat); trolleyLamp.position.set(14, 1.2, 0); jib.add(trolleyLamp);
     jib.traverse((o) => { if (o.isMesh && o.material !== lampMat) { o.castShadow = true; } });
+    // a soft red glow round each lamp, a fixed size on screen, so the lamps read from the port and across the city at night
+    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,200,190,0.9)'); r.addColorStop(1, 'rgba(255,40,20,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+    const glowMat = new THREE.PointsMaterial({ color: 0xff3020, map: glowTex, size: 16, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    // all four glows are one Points object on the jib (one draw call); the trolley's point follows the trolley
+    const glowPos = new THREE.Float32BufferAttribute([cabLamp, backLamp, trolleyLamp, tip].flatMap((l) => [l.position.x, l.position.y, l.position.z]), 3);
+    const glowPts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', glowPos), glowMat); glowPts.visible = false; glowPts.frustumCulled = false; jib.add(glowPts);
+    const glows = [glowPts];
     group.add(jib);
-    anim.push({ t: 'crane', jib, cable, load, tip, h: mastH, lampMat, trolleyLamp });
+    anim.push({ t: 'crane', jib, cable, load, tip, h: mastH, lampMat, trolleyLamp, glows, glowMat, glowPos });
     label('Tower under construction', cx, G0 + floors * fh + 30, cz, 'construction');
     curList = solid;
     footprints.push([cx, cz, 14, 14]);
@@ -534,6 +547,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   const lamp = new THREE.SphereGeometry(1.1, 10, 8); lamp.translate(lhx, 20.5, lhz + 14); glow.push(colored(lamp, C(0xfff2c0)));
   const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 70, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   beam.geometry.translate(0, -35, 0); beam.geometry.rotateZ(Math.PI / 2);
+  fadeAlong(beam.geometry, 70); beam.material.vertexColors = true; // bright at the lamp, fading out to nothing at its end
   const beamPivot = new THREE.Group(); beamPivot.position.set(lhx, 20.5, lhz + 14); beamPivot.add(beam); group.add(beamPivot);
   anim.push({ t: 'beam', p: beamPivot, b: beam });
   label('Lighthouse', lhx, 30, lhz + 14, 'landmark');

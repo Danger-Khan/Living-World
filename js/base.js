@@ -23,6 +23,7 @@ export const SETTINGS = {
   DETAIL_M: 320,             // tanks and turrets are drawn only from closer than this TURRET_SCALE: 2.2,
   TURRET_SCAN_RAD: 1.1,      // how far each turret turns either way while it watches
   TURRET_SCAN_RATE: 0.07,
+  DOOR_W: 4,                 // doorway cut in the middle of each inner wall that runs right across a floor
   NEAR_M: 170,               // the underground is drawn within this distance
 };
 const K = SETTINGS, S = K.SCALE;
@@ -113,13 +114,15 @@ export function buildBase(W, opts = {}) {
   const A = (mz) => -(mz * S), B = (mx) => mx * S;
   const fw = FLOOR.map(wy), cw = CEIL.map(wy);
   const sideWays = (along0, along1) => ['a0', 'a1', 'b0', 'b1'].flatMap((side) => FLOOR.map((_, k) => ({ side, a0: side[0] === 'a' ? along0[0] : along1[0], a1: side[0] === 'a' ? along0[1] : along1[1], y0: fw[k], y1: cw[k] })));
+  // the three floors; Imaad's inner walls are added to them as blocks once his model has loaded
+  const floorVols = FLOOR.map((_, k) => ({ a0: A(BZ[1]), a1: A(BZ[0]), b0: B(BX[0]), b1: B(BX[1]), open: false, ceil: cw[k], floor: () => fw[k], blocks: [],
+    ways: k === 0 ? [{ side: 'b0', a0: A(RAMP.z[1]), a1: A(RAMP.z[0]), y0: fw[0], y1: cw[0] }] : [] }));
   spaces.push({ x: BASE.x, z: BASE.z, c: Math.cos(Math.PI / 2), s: Math.sin(Math.PI / 2), vols: [
     { a0: A(RAMP.z[1]), a1: A(RAMP.z[0]), b0: B(RAMP.x[0]), b1: B(RAMP.x[1]), open: true, wallTop: Ys + 0.9, floor: (b) => rampY(BASE.x + b),
       ways: [{ side: 'b0', a0: -1e9, a1: 1e9, y0: -1e9, y1: 1e9 }, { side: 'b1', a0: A(RAMP.z[1]), a1: A(RAMP.z[0]), y0: fw[0], y1: cw[0] }] },
     // the stairwell: open on every side at each floor, closed at its top and bottom
     { a0: A(SHAFT.z[1]), a1: A(SHAFT.z[0]), b0: B(SHAFT.x[0]), b1: B(SHAFT.x[1]), open: false, ceil: cw[0], floor: () => fw[2], ways: sideWays([B(SHAFT.x[0]), B(SHAFT.x[1])], [A(SHAFT.z[1]), A(SHAFT.z[0])]) },
-    ...FLOOR.map((_, k) => ({ a0: A(BZ[1]), a1: A(BZ[0]), b0: B(BX[0]), b1: B(BX[1]), open: false, ceil: cw[k], floor: () => fw[k],
-      ways: k === 0 ? [{ side: 'b0', a0: A(RAMP.z[1]), a1: A(RAMP.z[0]), y0: fw[0], y1: cw[0] }] : [] })),
+    ...floorVols,
   ] });
 
   // nobody walks into the ramp's opening
@@ -135,6 +138,41 @@ export function buildBase(W, opts = {}) {
   // no sun reaches the floors, so the rooms' shading is baked from which way each face looks (lit from the ceiling lamps)
   const shadeByFacing = (g) => { const n = g.attributes.normal, c = g.attributes.color;
     for (let i = 0; i < c.count; i++) { const k = 0.55 + 0.4 * Math.max(0, n.getY(i)) + 0.12 * n.getX(i) + 0.06 * n.getZ(i); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } c.needsUpdate = true; };
+  // wall slabs of a merged wall mesh: triangles whose boxes touch are joined, each group's box is one slab (world units)
+  const slabs = (g) => { const p = g.attributes.position, n = p.count / 3, bx = [], par = [];
+    for (let t = 0; t < n; t++) { const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 };
+      for (let j = 0; j < 3; j++) { const i = t * 3 + j, x = p.getX(i), y = p.getY(i), z = p.getZ(i); b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }
+      bx.push(b); par.push(t); }
+    // triangles that share a corner belong to the same box (walls that only touch at a junction stay apart)
+    const find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, seen = new Map();
+    for (let i = 0; i < p.count; i++) { const key = Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50), t = Math.floor(i / 3);
+      if (seen.has(key)) par[find(t)] = find(seen.get(key)); else seen.set(key, t); }
+    const out = new Map();
+    for (let i = 0; i < n; i++) { const r = find(i), b = bx[i], o = out.get(r);
+      if (!o) out.set(r, { ...b, tris: [i] }); else { o.tris.push(i); o.x0 = Math.min(o.x0, b.x0); o.x1 = Math.max(o.x1, b.x1); o.y0 = Math.min(o.y0, b.y0); o.y1 = Math.max(o.y1, b.y1); o.z0 = Math.min(o.z0, b.z0); o.z1 = Math.max(o.z1, b.z1); } }
+    return [...out.values()]; };
+  // what makes each floor say what it is: rows of bunks with lockers (middle), a command table with wall screens (top),
+  // painted bays for the vehicles (lowest). Simple boxes, merged into the rooms mesh; the screens are one lit mesh.
+  const interior = () => {
+    const solid = [], scr = [], col = (g, hex) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+    const box = (w, h, d, x, y, z, hex, list = solid) => list.push(col(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex));
+    // middle floor: three rows of two-tier bunks in the middle room (between its two walls, clear of the doorways), each with a locker
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const x = BASE.x - 7.5 + i * 2.6, z = BASE.z - 10 + r * 3.0, y = fw[1];
+      box(2.0, 0.12, 0.95, x, y + 0.45, z, 0x4a5a3a); box(2.0, 0.12, 0.95, x, y + 1.45, z, 0x4a5a3a);
+      for (const dx of [-0.95, 0.95]) box(0.08, 1.9, 0.08, x + dx, y, z - 0.42, 0x3a3f44), box(0.08, 1.9, 0.08, x + dx, y, z + 0.42, 0x3a3f44);
+      box(0.5, 1.8, 0.5, x + 1.3, y, z, 0x5b6670); }
+    // top floor: a long command table and a wall of screens facing it
+    { const x = wx(0.75), z = wz(-0.15), y = fw[0];
+      box(6.0, 0.9, 2.2, x, y, z, 0x2f3540);
+      for (let i = 0; i < 5; i++) box(1.6, 0.9, 0.06, x - 3.4 + i * 1.7, y + 1.3, wz(0.17) - 0.15, 0, scr);
+      for (let i = 0; i < 5; i++) box(1.6, 0.9, 0.06, x - 3.4 + i * 1.7, y + 2.3, wz(0.17) - 0.15, 0, scr);
+      for (let i = 0; i < 6; i++) box(0.5, 0.5, 0.5, x - 2.5 + i, y, z + 1.6, 0x24282e); }
+    // lowest floor: yellow bay lines and a walkway stripe for the vehicles
+    { const y = fw[2] + 0.01;
+      for (let i = 0; i <= 8; i++) box(0.15, 0.01, 6.5, wx(-1.3) + i * 4.6, y, wz(0.22), 0xe8b923);
+      box(38, 0.01, 0.2, wx(0.05), y, wz(0.22) - 3.4, 0xe8b923); }
+    return { solid, screens: scr.length ? mergeGeometries(scr) : null }; };
   const meshes = (gltf) => { const out = {}; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if (o.isMesh) { const g = plain(o.geometry); g.applyMatrix4(o.matrixWorld); out[o.name.replace(/_/g, ' ')] = g; } }); return out; }; // the loader writes spaces in names as _
   const place = (g, s, x, y, z, ry = 0) => { g.scale(s, s, s); g.rotateY(ry); g.translate(x, y, z); return g; };
   const lit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
@@ -148,7 +186,32 @@ export function buildBase(W, opts = {}) {
     }),
     loader.loadAsync(url('base_underground.glb')).then((gl) => {
       const m = meshes(gl), get = (keep) => keep.filter((k) => m[k]).map((k) => { const g = place(m[k], S, BASE.x, Ys - Y0 * S, BASE.z); if (g.attributes.uv) g.deleteAttribute('uv'); return g; });
-      const rg = mergeGeometries(get(['Barracks bunks', 'Command room', 'Underground vehicles'])); shadeByFacing(rg);
+      // Imaad's inner walls: drawn, and each wall slab stops the drone (slabs found by joining touching triangles)
+      const walls = get(['Bunker walls'])[0], fittings = interior();
+      // the outer walls are my shell's (with the doorway from the ramp), so only the inner ones become blocks
+      const onShell = (bx) => { const cx = (bx.x0 + bx.x1) / 2, cz = (bx.z0 + bx.z1) / 2; return Math.min(Math.abs(cx - wx(BX[0])), Math.abs(cx - wx(BX[1]))) < 1.2 && bx.z1 - bx.z0 > bx.x1 - bx.x0 || Math.min(Math.abs(cz - wz(BZ[0])), Math.abs(cz - wz(BZ[1]))) < 1.2 && bx.x1 - bx.x0 > bx.z1 - bx.z0; };
+      // a wall that runs right across a floor gets a doorway in its middle (his walls have none), so every room
+      // can be reached from the stairwell; the slab is redrawn as two pieces either side of the door
+      let wallG = walls;
+      if (walls) { const drop = new Set(), pieces = [], wcol = walls.attributes.color ? [walls.attributes.color.getX(0), walls.attributes.color.getY(0), walls.attributes.color.getZ(0)] : [0.6, 0.6, 0.6];
+        for (const bx of slabs(walls)) {
+          if (Math.min(bx.x1 - bx.x0, bx.z1 - bx.z0) > 1.5 || onShell(bx)) continue;
+          const alongX = bx.x1 - bx.x0 > bx.z1 - bx.z0, len = alongX ? bx.x1 - bx.x0 : bx.z1 - bx.z0, segs = [];
+          if (len > 20) { const mid = alongX ? (bx.x0 + bx.x1) / 2 : (bx.z0 + bx.z1) / 2, h = K.DOOR_W / 2;
+            for (const t of bx.tris) drop.add(t);
+            segs.push(alongX ? { ...bx, x1: mid - h } : { ...bx, z1: mid - h }, alongX ? { ...bx, x0: mid + h } : { ...bx, z0: mid + h });
+            for (const q of segs) { const g = new THREE.BoxGeometry(q.x1 - q.x0, q.y1 - q.y0, q.z1 - q.z0).toNonIndexed().translate((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2); g.deleteAttribute('uv');
+              const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) c.set(wcol, i); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); pieces.push(g); }
+          } else segs.push(bx);
+          for (const q of segs) for (let k = 0; k < FLOOR.length; k++) if (q.y1 > fw[k] + 0.3 && q.y0 < cw[k] - 0.3)
+            floorVols[k].blocks.push({ a0: -q.z1 + BASE.z, a1: -q.z0 + BASE.z, b0: q.x0 - BASE.x, b1: q.x1 - BASE.x, y0: q.y0, y1: q.y1 });
+        }
+        if (drop.size) { const keep = new THREE.BufferGeometry(), src = walls.attributes;
+          for (const name of ['position', 'normal', 'color']) { const at = src[name], arr = []; for (let t = 0; t < at.count / 3; t++) if (!drop.has(t)) for (let j = 0; j < 3; j++) { const i = t * 3 + j; arr.push(at.getX(i), at.getY(i), at.getZ(i)); }
+            keep.setAttribute(name, new THREE.Float32BufferAttribute(arr, 3)); }
+          wallG = mergeGeometries([keep, ...pieces]); } }
+      const rg = mergeGeometries([...get(['Barracks bunks', 'Command room', 'Underground vehicles']), ...(wallG ? [wallG] : []), ...fittings.solid]); shadeByFacing(rg);
+      if (fittings.screens) { const sc = new THREE.Mesh(fittings.screens, new THREE.MeshBasicMaterial({ color: 0x7fd4ff, fog: false })); sc.name = 'baseScreens'; below.add(sc); }
       const rooms = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); rooms.name = 'baseRooms'; below.add(rooms);
       // the silo and its missile are seen from above through the silo's open mouth, so they are always drawn
       const silo = new THREE.Mesh(mergeGeometries(get(['Missile silo', 'Missile'])), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); silo.name = 'baseSilo'; group.add(silo);
@@ -184,5 +247,5 @@ export function buildBase(W, opts = {}) {
     if (cam) { const d = Math.hypot(cam.x - BASE.x, cam.z - BASE.z); below.visible = d < K.NEAR_M;
       const near = Math.hypot(d, cam.y - Ys) < K.DETAIL_M; for (const o of details) o.visible = near; } // tanks and turrets are a few pixels from further away
   }
-  return { group, colliders, update, ready, levels: { surface: Ys, floors: fw, ceilings: cw }, ramp: { x: (RX0 + RX1) / 2, z: (RZ0 + RZ1) / 2, x0: RX0, x1: RX1 }, shaft: hole };
+  return { group, colliders, update, ready, levels: { surface: Ys, floors: fw, ceilings: cw }, ramp: { x: (RX0 + RX1) / 2, z: (RZ0 + RZ1) / 2, x0: RX0, x1: RX1 }, shaft: hole, centre: { x: BASE.x, z: BASE.z } }; // inner doorways are on z = centre.z
 }

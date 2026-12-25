@@ -50,6 +50,14 @@ export function confine(P, prev) {
       if (b < v.b0 + PAD && !through('b0')) b = v.b0 + PAD;
       if (b > v.b1 - PAD && !through('b1')) b = v.b1 - PAD;
     }
+    // blocks inside the box (walls standing in a room): pushed back out on the side the drone came from
+    if (v.blocks) for (const k of v.blocks) if (P.y > k.y0 - 0.2 && P.y < k.y1 + 0.2) {
+      const e0 = k.a0 - PAD, e1 = k.a1 + PAD, f0 = k.b0 - PAD, f1 = k.b1 + PAD;
+      if (a > e0 && a < e1 && b > f0 && b < f1) {
+        if (pa <= e0) a = e0; else if (pa >= e1) a = e1; else if (pb <= f0) b = f0; else if (pb >= f1) b = f1;
+        else { const d = [a - e0, e1 - a, b - f0, f1 - b], m = Math.min(...d); if (m === d[0]) a = e0; else if (m === d[1]) a = e1; else if (m === d[2]) b = f0; else b = f1; }
+      }
+    }
     world(sp, a, b, P);
     const fl = v.floor(Math.min(v.b1, Math.max(v.b0, b))) + EYE; if (P.y < fl) P.y = fl;
     if (!v.open && P.y > v.ceil - PAD) P.y = v.ceil - PAD;

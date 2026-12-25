@@ -369,13 +369,14 @@ if (ready) {
       toward(rp.x1 + 6, rp.z, L.floors[0] + 1.6, 200); const top = { y: P.y - L.surface };
       const sx = (sh.x0 + sh.x1) / 2, sz = (sh.z0 + sh.z1) / 2;
       toward(sx, sz, L.floors[0] + 1.6, 300); toward(sx, sz, L.floors[2] + 1.4, 400); const deep = { y: P.y - L.surface };
-      toward(sx + 15, sz, L.floors[2] + 1.4, 200); const room = { y: P.y - L.surface, x: P.x - sx };
-      toward(sx, sz, L.floors[2] + 1.4, 200); toward(sx, sz, L.floors[0] + 1.6, 400); toward(rp.x1 + 3, rp.z, L.floors[0] + 1.6, 300); toward(rp.x0 - 8, rp.z, L.surface + 4, 300);
+      const C = B.centre; // across the lowest floor, through the doorway in its inner wall, into the vehicle bay, and back
+      toward(sx, C.z, L.floors[2] + 1.4, 200); toward(C.x - 5, C.z, L.floors[2] + 1.4, 200); const room = { y: P.y - L.surface, x: P.x - sx };
+      toward(sx, C.z, L.floors[2] + 1.4, 200); toward(sx, sz, L.floors[2] + 1.4, 200); toward(sx, sz, L.floors[0] + 1.6, 400); toward(rp.x1 + 3, rp.z, L.floors[0] + 1.6, 300); toward(rp.x0 - 8, rp.z, L.surface + 4, 300);
       const out = { y: P.y - L.surface, x: P.x - rp.x0 };
       return { names: names.filter((n) => /base/i.test(n)), top, deep, room, out, floors: L.floors.map((f) => f - L.surface) };
     });
     check('desert base: Imaad\'s surface, rooms, silo, tanks and turrets are in place', !!bs && ['baseSurface', 'baseRooms', 'baseSilo', 'baseTanks'].every((n) => bs.names.includes(n)), bs ? bs.names.join(', ') : 'no base');
-    check('desert base: the drone flies down the ramp, through the stairwell to the lowest floor, about it, and back out', !!bs && bs.top.y < bs.floors[0] + 2.5 && bs.top.y < -1 && bs.deep.y < bs.floors[2] + 2.5 && bs.room.x > 10 && bs.out.y > 1 && bs.out.x < -4,
+    check('desert base: the drone flies down the ramp, through the stairwell to the lowest floor, through a doorway, and back out', !!bs && bs.top.y < bs.floors[0] + 2.5 && bs.top.y < -1 && bs.deep.y < bs.floors[2] + 2.5 && bs.room.x > 10 && bs.out.y > 1 && bs.out.x < -4,
       bs ? `top floor ${bs.top.y.toFixed(1)} m, lowest ${bs.deep.y.toFixed(1)} m (floor at ${bs.floors[2].toFixed(1)}), across it ${bs.room.x.toFixed(0)} m, out at ${bs.out.y.toFixed(1)} m` : '');
   }
   { // Imaad's islands far out at sea
