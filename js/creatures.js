@@ -59,7 +59,7 @@ const STATE_TEXT = {
   graze: 'grazing', walk: 'walking', run: 'running', lie: 'lying down, chewing the cud', stand: 'standing and watching', suckle: 'calf suckling its mother',
   wallow: 'wallowing in the river with only eyes and nostrils above water', browse: 'browsing leaves', rear: 'standing on hind legs to reach leaves', climb: 'climbing up rocks',
   rut: 'rut: males locking horns', rest: 'resting', drink: 'drinking at the river', sleep: 'sleeping', alert: 'alert, head up, ears turned', flee: 'running away',
-  commute: 'walking along the pavement', shop: 'shopping at the stalls', vend: 'selling snacks from his food cart', work: 'working in the field', sit: 'sitting and talking', pray: 'gathering for prayer', home: 'gone home for the night', school: 'at school',
+  commute: 'walking along the pavement', shop: 'shopping at the stalls', vend: 'selling snacks from his food cart', work: 'working in the field', sit: 'sitting and talking', pray: 'gathering for prayer', home: 'gone home for the night', school: 'at school', play: 'playing with the other children', visit: 'walking over to a neighbour',
   forage: 'foraging on the ground', roller: 'roller feeding: back birds fly over the front', murmur: 'murmuration before sunset', roost: 'roosting for the night', soar: 'soaring in circles',
   plunge: 'hovering and plunge-diving for food', follow: 'following the ferry for scraps', beachwalk: 'walking on the beach, bobbing the head', swoop: 'swooping down to snatch food',
   hang: 'hanging upside down in the roost tree, wings wrapped', fan: 'fanning its wings and calling at the roost', depart: 'leaving the roost after sunset', fly: 'flying to fruit trees', feed: 'feeding on fruit and nectar',
@@ -358,12 +358,16 @@ export class Creatures {
         [[1, Math.PI], [-1, 0]].forEach(([side, off], k) => {
           let u = 0.36 * amp * Math.sin(ph + off) * (1 - old * 0.6) + bend * 0.9 + (work && side > 0 ? Math.sin(t * 2 + a.seed * 9) * 0.5 : 0) + sit * 0.5;
           let l = u + 0.2 + 0.25 * amp + sit * 0.6 + pray * 0.4;
-          if (old && side > 0 && !sit) { u = 0.12 + 0.1 * amp * Math.sin(ph); l = u - bend * 0.9; } // the cane hand: the stick stays upright and its tip on the ground
+          let hl = l; // the hand's own angle: the cane hangs from the hand
+          if (old && side > 0) {
+            if (sit < 0.5) { u = 0.12 + 0.1 * amp * Math.sin(ph); l = u - bend * 0.9; hl = l; } // walking: the stick stays upright and its tip on the ground
+            else { u = 0.35; l = 1.15; hl = Math.PI - 0.12; } // sitting: the forearm on his knee, the cane held upright beside him
+          }
           const sx = side * D.shX, ey = shY - D.a1 * Math.cos(u), ez = shZ + D.a1 * Math.sin(u);
           const sd = k ? '-' : '+';
           L(SG['armU' + sd], sx, shY, shZ, -u, 0, side * 0.03);
           L(SG['armL' + sd], sx, ey, ez, -l, 0, side * 0.02);
-          L(SG['hand' + sd], sx, ey - D.a2 * Math.cos(l), ez + D.a2 * Math.sin(l), -l, 0, 0);
+          L(SG['hand' + sd], sx, ey - D.a2 * Math.cos(l), ez + D.a2 * Math.sin(l), -hl, 0, 0);
         });
         const look = Math.sin(t * 0.5 + a.seed * 9) * 0.35 * (a.speed < 0.2 ? 1 : 0.15);
         const nY = hipY + D.neckDY * Math.cos(bend), nZ = D.neckDY * Math.sin(bend), hb = bend * 0.6;

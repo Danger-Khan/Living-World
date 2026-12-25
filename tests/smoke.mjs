@@ -182,6 +182,19 @@ if (ready) {
       P.forEach((a, i) => Object.assign(a, keep[i]));
       return { month: E.month, realMonth, sinceRise: E.sinceRise, frog: B.BEHAVIOUR.indian_bullfrog.LABELS?.bugs, wetDoors, n: P.length, men, tired };
     });
+    { // children, old men and old women follow their own files (child.js, elder_male.js, elder_female.js)
+      const dd = await page.evaluate(async () => {
+        const app = window.__app, C = app.creatures, E = C.E || C.env(app), B = await import(new URL('js/behaviours/index.js', location.href).href);
+        const P = C.species.human.agents, at = (h, fri = false) => ({ ...E, h, friday: fri, day: h > 6 && h < 18, sinceSet: h - 18, rain: 0, temp: 22 });
+        const share = (list, h, want, fri) => { let n = 0; for (const a of list) { const keep = a.state; const [st] = B.methods.decide.call(C, C.species.human, a, at(h, fri)); if (want.includes(st)) n++; a.state = keep; } return list.length ? n / list.length : 0; };
+        const kids = P.filter((a) => a.child), om = P.filter((a) => a.elder && !a.female), ow = P.filter((a) => a.elder && a.female);
+        return { kids: kids.length, om: om.length, ow: ow.length, school: share(kids, 10, ['school']), play: share(kids, 16.5, ['play', 'sit', 'walk']), friSchool: share(kids, 10, ['school'], true),
+          omOut: share(om, 9, ['sit', 'walk']), omHome: share(om, 19.5, ['home', 'pray']), owDoor: share(ow, 9.5, ['sit', 'visit']), owHome: share(ow, 13, ['home']) };
+      });
+      check('children go to school on weekdays and play in the afternoon; old men sit out in the morning and are home early; old women keep to the house and their door',
+        dd.kids > 0 && dd.om > 0 && dd.ow > 0 && dd.school === 1 && dd.friSchool === 0 && dd.play > 0.8 && dd.omOut > 0.5 && dd.omHome === 1 && dd.owDoor > 0.3 && dd.owHome === 1,
+        `${dd.kids} children: ${Math.round(dd.school * 100)}% at school at 10:00 (Friday ${Math.round(dd.friSchool * 100)}%), ${Math.round(dd.play * 100)}% out at 16:30; ${dd.om} old men: ${Math.round(dd.omOut * 100)}% out at 9:00, ${Math.round(dd.omHome * 100)}% in at 19:30; ${dd.ow} old women: ${Math.round(dd.owDoor * 100)}% at the door at 9:30, ${Math.round(dd.owHome * 100)}% in at 13:00`);
+    }
     check('creatures read the calendar month (1 = January) and time since sunrise', bh.month === bh.realMonth && Number.isFinite(bh.sinceRise), `month ${bh.month}, calendar ${bh.realMonth}, ${bh.sinceRise?.toFixed(1)} h since sunrise`);
     check('everyone goes home to a door on dry land', bh.wetDoors === 0, `${bh.n - bh.wetDoors} of ${bh.n}`);
     check('men are not worn out by the afternoon', bh.tired < bh.men * 0.5, `${bh.tired} of ${bh.men} tired at 16:00 on a mild dry day`);

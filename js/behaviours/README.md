@@ -10,7 +10,10 @@ Under it is one `decide` function (for birds, `fly`) that uses those numbers.
 |---|---|---|
 | `human_male.js` | men | daily routine by role: sleep, prayer, work, school, market, beach |
 | `human_female.js` | women | the same routine, in its own file so the two can differ |
-| `human_common.js` | both | homes, pavements, where people go for each state, the sleep check |
+| `child.js` | boys and girls | school on weekdays, home for lunch, play outside in the afternoon and on Friday, early to bed |
+| `elder_male.js` | old men | retired: up early, prayers, the morning sat in a circle with other old men, a rest after lunch, home early |
+| `elder_female.js` | old women | retired: a quiet day at home, sitting out at her door with the neighbours, visits next door, home early |
+| `human_common.js` | everyone | homes, pavements, where people go for each state, the sleep check |
 | `cattle.js` | cattle | graze, lie, stand; calves suckle at set hours |
 | `buffalo.js` | water buffalo | graze morning and evening, wallow in the river in the heat |
 | `sheep.js` | sheep | graze, lie, run from people who come close |

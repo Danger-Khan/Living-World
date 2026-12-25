@@ -81,6 +81,21 @@ function humanTargetRaw(S, a, st) {
     return [m[0] + jitter(r, spread), m[1] + 9 + r() * 4];
   }
 
+  // children (child.js): the nearest school, a play spot shared by the children of the same few streets
+  if (a.child) {
+    if (st === 'school') { const s = nearestSchool.call(this, home); return [s[0] + jitter(r, 14), s[1] + jitter(r, 8)]; }
+    if (st === 'play' || st === 'sit') { const c = a.playSpot || (a.playSpot = [Math.round(home[0] / 40) * 40 + 7, Math.round(home[1] / 40) * 40 + 7]); return [c[0] + jitter(r, 14), c[1] + jitter(r, 14)]; }
+    return [home[0] + jitter(r, 20), home[1] + jitter(r, 20)];
+  }
+  // old men (elder_male.js) sit in a circle near the mosque or the market, facing in to talk;
+  // old women (elder_female.js) sit at their own door or walk to a neighbour's
+  if (a.elder) {
+    if (st === 'sit' && !a.female) { const c = eldersCircle.call(this, home), ang = a.seed * Math.PI * 2; a.faceTo = c; return [c[0] + Math.sin(ang) * 2.4, c[1] + Math.cos(ang) * 2.4]; }
+    a.faceTo = null;
+    if (st === 'sit') return [home[0] + jitter(r, 3), home[1] + jitter(r, 3)];
+    if (st === 'visit' && agents) { const near = agents.filter((o) => o !== a && o.home && Math.hypot(o.home[0] - home[0], o.home[1] - home[1]) < 90); if (near.length) { const o = pick(r, near); return [o.home[0] + jitter(r, 2), o.home[1] + jitter(r, 2)]; } }
+    return [home[0] + jitter(r, 16), home[1] + jitter(r, 16)];
+  }
   // a cart seller stands behind his cart; on a break he sits close by
   if (a.role === 'vendor' && a.cart) {
     if (st === 'vend') return a.cart.stand.slice();
@@ -159,6 +174,21 @@ function humanTargetRaw(S, a, st) {
   }
 
   return this.sidewalk();
+}
+
+// the school nearest a home: the city's schools and the school campus on the new land
+function nearestSchool(home) {
+  const list = [...(this.ctx?.city?.places?.schools || []), [NEWSITES.campus.x, NEWSITES.campus.z + NEWSITES.campus.hd + 4]];
+  let best = list[0], bd = Infinity; for (const s of list) { const d = Math.hypot(s[0] - home[0], s[1] - home[1]); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+// where the old men of a neighbourhood sit together: beside the nearest mosque or market
+function eldersCircle(home) {
+  const list = [], vm = this.ctx?.village?.mosque; if (vm) list.push([vm[0] - 10, vm[1] + 12]);
+  list.push([CITY.x0 + CITY.cell * 2.5 - 10, CITY.z0 + CITY.cell * 1.5 + 22]);
+  for (const m of this.ctx?.city?.places?.markets || []) { const x = m.x ?? m[0], z = m.z ?? m[1]; if (Number.isFinite(x) && Number.isFinite(z)) list.push([x + 6, z + 6]); }
+  let best = list[0], bd = Infinity; for (const c of list) { const d = Math.hypot(c[0] - home[0], c[1] - home[1]); if (d < bd) { bd = d; best = c; } }
+  return best;
 }
 
 // is anyone within d metres? stops at the first one found (a yes or no needs no full count)
