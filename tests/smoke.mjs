@@ -502,6 +502,23 @@ if (ready) {
       ps ? `${ps.before} waiting, ${ps.during} left after the train has stood 24 s, ${ps.off} got off; ${ps.shownBefore} on ${ps.stations} platforms` : 'no passengers');
   }
   check('no real place names in the view', !/Peshawar|Jhagra|Gwadar|Kalam|Kumrat|Cholistan|Gilgit|Qissa/i.test(s.labels), '');
+  { // every grown man has a job and a workplace (js/behaviours/jobs/); on a weekday morning they get there and work
+    const jb = await page.evaluate(async () => {
+      const app = window.__app, Cr = app.creatures, H = Cr.species.human.agents, keep = app.state.timeMode, kd = app.state.doy;
+      const men = H.filter((a) => !a.female && !a.child && !a.elder), withJob = men.filter((a) => a.job), kinds = {};
+      for (const a of withJob) kinds[a.job] = (kinds[a.job] || 0) + 1;
+      app.state.timeMode = 'custom'; app.state.doy = 300; app.state.hour = 10.5; // a Tuesday morning
+      for (let t = 0; t < 60 && !(app.hour > 10.3 && app.hour < 10.7); t++) await new Promise((r) => setTimeout(r, 500));
+      for (let i = 0; i < 12000; i++) Cr.update(0.1, app); // twenty minutes
+      const duty = withJob.filter((a) => a.onDuty && a.work && a.hidden < 0.5);
+      const there = duty.filter((a) => Math.hypot(a.x - a.work[0], a.z - a.work[1]) < 35);
+      const far = duty.filter((a) => Math.hypot(a.x - a.work[0], a.z - a.work[1]) >= 35).slice(0, 3).map((a) => `${a.job} ${Math.hypot(a.x - a.work[0], a.z - a.work[1]).toFixed(0)} m`).join('; ');
+      app.state.timeMode = keep; app.state.doy = kd;
+      return { men: men.length, jobs: withJob.length, kinds: Object.keys(kinds).length, list: JSON.stringify(kinds), duty: duty.length, there: there.length, far };
+    });
+    check('every grown man has a job (each in its own file) and gets to his workplace on a weekday morning', jb.jobs === jb.men && jb.kinds >= 15 && jb.duty > 30 && jb.there >= jb.duty * 0.85,
+      `${jb.jobs} of ${jb.men} men, ${jb.kinds} kinds of work; ${jb.there} of ${jb.duty} on duty at 10:30 are at their workplace${jb.far ? ' (still on the way: ' + jb.far + ')' : ''}; ${jb.list}`);
+  }
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));
   check('renders frames', fps > 0.2, `${fps.toFixed(1)} fps here (headless, software GPU)`);

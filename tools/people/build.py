@@ -1,7 +1,7 @@
 import sys, json, struct; sys.path.insert(0,'/tmp/people'); from lib import load; from comps import comps
 import numpy as np
 K=0.875
-SEG={'torso':0,'legU+':1,'legU-':2,'legL+':3,'legL-':4,'armU+':5,'armU-':6,'armL+':7,'armL-':8,'hand+':9,'hand-':10,'head':11,'cap':12,'beard':13,'veil':14}
+SEG={'torso':0,'legU+':1,'legU-':2,'legL+':3,'legL-':4,'armU+':5,'armU-':6,'armL+':7,'armL-':8,'hand+':9,'hand-':10,'head':11,'cap':12,'beard':13,'veil':14,'lap':15,'hardhat':16,'peak':17}
 CLS={'Skin':0,'Shirt':1,'Trousers':2,'Hair':3,'Shoes':4,'Eyes':5,'Cane':6,'cap':7,'veil':8,'vest':9}
 def lum(C): return C@np.array([0.2126,0.7152,0.0722])
 def build(n, extras):
@@ -65,6 +65,7 @@ def build(n, extras):
     for sd,sg in (('+',1),('-',-1)):
         piv['legU'+sd]=np.array([sg*hipX,hipY,0]); piv['legL'+sd]=np.array([sg*hipX,kneeY,0])
         piv['armU'+sd]=np.array([sg*shX,shY,0]); piv['armL'+sd]=np.array([sg*shX,elbowY,0]); piv['hand'+sd]=np.array([sg*shX,wristY,0])
+    female=n in ('woman','girl','old_woman')
     for p in pieces:
         part=p['part']
         for t in p['T']:
@@ -73,8 +74,25 @@ def build(n, extras):
             if part in ('Hair','Eyes') or (part=='Skin' and c[1]>neckY): addtri((pts-piv['head'])*K,nn,sh,SEG['head'],cls); continue
             if part in ('Shirt','Skin') and abs(c[0])>armX and hipY-0.3<c[1]<neckY+0.08: cut(pts,nn,sh,[elbowY,wristY],['armU'+sd,'armL'+sd,'hand'+sd],cls,piv); continue
             if part=='Shirt': cls=CLS['vest']
+            if female and part=='Trousers':   # her long kameez (or a girl's frock): the kameez colour, split at the hips to move with each thigh
+                cls=CLS['vest']
+                if c[1]<hipY+0.15 and abs(c[0])>0.005: cut(pts,nn,sh,[hipY],['torso','legU'+sd],cls,piv); continue
+                addtri((pts-piv['torso'])*K,nn,sh,SEG['torso'],cls); continue
+            if female and part=='Skin' and c[1]<hipY:  # bare legs become a baggy shalwar down to the ankles
+                ax=(1 if sd=='+' else -1)*hipX; pts=pts.copy(); pts[:,0]=ax+(pts[:,0]-ax)*1.6; pts[:,2]=pts[:,2]*1.6
+                cut(pts,nn,sh,[hipY,kneeY],['torso','legU'+sd,'legL'+sd],CLS['Trousers'],piv); continue
             if part in legParts and c[1]<hipY+0.15 and abs(c[0])>0.005: cut(pts,nn,sh,[hipY,kneeY],['torso','legU'+sd,'legL'+sd],cls,piv); continue
             addtri((pts-piv['torso'])*K,nn,sh,SEG['torso'],cls)
+    def box(x0,x1,y0,y1,z0,z1,seg,cls,piv0=None):
+        P8=np.array([[x,y,z] for x in (x0,x1) for y in (y0,y1) for z in (z0,z1)])
+        if piv0 is not None: P8=P8-piv0
+        for f,nrm in (((0,1,3,2),(-1,0,0)),((4,6,7,5),(1,0,0)),((0,4,5,1),(0,-1,0)),((2,3,7,6),(0,1,0)),((0,2,6,4),(0,0,-1)),((1,5,7,3),(0,0,1))):
+            for tri in ((f[0],f[1],f[2]),(f[0],f[2],f[3])):
+                addtri(P8[list(tri)]*K,np.array([nrm]*3,float),np.ones(3),SEG[seg],cls)
+    if female:  # 'lap': shown only while she sits, the kameez lying closed over her lap and falling over the knees
+        l1m=hipY-kneeY; w=hipX+0.09
+        box(-w,w,0.03,0.09,-0.04,l1m+0.07,'lap',CLS['vest'])
+        box(-w,w,-0.28,0.09,l1m+0.06,l1m+0.1,'lap',CLS['vest'])
     # head bounds for the cap, beard and veil
     hair=[p for p in ref if p['part']=='Hair']; hs=[p for p in ref if p['part']=='Skin' and p['y0']>neckY-0.05 and abs(p['cx'])<0.05 and p['y1']-p['y0']>0.15]
     top=max(p['y1'] for p in hair); hw=max(max(abs(p['x0']),abs(p['x1'])) for p in hs); face=hs[0]; hairW=max(max(-p['x0'],p['x1']) for p in hair)
@@ -95,10 +113,14 @@ def build(n, extras):
     zc=(hz0+hz1)/2; rz=(hz1-hz0)/2/hw
     if 'cap' in extras: lathe([(hairW*0.98,top-0.07),(hairW*1.08,top-0.05),(hairW*1.05,top+0.005),(hairW*0.8,top+0.03),(0.001,top+0.035)],'cap','cap',12,zc,rz)
     if 'beard' in extras: lathe([(hw*0.55,chin+0.07),(hw*0.85,chin+0.05),(hw*0.7,chin),(hw*0.3,chin-0.03),(0.001,chin-0.035)],'beard',CLS['Hair'],10,zc+0.02,rz)
+    if 'hardhat' in extras: lathe([(hairW*1.28,top-0.075),(hairW*1.3,top-0.06),(hairW*1.08,top-0.055),(hairW*1.04,top+0.0),(hairW*0.78,top+0.06),(0.001,top+0.08)],'hardhat','cap',12,zc,rz)  # a builder's hard hat
+    if 'peak' in extras:  # a peaked cap (police, army): crown, band and a visor at the front
+        lathe([(hairW*1.0,top-0.07),(hairW*1.03,top+0.0),(hairW*1.12,top+0.035),(0.001,top+0.045)],'peak','cap',12,zc,rz)
+        box(-hairW*0.78,hairW*0.78,top-0.06,top-0.045,hz1-0.02,hz1+0.07,'peak',CLS['cap'],piv['head'])
     if 'veil' in extras: lathe([(0.001,top+0.03),(hairW*0.85,top+0.012),(hairW*1.1,top-0.08),(hairW*1.12,chin+0.03),(max(hairW*0.85,armX*0.8),neckY-0.02),(armX*1.05,neckY-0.12),(armX*1.12,neckY-0.32)],'veil','veil',12,zc-0.02,rz*1.1,openAbove=chin+0.03)
     dims=dict(hipX=hipX*K,hipY=hipY*K,l1=(hipY-kneeY)*K,l2=kneeY*K,shX=shX*K,shDY=(shY-hipY)*K,a1=(shY-elbowY)*K,a2=(elbowY-wristY)*K,neckDY=(neckY-hipY)*K,top=top*K)
     return np.array(V,np.float32),np.array(Nn,np.float32),np.array(Sh,np.float32),np.array(Sg,np.float32),np.array(Cl,np.float32),np.array(I,np.uint32),dims
-EXTRA={'man':['cap','beard'],'woman':['veil'],'girl':['veil'],'boy':['cap'],'old_man':['cap','beard'],'old_woman':['veil']}
+EXTRA={'man':['cap','beard','hardhat','peak'],'woman':['veil'],'girl':['veil'],'boy':['cap'],'old_man':['cap','beard'],'old_woman':['veil']}
 if __name__=='__main__':
     out=bytearray(); meta={'segments':SEG,'classes':CLS,'scale':K,'variants':{}}
     for n in ['man','woman','boy','girl','old_man','old_woman']:

@@ -14,6 +14,8 @@ Under it is one `decide` function (for birds, `fly`) that uses those numbers.
 | `elder_male.js` | old men | retired: up early, prayers, the morning sat in a circle with other old men, a rest after lunch, home early |
 | `elder_female.js` | old women | retired: a quiet day at home, sitting out at her door with the neighbours, visits next door, home early |
 | `campus_bus.js` | school campus bus | two rounds each morning and afternoon between the city stop and the campus gate, parked otherwise, none on Friday |
+| `jobs/common.js` | grown men | the working day: asleep, the walk to work, work, lunch, home; who gets which job and where |
+| `jobs/*.js` | each kind of work | its hours, its clothes and its workplace: office worker, police officer, cleaner, airport worker, stall worker, shop worker, farm worker, army, boat worker, construction, factory, truck driver, loader, teacher, doctor or nurse, student, professor, taxi driver |
 | `human_common.js` | everyone | homes, pavements, where people go for each state, the sleep check |
 | `cattle.js` | cattle | graze, lie, stand; calves suckle at set hours |
 | `buffalo.js` | water buffalo | graze morning and evening, wallow in the river in the heat |

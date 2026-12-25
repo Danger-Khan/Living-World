@@ -12,6 +12,7 @@ import { buildNewLand } from './newland.js';
 import { buildFoodCarts } from './foodcarts.js';
 import { loadPeople } from './people.js';
 import { buildCampusBus } from './campusbus.js';
+import { buildOffices } from './offices.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -138,9 +139,10 @@ const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.collider
 // the new land north-east of the city: its roads join the others, so traffic drives out there too
 const foodCarts = buildFoodCarts(W, city, village); scene.add(foodCarts.group); app.foodCarts = foodCarts; // Imaad's food carts on city corners and in the village bazaar
 const newland = buildNewLand(W, app); scene.add(newland.group); app.newland = newland; (app.outerRoads || (app.outerRoads = [])).push(...newland.roads);
+const offices = buildOffices(W); scene.add(offices.group); app.offices = offices; // small offices on the new land (js/offices.js)
 const campusBus = buildCampusBus(W); scene.add(campusBus.mesh); app.campusBus = campusBus; // the school campus bus (js/campusbus.js)
 // trees stay off the roads between the city and the village too
-const roadFoot = [...newland.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
+const roadFoot = [...newland.footprints, ...offices.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
 const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
 { const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
@@ -199,6 +201,7 @@ const collision = buildCollision({ city, village, beach, seafront, signs, vegeta
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 { const n0 = base.colliders.length; base.ready.then(() => { for (const c of base.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the base's models block walkers once they load
+for (const c of offices.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); // the small offices
 newland.ready.then(() => { for (const c of newland.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); // the new land's buildings block walkers and the drone
 for (const c of airport.colliders) collision.addBox(c[0], c[1], c[2], c[3], c[4]); { const n0 = airport.colliders.length; airport.ready.then(() => { for (const c of airport.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the airfield's fence and buildings
 // instanced grass and crops round the camera

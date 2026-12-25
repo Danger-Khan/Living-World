@@ -4,6 +4,7 @@
 // These functions run as methods of the Creatures class (js/creatures.js), so `this` is the creature system.
 import { CITY, NEWSITES } from '../world.js';
 import { pick } from './shared/util.js';
+import { jobTarget } from './jobs/common.js';
 
 function jitter(r, spread) {
   return (r() - 0.5) * spread;
@@ -67,6 +68,7 @@ function humanTargetRaw(S, a, st) {
   const rainy = env.rain > 0.55;
 
   if (st === 'home') return doorFor.call(this, a); // in at a door, not out in the open
+  if (a.onDuty && a.job) return jobTarget(this, a, st); // at work: his workplace (jobs/)
 
   if (st === 'pray') {
     const villageMosque = this.ctx?.village?.mosque;
@@ -175,11 +177,21 @@ function humanTargetRaw(S, a, st) {
   return this.sidewalk();
 }
 
-// the school nearest a home: the city's schools and the school campus on the new land
-function nearestSchool(home) {
+// can someone walk straight from p to q without wading through the sea or a river? (sampled every 4 m)
+export function reachable(p, q) {
+  const W = this.W; if (!W) return true;
+  const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / 4));
+  for (let k = 0; k <= n; k++) { const x = p[0] + (q[0] - p[0]) * k / n, z = p[1] + (q[1] - p[1]) * k / n; if (W.h(x, z) < 0.35) return false; const ri = W.riverInfo?.(x, z); if (ri && ri.d < ri.width * 0.5 + 1) return false; }
+  return true;
+}
+// the school nearest a home that a child can walk to; a village child who has none studies at the village mosque
+export function nearestSchool(home) {
+  const vm = this.ctx?.village?.mosque;
   const list = [...(this.ctx?.city?.places?.schools || []), [NEWSITES.campus.x, NEWSITES.campus.z + NEWSITES.campus.hd + 4]];
-  let best = list[0], bd = Infinity; for (const s of list) { const d = Math.hypot(s[0] - home[0], s[1] - home[1]); if (d < bd) { bd = d; best = s; } }
-  return best;
+  let best = null, bd = Infinity; for (const s of list) { const d = Math.hypot(s[0] - home[0], s[1] - home[1]); if (d < bd && reachable.call(this, home, s)) { bd = d; best = s; } }
+  if (best) return best;
+  const m = vm ? [vm[0] + 8, vm[1] + 10] : null;
+  return m && reachable.call(this, home, m) ? m : [home[0] + 6, home[1] + 6]; // or lessons close to home
 }
 // where the old men of a neighbourhood sit together: beside the nearest mosque or market
 export function eldersCircle(home) {

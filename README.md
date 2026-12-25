@@ -13,8 +13,7 @@ A real-time 3D world that runs in the browser. One procedural landscape holds a 
 It is a static site with no build step. Serve the folder with any web server:
 
 ```bash
-git clone https://github.com/Danger-Khan/Living-World.git
-cd Living-World
+cd experiments/2026-12-23-shader-world
 python -m http.server 8000
 # open http://localhost:8000/
 ```
@@ -280,6 +279,12 @@ A yellow school bus (`js/campusbus.js`, timetable in `js/behaviours/campus_bus.j
 ## Somewhere to sit
 
 Each old man has a moorha, a round reed stool, in his neighbourhood's circle by the mosque or the market, facing in; each old woman has one by her door, her back to the house, looking out at the lane. When they sit, they sit on it, and the old men's canes stand on the ground in front of them, leaning in to the hand. Everyone else who sits down sits on the ground with their legs out in front. The long kameez of the women and girls is now split at the hips and moves with each leg, like a wide shalwar, so it no longer hangs through a stool.
+
+## Every man has a job
+
+Every grown man now has one fixed job and one workplace (`js/behaviours/jobs/`, one file for each kind of work, with its hours, its clothes and its place, and `common.js` for the day they share). Each morning he sets off half an hour before work, walks there, is seen working (bent to the work, or standing on duty), has lunch nearby, and walks home after; on his day off (Friday for most) and after work he keeps the routine of his part of town. The jobs are office worker, police officer, street cleaner, airport ground crew, food cart seller, shop worker, farm worker, soldier, boat worker, builder, factory hand, truck driver, loader, teacher, doctor or nurse, student, professor and taxi driver. Each takes the nearest workplace of his kind that he can walk to without crossing the sea or a river; soldiers live in the barracks of the desert base. A man who makes no headway for two minutes (a long wall, the river in the way) takes a rickshaw: he is out of sight for the ride and gets down at his workplace. Clothes go with the job: a black shirt, khaki trousers and peaked cap for the police, olive green and a cap for soldiers, a hard hat and an orange hi-vis vest for builders, an orange overall for street cleaners, a hi-vis vest for the airport crew and loaders, a blue overall for factory hands, a white coat at the hospital, and a waistcoat for teachers and professors. Two new small two-storey offices stand beside the new land's north road (`js/offices.js`), with the city's offices as the others' workplaces. Tapping a person shows his job while he is on duty. Village children with no school they can walk to have their lessons at the village mosque or near home. Women, children and old people keep their own routines.
+
+Women's dress: the long kameez is the colour of the top, split at the hips so it moves with each leg, a baggy shalwar now reaches the ankles, and when a woman or girl sits the kameez lies closed over her lap and falls over her knees.
 
 ## Calmer, painted water
 

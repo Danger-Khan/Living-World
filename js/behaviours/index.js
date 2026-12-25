@@ -6,6 +6,7 @@ import * as humanFemale from './human_female.js';
 import * as child from './child.js';
 import * as elderMale from './elder_male.js';
 import * as elderFemale from './elder_female.js';
+import * as jobs from './jobs/common.js';
 import * as cattle from './cattle.js';
 import * as buffalo from './buffalo.js';
 import * as sheep from './sheep.js';
@@ -30,7 +31,7 @@ export const BEHAVIOUR = {
   indian_bullfrog: bullfrog, asian_common_toad: toad,
 };
 // children and old people have their own files; everyone else goes by man or woman
-const humanFile = (a) => (a.child ? child : a.elder ? (a.female ? elderFemale : elderMale) : a.female ? humanFemale : humanMale);
+const humanFile = (a) => (a.job ? jobs : a.child ? child : a.elder ? (a.female ? elderFemale : elderMale) : a.female ? humanFemale : humanMale);
 export const settingsFor = (S, a) => (S.id === 'human' ? humanFile(a) : BEHAVIOUR[S.id])?.SETTINGS || {};
 export const sleepTimes = (a, r) => humanFile(a).sleepTimes(a, r);
 

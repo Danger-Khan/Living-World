@@ -9,6 +9,7 @@ import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
 import { methods as behaviourMethods, sleepTimes, BEHAVIOUR } from './behaviours/index.js';
 import { eldersCircle, doorFor } from './behaviours/human_common.js';
+import { assignJob } from './behaviours/jobs/common.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -223,6 +224,7 @@ export class Creatures {
         a.shoeCol = pick(r, [0x1a1410, 0x3a2414, 0x101010, 0x5a4030]);
         sleepTimes(a, r); // bedtime and waking time, from human_male.js or human_female.js
         p = this.homeFor(a); a.home = p.slice();
+        if (assignJob.call(this, a)) p = a.home.slice(); // every grown man has one job and one workplace he can walk to (js/behaviours/jobs/); soldiers live at the base
         { const bz = this.ctx.village?.bazaar; if (a.role === 'villager' && bz?.spots?.length && r() < 0.5) { const q = pick(r, bz.spots); p = [q[0] + (r() - 0.5) * 2, q[1] + (r() - 0.5) * 2]; } } // some start the day out in the bazaar
         break;
       }
@@ -380,6 +382,7 @@ export class Creatures {
         });
         const twist = Math.sin(ph) * 0.06 * amp;
         L(SG.torso, 0, hipY, 0, bend, twist, 0);
+        if (SG.lap != null) L(SG.lap, 0, hipY, 0, bend, twist, 0, sit > 0.5); // her kameez over her lap and knees while she sits
         const shY = hipY + D.shDY * Math.cos(bend), shZ = D.shDY * Math.sin(bend);
         [[1, Math.PI], [-1, 0]].forEach(([side, off], k) => {
           let u = 0.36 * amp * Math.sin(ph + off) * (1 - old * 0.6) + bend * 0.9 + (work && side > 0 ? Math.sin(t * 2 + a.seed * 9) * 0.5 : 0) + sit * 0.5;
@@ -401,7 +404,9 @@ export class Creatures {
         const look = Math.sin(t * 0.5 + a.seed * 9) * 0.35 * (a.speed < 0.2 ? 1 : 0.15);
         const nY = hipY + D.neckDY * Math.cos(bend), nZ = D.neckDY * Math.sin(bend), hb = bend * 0.6;
         L(SG.head, 0, nY, nZ, hb, look, 0);
-        L(SG.cap, 0, nY, nZ, hb, look, 0, !!a.hat && !a.female);
+        L(SG.cap, 0, nY, nZ, hb, look, 0, !!a.hat && !a.female && !a.hatKind);
+        if (SG.hardhat != null) L(SG.hardhat, 0, nY, nZ, hb, look, 0, a.hatKind === 'hard');
+        if (SG.peak != null) L(SG.peak, 0, nY, nZ, hb, look, 0, a.hatKind === 'peak');
         L(SG.beard, 0, nY, nZ, hb, look, 0, !!a.beard);
         L(SG.veil, 0, nY, nZ, hb, look * 0.5, 0, !!a.veil);
       });
@@ -537,7 +542,7 @@ export class Creatures {
   agentsOf(id) { return this.species[id]?.agents || []; }
   describe(a) {
     const S = this.species[a.id], d = S.data;
-    return { name: d?.common_name || a.id, sci: d?.scientific_name || '', state: BEHAVIOUR[a.id]?.LABELS?.[a.state] || STATE_TEXT[a.state] || a.state, source: d?.sources?.[0] || '' };
+    return { name: d?.common_name || a.id, sci: d?.scientific_name || '', state: (a.job && a.onDuty ? a.job.replace('_', ' ') + ', ' : '') + (BEHAVIOUR[a.id]?.LABELS?.[a.state] || STATE_TEXT[a.state] || a.state), source: d?.sources?.[0] || '' };
   }
 }
 export { SPECIES };

@@ -22,7 +22,7 @@ export function updateGround(S, a, dt, bdt, E) {
     a.micro = rnd(r, 3, 20) * a.bout;
     if (['graze', 'browse', 'shop', 'work'].includes(st)) { const ang = a.yaw + (r() - 0.5) * 1.6; a.tx = a.x + Math.sin(ang) * rnd(r, 1, 5); a.tz = a.z + Math.cos(ang) * rnd(r, 1, 5); if (st === 'shop' && r() < 0.5) { const t = this.targetFor(S, a, st); a.tx = t[0]; a.tz = t[1]; } }
     if (a.leader && ['graze', 'walk'].includes(st)) { const L = a.leader; const d = Math.hypot(L.x - a.x, L.z - a.z); if (d > (settingsFor(S, a).KEEP_NEAR_LEADER_M ?? 14)) { a.tx = L.x + (r() - 0.5) * 6; a.tz = L.z + (r() - 0.5) * 6; } }
-    if (id === 'human' && st === 'commute' && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.freeTarget(a, this.sidewalk()); a.tx = t[0]; a.tz = t[1]; }
+    if (id === 'human' && st === 'commute' && !a.onDuty && a.tx != null && Math.hypot(a.tx - a.x, a.tz - a.z) < 2) { const t = this.freeTarget(a, this.sidewalk()); a.tx = t[0]; a.tz = t[1]; }
   }
   // movement speed per state, from the walking/running speeds in behaviour.json
   const sp = S.data?.speeds || {};
@@ -35,6 +35,7 @@ export function updateGround(S, a, dt, bdt, E) {
   else if (st === 'wallow') v = walk * 0.4;
   if (st === 'rut') v = 0;
   let dx = (a.tx ?? a.x) - a.x, dz = (a.tz ?? a.z) - a.z, d = Math.hypot(dx, dz);
+  if (isH && a.onDuty && d > 6) v = walk; // on his way to work he walks, whatever he will do when he gets there
   const arrive = d < 0.6;
   if (arrive) v = 0;
   if (v > 0) {
@@ -87,8 +88,18 @@ export function updateGround(S, a, dt, bdt, E) {
   if (!isH) { const fwd = 0.6 * (S.def.L || 1) * a.size; const hf = W.h(a.x + Math.sin(a.yaw) * fwd, a.z + Math.cos(a.yaw) * fwd), hb = W.h(a.x - Math.sin(a.yaw) * fwd, a.z - Math.cos(a.yaw) * fwd);
     a.pitch += (-Math.atan2(hf - hb, 2 * fwd) * (1 - a.wallow) - a.pitch) * Math.min(1, dt * 3); }
   a.y = st === 'wallow' && a.wallow > 0.01 ? Math.max(ground, (a.waterY ?? ground) - (S.def.H + S.def.leg) * a.size * 0.82 * a.wallow) : ground;
+  // a man on his way to work who has made no headway for two minutes (a wall, the river between) takes a
+  // rickshaw: he is out of sight for the ride, which goes straight to his workplace, and gets down there
+  if (isH && a.onDuty && a.work) {
+    const wx = a.work[0] - a.x, wz = a.work[1] - a.z, dw = Math.hypot(wx, wz);
+    if (a.ride) {
+      if (a.hidden > 0.9) { const step = Math.min(dw, 7 * dt); a.x += wx / (dw || 1) * step; a.z += wz / (dw || 1) * step; a.y = W.h(a.x, a.z); }
+      if (dw < 3) { const q = this.freeTarget(a, a.work); a.x = q[0]; a.z = q[1]; a.y = W.h(a.x, a.z); a.ride = false; a.tx = a.x; a.tz = a.z; }
+    } else if (dw > 35) { if (a.bestW == null || dw < a.bestW - 5) { a.bestW = dw; a.stuckT = 0; } else if ((a.stuckT = (a.stuckT || 0) + dt) > 120) { a.ride = true; a.bestW = null; a.stuckT = 0; } }
+    else { a.bestW = null; a.stuckT = 0; }
+  } else if (a.ride) a.ride = false;
   // people go indoors at night and come out again
-  const hideTarget = isH && st === 'home' && d < 1.5 ? 1 : 0;
+  const hideTarget = isH && ((st === 'home' && d < 1.5) || a.ride) ? 1 : 0;
   a.hidden += (hideTarget - a.hidden) * Math.min(1, dt * 1.5);
   a.rut = st === 'rut' ? Math.sin(this.app.G.uTime.value * 2.2 + a.seed * 10) : 0;
 }

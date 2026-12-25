@@ -340,7 +340,7 @@ export function buildCity(W, Q, seed, app, opt = {}) {
       case 'gas': gasStation(cx, cz); break;
       case 'school': school(cx, cz); places.schools.push([cx, cz]); break;
       case 'university': university(cx, cz); places.schools.push([cx, cz]); break;
-      case 'construction': construction(cx, cz); break;
+      case 'construction': construction(cx, cz); places.construction = [cx, cz]; break;
       case 'mosque': mosque(cx, cz); break;
       case 'market': places.markets.push(market(cx, cz, false)); label('Bazaar', cx, G0 + 10, cz, 'market'); break;
       case 'food': places.markets.push(market(cx, cz, true)); label('Food stalls', cx, G0 + 10, cz, 'market'); break;
@@ -688,5 +688,6 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     }
     polT += dt;
   }
+  places.civic = civicSites; // fire, police and fuel stations, schools: where their staff work
   return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane'), trolleys: anim.filter((a) => a.t === 'trolley') };
 }
