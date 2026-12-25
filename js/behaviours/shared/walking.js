@@ -69,7 +69,10 @@ export function updateGround(S, a, dt, bdt, E) {
   }
   // a person standing still with a wall right in front turns round, so nobody stands with their face to a wall
   // a cart seller at his place turns to face over the counter
-  if (st === 'sit' && arrive && a.faceTo) { const want = Math.atan2(a.faceTo[0] - a.x, a.faceTo[1] - a.z), dy = ((want - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; a.yaw += clamp(dy, -2 * dt, 2 * dt); } // the old men's circle faces in
+  if (st === 'sit' && a.seat && Math.hypot(a.seat[0] - a.x, a.seat[1] - a.z) < 1.2) { // onto the stool, facing the way it is set (the old men's circle faces in)
+    const k = Math.min(1, dt * 2); a.x += (a.seat[0] - a.x) * k; a.z += (a.seat[1] - a.z) * k;
+    const dy = ((a.seat[2] - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; a.yaw += clamp(dy, -2 * dt, 2 * dt);
+  }
   if (st === 'vend' && arrive && a.cart) { const dy = ((a.cart.ry - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; a.yaw += clamp(dy, -2 * dt, 2 * dt); }
   else if (isH && v === 0 && this.col && !this.col.free(a.x + Math.sin(a.yaw) * 0.7, a.z + Math.cos(a.yaw) * 0.7, 0.15)) a.yaw += Math.PI * Math.min(1, dt * 1.5);
   a.speed += (v - a.speed) * Math.min(1, dt * 4);

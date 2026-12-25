@@ -11,6 +11,7 @@ import { buildAirport } from './airport.js';
 import { buildNewLand } from './newland.js';
 import { buildFoodCarts } from './foodcarts.js';
 import { loadPeople } from './people.js';
+import { buildCampusBus } from './campusbus.js';
 import { buildSky } from './sky.js';
 import { buildWater } from './water.js';
 import { FogShader } from './fog.js';
@@ -137,6 +138,7 @@ const quay = buildQuayWall(W, city.G0); scene.add(quay.group); seafront.collider
 // the new land north-east of the city: its roads join the others, so traffic drives out there too
 const foodCarts = buildFoodCarts(W, city, village); scene.add(foodCarts.group); app.foodCarts = foodCarts; // Imaad's food carts on city corners and in the village bazaar
 const newland = buildNewLand(W, app); scene.add(newland.group); app.newland = newland; (app.outerRoads || (app.outerRoads = [])).push(...newland.roads);
+const campusBus = buildCampusBus(W); scene.add(campusBus.mesh); app.campusBus = campusBus; // the school campus bus (js/campusbus.js)
 // trees stay off the roads between the city and the village too
 const roadFoot = [...newland.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
@@ -471,6 +473,7 @@ function frame() {
   if (app.passengers) app.passengers.update(dt * (app.state.timeMode === "play" ? app.state.speed : 1), app.hour ?? 12, camera.position); // in world time
   if (app.crossings) app.crossings.update(dt, G.uTime.value);
   if (app.fleet) app.fleet.update(dt, app.G.uTime.value, app.hour ?? 12, app.G.uNight.value, app.state.simUtc ?? Date.now()); // the cargo ship's loop runs by the world clock
+  campusBus.update(app.hour ?? 12, new Date((app.state.simUtc ?? Date.now()) + 5 * 3600000).getUTCDay() === 5);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
   app.ui?.update(dt);

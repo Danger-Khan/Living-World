@@ -8,6 +8,7 @@ import { buildPeople, setBone, hideBone, setColour } from './people.js';
 import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
 import { methods as behaviourMethods, sleepTimes, BEHAVIOUR } from './behaviours/index.js';
+import { eldersCircle, doorFor } from './behaviours/human_common.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -280,6 +281,30 @@ export class Creatures {
         if (rig !== 'frog') this.walkers.push(a);
       }
     }
+    this.placeSeats();
+  }
+  // stools: each old man has a moorha (a round reed stool) in his neighbourhood's circle, facing in;
+  // each old woman has one by her door. Others who sit, sit on the ground.
+  placeSeats() {
+    const H = this.species.human; if (!H || !this.col) return;
+    const C = this.col, list = [];
+    for (const a of H.agents) {
+      if (!a.elder) continue;
+      let p, yaw;
+      if (!a.female) { const c = eldersCircle.call(this, a.home), ang = a.seed * Math.PI * 2; p = C.nearestFree(c[0] + Math.sin(ang) * 2.4, c[1] + Math.cos(ang) * 2.4, 0.4, 4); yaw = Math.atan2(c[0] - p[0], c[1] - p[1]); }
+      else { // by her door, her back to the house wall, looking out at the lane
+        const d = doorFor.call(this, a); p = C.nearestFree(d[0] + Math.sin(a.seed * 9.7) * 1.2, d[1] + Math.cos(a.seed * 9.7) * 1.2, 0.4, 4); yaw = a.seed * 9.7; let best = -1;
+        for (let k = 0; k < 12; k++) { const t = k / 12 * Math.PI * 2, sx = Math.sin(t), sz = Math.cos(t), sc = (C.free(p[0] + sx * 1.5, p[1] + sz * 1.5, 0.3) ? 2 : 0) + (C.free(p[0] - sx * 1.2, p[1] - sz * 1.2, 0.3) ? 0 : 1); if (sc > best) { best = sc; yaw = t; } }
+      }
+      a.seat = [p[0], p[1], yaw]; list.push(a.seat);
+    }
+    if (!list.length) return;
+    const prof = [[0.001, 0], [0.2, 0], [0.16, 0.1], [0.12, 0.21], [0.16, 0.32], [0.21, 0.42], [0.2, 0.44], [0.001, 0.44]].map(([x, y]) => new THREE.Vector2(x, y));
+    const g = new THREE.LatheGeometry(prof, 10); g.deleteAttribute('uv');
+    const m = new THREE.InstancedMesh(g, patchStandard(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), {}), list.length);
+    const M = new THREE.Matrix4(), cl = new THREE.Color();
+    list.forEach((q, i) => { M.makeTranslation(q[0], this.W.h(q[0], q[1]), q[1]); m.setMatrixAt(i, M); m.setColorAt(i, cl.setHex(i % 3 ? 0xb08a50 : 0x9a6a3a)); });
+    m.castShadow = m.receiveShadow = true; m.name = 'stools'; m.layers.set(1); this.group.add(m); this.stools = m;
   }
   freeTarget(a, t) { return this.col ? this.col.nearestFree(t[0], t[1], a.id === 'human' ? 1.5 : (a.rad || 0.3), 10) : t; } // people aim for a spot with room round it, not against a wall
   // ---------- update ----------
@@ -345,10 +370,11 @@ export class Creatures {
         const amp = Math.min(1.3, a.speed / 1.2), sit = a.lie, ph = a.phase, old = a.elder ? 1 : 0;
         const work = a.state === 'work' ? Math.min(1, a.head) : 0, pray = a.state === 'pray' && a.speed < 0.2 ? 1 : 0;
         const bend = work * 0.9 + pray * (0.5 + 0.5 * Math.sin(t * 0.4 + a.seed * 3)) * 0.8 + old * 0.12 * (1 - sit);
-        const hipY = D.hipY + (D.l2 - D.hipY) * sit + Math.abs(Math.cos(ph)) * 0.025 * Math.min(1, amp) - bend * 0.08;
+        const onSeat = a.seat && Math.hypot(a.seat[0] - a.x, a.seat[1] - a.z) < 0.35, seatY = onSeat ? 0.46 : 0.12; // a moorha's top, or the ground
+        const hipY = D.hipY + (seatY - D.hipY) * sit + Math.abs(Math.cos(ph)) * 0.025 * Math.min(1, amp) - bend * 0.08;
         [[1, 0], [-1, Math.PI]].forEach(([side, off], k) => {
           const p2 = ph + off; let t1 = 0.48 * amp * Math.sin(p2), t2 = t1 - 1.0 * amp * Math.max(0, Math.cos(p2));
-          t1 += (1.5 - t1) * sit; t2 += (0 - t2) * sit; t1 += bend * 0.3; t2 -= bend * 0.2;
+          t1 += (1.5 - t1) * sit; t2 += ((onSeat ? 0 : 1.45) - t2) * sit; t1 += bend * 0.3; t2 -= bend * 0.2; // on the ground the legs lie out in front
           L(SG['legU' + (k ? '-' : '+')], side * D.hipX, hipY, 0, -t1, 0, 0);
           L(SG['legL' + (k ? '-' : '+')], side * D.hipX, hipY - D.l1 * Math.cos(t1), D.l1 * Math.sin(t1), -t2, 0, 0);
         });
@@ -361,7 +387,10 @@ export class Creatures {
           let hl = l; // the hand's own angle: the cane hangs from the hand
           if (old && side > 0) {
             if (sit < 0.5) { u = 0.12 + 0.1 * amp * Math.sin(ph); l = u - bend * 0.9; hl = l; } // walking: the stick stays upright and its tip on the ground
-            else { u = 0.35; l = 1.15; hl = Math.PI - 0.12; } // sitting: the forearm on his knee, the cane held upright beside him
+            else { // sitting: the forearm forward over his knee, the cane standing on the ground in front, leaning in to his hand
+              u = 0.35; l = 1.25; const wy = shY - D.a1 * Math.cos(u) - D.a2 * Math.cos(l), cane = D.hipY + D.shDY - D.a1 - D.a2; // the cane is as long as his standing wrist height
+              hl = Math.acos(Math.max(-1, Math.min(1, wy / cane)));
+            }
           }
           const sx = side * D.shX, ey = shY - D.a1 * Math.cos(u), ez = shZ + D.a1 * Math.sin(u);
           const sd = k ? '-' : '+';

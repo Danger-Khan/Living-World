@@ -273,6 +273,14 @@ The people of the world are now Imaad's own six models: a man, a woman, a boy, a
 
 Children, old men and old women now each follow a file of their own (`js/behaviours/child.js`, `elder_male.js`, `elder_female.js`). Children go to the nearest school on weekdays (none on Friday), come home for lunch, run about outside with the children of the same few streets in the afternoon, and are in for dinner and in bed by about nine. Old men are up early, go to the mosque for the sunset and Friday prayers, spend the morning sitting in a circle with other old men by the mosque or the market, facing in to talk, rest at home after lunch, sit out again in the late afternoon and are home before dark; when one sits, he holds his cane upright beside him. Old women keep a quiet day at home, sit out at their door with the neighbours in the cool of the morning and late afternoon, now and then walk slowly to a neighbour's house, and are home early. Everyone still sleeps between 8 and 11 PM and wakes between 6 and 8 AM.
 
+## The school campus bus
+
+A yellow school bus (`js/campusbus.js`, timetable in `js/behaviours/campus_bus.js`) brings pupils from a stop on the city's coastal road to the school campus on the new land in two rounds each morning (from 7:00 and 7:30) and takes them back in two rounds each afternoon (from 13:36 and 14:06), keeping to the left of the road, and stands with its nose at the campus gate the rest of the day and all night. There are no rounds on Friday. It is one of the three buses the caps allow.
+
+## Somewhere to sit
+
+Each old man has a moorha, a round reed stool, in his neighbourhood's circle by the mosque or the market, facing in; each old woman has one by her door, her back to the house, looking out at the lane. When they sit, they sit on it, and the old men's canes stand on the ground in front of them, leaning in to the hand. Everyone else who sits down sits on the ground with their legs out in front. The long kameez of the women and girls is now split at the hips and moves with each leg, like a wide shalwar, so it no longer hangs through a stool.
+
 ## Calmer, painted water
 
 At Imaad's ask the sea, the river and the harbour are calmer and more opaque (`js/water.js`). The surface has one broad, slow swell with a faint finer ripple on top, the reflection is a quarter of what it was and softened toward the sky, and the sun glint is weaker. The colour comes from the depth of the water: light turquoise over the shallows, smoothly darker to deep blue far out, fully deep by 14 m, the depth of the open sea floor, so the edge of the map data shows no seam. The bottom shows only at the very edge of the shore, foam is a thin line there, and at night the water goes dark. The river uses the same colours, so the two read as one water where they meet, and still flows downstream.

@@ -30,7 +30,7 @@ def build(n, extras):
     legsR=[p for p in ref if p['part'] in (('Trousers','Skin') if legT else ('Skin',)) and abs(p['cx'])>0.03 and p['y1']<hipY+0.06 and p['y0']<0.35]
     hipX=np.mean([abs(p['cx']) for p in legsR])
     kneeY=(hipY+0.08)/2+0.02
-    legParts=('Trousers','Skin','Shoes') if len(legT)>=2 else ('Skin','Shoes')
+    legParts=('Trousers','Skin','Shoes')  # a skirt too: its two halves follow the thighs, like a wide shalwar
     V=[];Nn=[];Sh=[];Sg=[];Cl=[];I=[]
     def addtri(pts,nrm,sh,seg,cls):
         b=len(V)

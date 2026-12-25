@@ -63,6 +63,7 @@ export class Traffic {
       left.rickshaw -= app.props?.parkedRickshaws || 0; // the ones waiting in the village bazaar count too
       if (app.newland) left.truck -= 1; // the truck yard's working truck counts too
       if (app.newland) left.car -= 1; // and the hospital's ambulance, with the cars
+      if (app.campusBus) left.bus -= 1; // the school campus bus counts as one of the buses
       const order = this.cars.map((c, i) => [((i * 2654435761) >>> 0) % 1000, c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       this.cars = order.filter((c) => (left[kind(c)] ?? 0) > 0 && left[kind(c)]-- > 0);
     }

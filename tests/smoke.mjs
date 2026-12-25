@@ -113,6 +113,16 @@ if (ready) {
   });
   const C = s.CAPS;
   check('people within cap', s.people > 0 && s.people <= C.people, `${s.people} of ${C.people}`);
+  { // a stool for every old man and old woman to sit on (js/creatures.js placeSeats), each on open ground
+    const se = await page.evaluate(() => { const a = window.__app, H = a.creatures.species.human.agents.filter((g) => g.elder), C = a.collision; return { n: H.length, seats: H.filter((g) => g.seat).length, clear: H.filter((g) => g.seat && C.free(g.seat[0], g.seat[1], 0.2)).length, stools: a.creatures.stools?.count || 0 }; });
+    check('every old man and old woman has a stool to sit on, out in the open', se.n > 0 && se.seats === se.n && se.clear === se.n && se.stools === se.n, `${se.seats} of ${se.n} with a stool, ${se.clear} clear of walls`);
+  }
+  { // the school campus bus: rounds in the morning and afternoon, parked at the gate otherwise, within the bus cap
+    const cb = await page.evaluate(() => { const a = window.__app, B = a.campusBus; if (!B) return null; const pos = (h, f) => { const st = B.update(h, f); return { s: st.s, moving: st.moving, x: B.mesh.position.x, z: B.mesh.position.z }; };
+      const r = { morning: pos(7.005, false), stop: pos(7.03, false), day: pos(10, false), fri: pos(7.005, true), afternoon: pos(13.605, false), L: B.L, buses: a.traffic.cars.filter((c) => c.type === 'bus').length + 1 }; B.update(a.hour ?? 12, false); return r; });
+    check('campus bus runs its rounds morning and afternoon and is parked at the campus gate otherwise', !!cb && cb.morning.moving && cb.stop.s === cb.L && !cb.day.moving && cb.day.s === 0 && !cb.fri.moving && cb.afternoon.moving && cb.buses <= C.vehicles.bus,
+      cb ? `07:00 on the way (${cb.morning.s.toFixed(0)} of ${cb.L.toFixed(0)} m), 07:02 at the city stop, 10:00 at the gate, Friday parked, 13:36 on the way; ${cb.buses} of ${C.vehicles.bus} buses` : 'no bus');
+  }
   { // the people are Imaad's six models (js/people.js), each kind one mesh, each body under 2,000 triangles
     const pm = await page.evaluate(() => { const H = window.__app.creatures.species.human; if (!H.people) return null; const c = {}; for (const a of H.agents) c[a.variant] = (c[a.variant] || 0) + 1;
       return { kinds: Object.keys(c).length, c: JSON.stringify(c), maxTris: Math.max(...Object.values(H.people.v).map((v) => v.tris)) }; });

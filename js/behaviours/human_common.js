@@ -90,8 +90,7 @@ function humanTargetRaw(S, a, st) {
   // old men (elder_male.js) sit in a circle near the mosque or the market, facing in to talk;
   // old women (elder_female.js) sit at their own door or walk to a neighbour's
   if (a.elder) {
-    if (st === 'sit' && !a.female) { const c = eldersCircle.call(this, home), ang = a.seed * Math.PI * 2; a.faceTo = c; return [c[0] + Math.sin(ang) * 2.4, c[1] + Math.cos(ang) * 2.4]; }
-    a.faceTo = null;
+    if (st === 'sit' && a.seat) return [a.seat[0], a.seat[1]]; // his stool in the circle, or her stool by her door (js/creatures.js, placeSeats)
     if (st === 'sit') return [home[0] + jitter(r, 3), home[1] + jitter(r, 3)];
     if (st === 'visit' && agents) { const near = agents.filter((o) => o !== a && o.home && Math.hypot(o.home[0] - home[0], o.home[1] - home[1]) < 90); if (near.length) { const o = pick(r, near); return [o.home[0] + jitter(r, 2), o.home[1] + jitter(r, 2)]; } }
     return [home[0] + jitter(r, 16), home[1] + jitter(r, 16)];
@@ -183,7 +182,7 @@ function nearestSchool(home) {
   return best;
 }
 // where the old men of a neighbourhood sit together: beside the nearest mosque or market
-function eldersCircle(home) {
+export function eldersCircle(home) {
   const list = [], vm = this.ctx?.village?.mosque; if (vm) list.push([vm[0] - 10, vm[1] + 12]);
   list.push([CITY.x0 + CITY.cell * 2.5 - 10, CITY.z0 + CITY.cell * 1.5 + 22]);
   for (const m of this.ctx?.city?.places?.markets || []) { const x = m.x ?? m[0], z = m.z ?? m[1]; if (Number.isFinite(x) && Number.isFinite(z)) list.push([x + 6, z + 6]); }
