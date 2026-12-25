@@ -403,6 +403,22 @@ if (ready) {
     check('new land: the yard truck drives out to a loading door and back', !!nl && nl.far > 60, nl ? `${nl.far.toFixed(0)} m from its bay at most` : '');
     check('new land: the drone flies down the hospital ramp into the basement car park and back out', !!nl && nl.deep < 2.5 && nl.out > 1, nl ? `in the basement ${nl.deep.toFixed(1)} m above its floor (${nl.depth.toFixed(1)} m down), out ${nl.out.toFixed(1)} m up` : '');
   }
+  { // Imaad's university on the new land: its gate sign, buildings that block walkers, a gate that opens for people by day, lamps at night
+    const un = await page.evaluate(async () => {
+      const app = window.__app, N = app.newland, U = N?.university; if (!U) return null;
+      await Promise.race([N.ready, new Promise((r) => setTimeout(r, 30000))]); for (let i = 0; i < 60 && !U.ready; i++) await new Promise((r) => setTimeout(r, 500));
+      const names = N.group.children.map((o) => o.name).filter(Boolean), C = app.collision;
+      let blocked = 0; for (let dx = -20; dx <= 20; dx += 2) for (let dz = -6; dz <= 10; dz += 2) if (!C.free(490 + dx, -428 + dz, 0.05)) blocked++;
+      const road = app.outerRoads.some((r) => r.some((p) => p[2] < -360 && p[0] > 450));
+      const gate = U.doors.find((d) => d.gate), H = app.creatures.species.human.agents, g = H.find((a) => a.hidden < 0.5), keep = [g.x, g.z];
+      g.x = gate.at[0]; g.z = gate.at[1] + 4; for (let i = 0; i < 20; i++) N.update(0.25, 10, 0, null); const openDay = gate.o;
+      g.x = keep[0]; g.z = keep[1]; for (let i = 0; i < 20; i++) N.update(0.25, 10, 0, null); const shut = gate.o;
+      N.update(0.1, 22, 1, null); const lamps = U.lampMesh.material.emissiveIntensity; N.update(0.1, 12, 0, null);
+      return { sign: names.includes('universitySign'), build: names.includes('universityBuildings'), blocked, road, openDay, shut, lamps, mosque: N.uniMosque };
+    });
+    check('university: Imaad\'s campus stands on the new land with its gate sign, joined to the road, and its buildings block walkers', !!un && un.sign && un.build && un.road && un.blocked > 10, un ? `sign ${un.sign}, road ${un.road}, ${un.blocked} blocked points` : 'none');
+    check('university: the gate slides open when someone comes near by day and closes after; lamps glow at night', !!un && un.openDay > 0.5 && un.shut < 0.5 && un.lamps > 1, un ? `open ${un.openDay.toFixed(2)}, then ${un.shut.toFixed(2)}, lamps ${un.lamps}` : '');
+  }
   { // Imaad's islands far out at sea
     const il = await page.evaluate(async () => { const I = window.__app.islands; if (!I) return null; await Promise.race([I.ready, new Promise((r) => setTimeout(r, 30000))]);
       const W = window.__app.W; const pl = I.placed.filter((p) => p.kind === 'palm' || p.kind === 'city'); return { n: pl.length, wet: pl.every((p) => W.h(p.x, p.z) < -2), far: pl.every((p) => Math.hypot(p.x, p.z) > 450),

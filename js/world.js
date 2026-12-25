@@ -15,7 +15,7 @@ export const SEAFRONT = { wallOut: 328.5, wallIn: 327.0, belt: 318.5, walk: 314.
 // The new land north-east of the city (Imaad, 25 Dec: "expand the island"): flat ground where there
 // was only sea, for the industrial area, the school campus and their roads, with room left over.
 // Its coast wanders like the old one; the mountains in the north stay as they were.
-export const NEWLAND = { x0: 335, x1: 598, z0: -348, z1: -96 };
+export const NEWLAND = { x0: 335, x1: 598, z0: -348, z1: -96, zN: -492, xN: 400 }; // zN: the north part reaches further out, east of xN (for the university)
 export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
@@ -100,7 +100,7 @@ export function createWorld(seed, real = {}) {
   // the new land: how far inside its coast a point is (negative out at sea)
   const lobeCoast = (x, z) => Math.min(
     NEWLAND.x1 + 16 * N.noise(z * 0.011, 21.7) + 5 * N.noise(z * 0.045, 3.3) - x,
-    z - (NEWLAND.z0 + 12 * N.noise(x * 0.011, 5.9) + 4 * N.noise(x * 0.05, 8.1)),
+    z - (lerp(NEWLAND.z0, NEWLAND.zN, smoothstep(NEWLAND.xN, NEWLAND.xN + 30, x)) + 12 * N.noise(x * 0.011, 5.9) + 4 * N.noise(x * 0.05, 8.1)),
     NEWLAND.z1 + 9 * N.noise(x * 0.012, 13.1) + 3 * N.noise(x * 0.05, 2.2) - z);
   const lobe = (x, z) => Math.min(lobeCoast(x, z), x - NEWLAND.x0 + 40); // it joins the old land from x0 - 40 west
   // how far a point is out past the old coast (0 on the old land, 1 a little way out): the new land is
@@ -202,7 +202,7 @@ export function buildTerrain(W, seg) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = W.height(-HALF + i * step, -HALF + j * step);
   W.grid = { H, n, step };
   // the new land reaches past the map's east edge: a second patch of ground there, on the same grid spacing
-  const px0 = HALF, pz0 = -HALF + Math.floor((NEWLAND.z0 - 40 + HALF) / step) * step;
+  const px0 = HALF, pz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN) - 40 + HALF) / step) * step;
   const pnx = Math.ceil((NEWLAND.x1 + 50 - px0) / step) + 1, pnz = Math.ceil((NEWLAND.z1 + 40 - pz0) / step) + 1;
   const HP = new Float32Array(pnx * pnz);
   for (let j = 0; j < pnz; j++) for (let i = 0; i < pnx; i++) HP[j * pnx + i] = W.height(px0 + i * step, pz0 + j * step);
@@ -308,6 +308,7 @@ export const NEWSITES = {
   factory: { x: 432, z: -250, hw: 38, hd: 29, blend: 10, h: null, scale: 13 },  // the industrial area: factory,
   estate: { x: 522, z: -250, hw: 40, hd: 30, blend: 10, h: null, scale: 13 },   // factory estate beside it,
   hospital: { x: 548, z: -195, hw: 25, hd: 18, blend: 8, h: null, scale: 12, ry: Math.PI, y0: 0.56 }, // facing the industrial road, its basement under the ground
+  university: { x: 490, z: -428, hw: 52, hd: 48, blend: 10, h: null, scale: 8 }, // the university, its gate to the south
   truckYard: { x: 470, z: -165, hw: 37, hd: 27, blend: 10, h: null, scale: 5.3, yOff: -0.9 }, // his yard slab sunk to the road's level // and the truck yard in front
 };
 export const FLAT_SITES = [BASE, AIRPORT, ...Object.values(NEWSITES)];

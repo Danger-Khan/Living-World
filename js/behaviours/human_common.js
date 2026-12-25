@@ -71,6 +71,11 @@ function humanTargetRaw(S, a, st) {
   if (st === 'pray') {
     const villageMosque = this.ctx?.village?.mosque;
     const fallbackMosque = [CITY.x0 + CITY.cell * 2.5, CITY.z0 + CITY.cell * 1.5 + 12];
+    // the university's mosque is the third place: those who are nearest to it go there
+    const uniMosque = (this.ctx?.newland ?? this.app?.newland)?.uniMosque;
+    if (uniMosque && Math.hypot(a.x - uniMosque[0], a.z - uniMosque[1]) < Math.min(Math.hypot(a.x - fallbackMosque[0], a.z - fallbackMosque[1]), villageMosque ? Math.hypot(a.x - villageMosque[0], a.z - villageMosque[1]) : 1e9)) {
+      return [uniMosque[0] + jitter(r, irritable ? 8 : 5), uniMosque[1] + jitter(r, 3)];
+    }
     const m = (r() < 0.5 && villageMosque) ? villageMosque : fallbackMosque;
     const spread = irritable ? 14 : 10;
     return [m[0] + jitter(r, spread), m[1] + 9 + r() * 4];

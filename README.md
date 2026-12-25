@@ -239,6 +239,18 @@ own wandering coast) holds Imaad's newer models (`js/newland.js`, sites in `NEWS
 - Each keeps a coarse height map, so the drone flies over them and never through them, and its
   ceiling rises over the island's peaks. Settings in `js/islands.js`.
 
+## The university
+
+Imaad's university campus model stands on the new land north of the factories, on ground that reaches further out to sea for it. The road from the city gate runs on past the factories to its gate.
+
+- The model was rebuilt as clean boxes, cylinders and round crowns, about 37,800 triangles, one crown on each tree trunk. His original stays in his models folder with the light copy beside it.
+- The gate sign reads "University of Engineering and Technology" in light letters on his dark red board.
+- The gates and the main doors slide open when someone comes within about 10 m between 6:00 and 21:00, and close after.
+- Lamps glow at night, the fountain plays, and the glass doors are see-through.
+- Its mosque is one of the places people gather to pray: those living nearest it go there (`js/behaviours/human_common.js`).
+- The buildings block walkers and the drone wall by wall, so the paths between them stay open.
+- "University (UET)" in Fly to takes you there.
+
 ## Islands far out at sea
 
 `js/islands.js` places Imaad's own models far out at sea: three palm islets and his round city

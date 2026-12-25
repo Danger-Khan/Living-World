@@ -29,6 +29,8 @@ export const ROADS = [
   [[382, -208], [566, -208]],                // along the front of the factory and the estate
   [[386, -163], [437, -163]],                // into the truck yard
   [[318, -116], [318, -128]],                // up to the campus gate
+  [[386, -208], [386, -330], [420, -330], [420, -376], [496, -376]], // on past the factories to the university
+  [[489, -376], [489, -386]],                // up to the university gate
 ];
 export const NORTH_GATE_X = 310;
 const DOCKS = [[425, -210], [530, -210]];    // in front of the factory's warehouse and the estate's loading doors
@@ -44,6 +46,7 @@ export function buildNewLand(W, app, opts = {}) {
     for (let s = 0; s + 1 < line.length; s++) {
       const [ax, az] = line[s], [bx, bz] = line[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 2));
       for (let k = s ? 1 : 0; k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+      if (s + 2 < line.length) { /* corner: the ribbon turns at the next point */ }
     }
     const { along, mark } = roadAlong(pts, K.ROAD_W), hw = K.ROAD_W / 2, pos = [], ar = [], idx = [], poly = [];
     pts.forEach((p, k) => {
@@ -60,8 +63,17 @@ export function buildNewLand(W, app, opts = {}) {
   });
   const roadMesh = new THREE.Mesh(mergeGeometries(ribbons), asphaltMaterial()); roadMesh.receiveShadow = true; roadMesh.name = 'newlandRoads'; group.add(roadMesh);
   // the long roads carry traffic; the short spurs into the yard and the campus do not
-  const roads = polylines.filter((p, i) => i < 4);
+  const roads = polylines.filter((p, i) => i < 4 || i === 6);
 
+  // paved ground where no grass or flowers grow: the yards and pads, and the roads with their verges
+  const PAVED = [['factory', 2.8, 2.1], ['estate', 2.94, 2.2], ['truckYard', 6.67, 4.76], ['campus', 3, 2], ['university', 6.25, 5.8]].map(([k, hx, hz]) => { const s = NEWSITES[k]; return [s.x, s.z, hx * s.scale + 1, hz * s.scale + 1]; });
+  const roadSegs = []; for (const line of ROADS) for (let i = 1; i < line.length; i++) roadSegs.push([...line[i - 1], ...line[i]]);
+  app.noGrass = (x, z) => {
+    if (x < 250 || z > -40) return false;
+    for (const [cx, cz, hx, hz] of PAVED) if (Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) return true;
+    for (const [ax, az, bx, bz] of roadSegs) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); if (Math.hypot(x - ax - dx * u, z - az - dz * u) < K.ROAD_W / 2 + 0.6) return true; }
+    return false;
+  };
   // the sites keep trees and props off
   for (const s of Object.values(NEWSITES)) footprints.push([s.x, s.z, s.hw + 2, s.hd + 2]);
 
@@ -93,12 +105,23 @@ export function buildNewLand(W, app, opts = {}) {
     estate: ['Factories', 'Sawtooth roofs', 'Chimneys', 'Warehouse', 'Warehouse roof'],
     truckYard: ['Warehouses', 'Warehouse roofs'],
     hospital: ['Hospital Building', 'Roof Units'],
+    university: [],                                   // its buildings block walkers triangle by triangle (below)
     campus: ['Kindergarten', 'Primary Block', 'High School Block', 'College Block', 'Library', 'Hostel', 'Clock Tower', 'Gate Pillars'],
   };
+  // pitch markings as clean white strips: the touch lines, the halfway line and the centre circle (his units)
+  function pitchLines(s, [x0, x1, z0, z1], y) {
+    const w = 0.012, out = [], strip = (a0, a1, b0, b1) => { const g = new THREE.BoxGeometry(a1 - a0, 0.004, b1 - b0).translate((a0 + a1) / 2, y, (b0 + b1) / 2).toNonIndexed(); g.deleteAttribute('uv'); return g; };
+    out.push(strip(x0, x1, z0, z0 + w), strip(x0, x1, z1 - w, z1), strip(x0, x0 + w, z0, z1), strip(x1 - w, x1, z0, z1), strip((x0 + x1) / 2 - w / 2, (x0 + x1) / 2 + w / 2, z0, z1));
+    const r = Math.min(x1 - x0, z1 - z0) * 0.16, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, b = (k + 1) / 24 * Math.PI * 2, mx = cx + r * Math.cos((a + b) / 2), mz = cz + r * Math.sin((a + b) / 2);
+      const g = new THREE.BoxGeometry(r * (b - a) * 1.05, 0.004, w).toNonIndexed(); g.deleteAttribute('uv'); g.rotateY(-(a + b) / 2 + Math.PI / 2); g.translate(mx, y, mz); out.push(g); }
+    const g = mergeGeometries(out), c = new Float32Array(g.attributes.position.count * 3).fill(0.95); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return place(g, s);
+  }
+  let geosExtra = [];
   const load = (file, key, fn) => loader.loadAsync(url(file)).then((gl) => {
-    const m = parts(gl), s = NEWSITES[key], geos = [];
+    const m = parts(gl), s = NEWSITES[key], geos = []; geosExtra = [];
     for (const [n, g] of Object.entries(m)) { if (fn && fn(n, g, s)) continue; place(g, s); geos.push(g); if (SOLID[key].includes(n)) block(g); }
-    addSite(key, geos);
+    addSite(key, geos.concat(geosExtra));
   }).catch((e) => console.warn('new land model', file, e.message));
 
   const ready = Promise.all([
@@ -106,6 +129,7 @@ export function buildNewLand(W, app, opts = {}) {
     load('industrial_estate.glb', 'estate'),
     load('school_campus.glb', 'campus', (n, g, s) => {
       if (n === 'Hostel Windows') { place(g, s); glow = new THREE.Mesh(g, glowMat); group.add(glow); return true; } // the hostel's windows light up at night
+      if (n === 'Field Lines') { geosExtra.push(pitchLines(s, [-1.21, 0.41, 0.64, 1.65], 0.07)); return true; } // his thin pitch markings, redrawn as clean strips
       return false;
     }),
     load('hospital.glb', 'hospital', (n, g, s) => {
@@ -115,6 +139,16 @@ export function buildNewLand(W, app, opts = {}) {
       if (/^(Basement|Parking|Parked|Car Ramp)/.test(n)) { place(g, s); (basement || (basement = [])).push(g); return true; } // below ground: lit by its own lamps
       return false;
     }).then(() => { makeAmbulance(); hospitalCeiling(); if (basement) hospitalBasement(); }),
+    load('university_campus.glb', 'university', (n, g, s) => {
+      if (n === 'Grass Tufts' || n === 'Door Handles') return true;                   // too small to see at this size
+      if (n === 'Lamp Bulbs' || n === 'Block Lamps') { place(g, s); U.lamps.push(g); return true; }
+      if (/^(Door|Gate) (Left|Right)$/.test(n)) { place(g, s); U.movers.push({ n, g }); return true; }
+      if (n === 'Fountain Water') { place(g, s); U.water = g; return true; }
+      if (n === 'Facility Door Glass') { place(g, s); U.glass = g; return true; }
+      if (/Fence|Fence Links/.test(n)) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.12, 0.12, 0.13); } // his iron fence, dark
+      if (UNI_SOLID.includes(n)) { place(g, s); blockTris(g, s); geosU.push(g); return true; }
+      return false;
+    }).then(() => buildUniversity()),
     load('truck_yard.glb', 'truckYard', (n, g, s) => {
       if (!/^Truck /.test(n)) return false;
       g.userData.cab = n === 'Truck cabs'; (truck || (truck = { raw: [] })).raw.push(g); return true;
@@ -165,6 +199,46 @@ export function buildNewLand(W, app, opts = {}) {
     A.mesh = new THREE.Mesh(g, solidMat); A.mesh.castShadow = true; A.mesh.name = 'ambulance'; group.add(A.mesh);
     A.yaw = Math.PI; A.mesh.rotation.y = A.yaw; A.mesh.position.set(A.home.x, W.h(A.home.x, A.home.z) + 0.25, A.home.z);
     const lg = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: 0x3aa0ff })); lg.position.set(0, (b.max.y - b.min.y) * HS + 0.15, 0); A.mesh.add(lg); A.light = lg; lg.visible = false;
+  }
+
+  // ---- the university (Imaad's model): gates and doors that slide open when people come near by
+  // day, lamps that glow at night, a fountain that plays, glass doors you can see through, and the
+  // name on the gate sign. Its mosque is one of the places where people gather to pray. ----
+  const UNI_SOLID = ['Main Hall', 'Portico', 'Gym', 'Classrooms', 'Hostels', 'Departments', 'Convocation Hall', 'Conference Rooms', 'Parking Building', 'Mosque', 'Water Tank', 'Plaza Statue', 'Tower Roof'];
+  const U = { lamps: [], movers: [], water: null, glass: null, doors: [], open: 0, near: false }, geosU = [];
+  // a building's walls block walkers and the drone triangle by triangle, so the lanes between buildings stay open
+  function blockTris(g, s) { const p = g.attributes.position, G = groundOf(s);
+    for (let i = 0; i < p.count; i += 3) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y1 = -1e9; for (let k = 0; k < 3; k++) { x0 = Math.min(x0, p.getX(i + k)); x1 = Math.max(x1, p.getX(i + k)); z0 = Math.min(z0, p.getZ(i + k)); z1 = Math.max(z1, p.getZ(i + k)); y1 = Math.max(y1, p.getY(i + k)); }
+      if (y1 - G < 0.6) continue; colliders.push([(x0 + x1) / 2, (z0 + z1) / 2, Math.max(0.25, (x1 - x0) / 2), Math.max(0.25, (z1 - z0) / 2), Math.max(2, y1 - G)]); } }
+  const UNI_NAME = 'University of Engineering and Technology';
+  function buildUniversity() {
+    const s = NEWSITES.university, G = groundOf(s);
+    if (geosU.length) { const m = new THREE.Mesh(mergeGeometries(geosU), solidMat); m.castShadow = m.receiveShadow = true; m.name = 'universityBuildings'; group.add(m); meshes.push(m); }
+    if (U.lamps.length) { U.lampMesh = new THREE.Mesh(mergeGeometries(U.lamps), new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xfff0c8, emissiveIntensity: 0 })); group.add(U.lampMesh); meshes.push(U.lampMesh); }
+    if (U.glass) { const m = new THREE.Mesh(U.glass, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.35, roughness: 0.1, depthWrite: false })); group.add(m); meshes.push(m); }
+    if (U.water) { U.water.computeBoundingBox(); const b = U.water.boundingBox, c = new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2); U.water.translate(-c.x, -c.y, -c.z);
+      U.waterMesh = new THREE.Mesh(U.water, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.8, roughness: 0.05 })); U.waterMesh.position.copy(c); group.add(U.waterMesh); meshes.push(U.waterMesh); }
+    // gates and doors: each leaf slides sideways by its own width, the left one left and the right one right
+    for (const { n, g } of U.movers) { g.computeBoundingBox(); const b = g.boundingBox, w = b.max.x - b.min.x, m = new THREE.Mesh(g, solidMat); m.castShadow = true; group.add(m); meshes.push(m);
+      U.doors.push({ m, dx: (/Left/.test(n) ? -1 : 1) * w * 0.95, gate: /Gate/.test(n), at: [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2] }); }
+    // the name on the gate sign: light letters on his dark red board, facing the road
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 176; const cx = cv.getContext('2d');
+    cx.fillStyle = '#6e1717'; cx.fillRect(0, 0, 1024, 176); cx.fillStyle = '#f4ecd8'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.font = 'bold 64px Georgia, "Times New Roman", serif'; cx.fillText('University of Engineering', 512, 56); cx.fillText('and Technology', 512, 128);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const w = (0.514 + 0.705) * s.scale * 0.97, h = (0.758 - 0.552) * s.scale * 0.92;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(s.x + (-0.705 + 0.514) / 2 * s.scale, G + (0.552 + 0.758) / 2 * s.scale, s.z + 4.732 * s.scale); sign.name = 'universitySign'; group.add(sign); meshes.push(sign);
+    U.ready = true;
+  }
+  function updateUniversity(dt, hour, night, t) {
+    if (!U.ready) return;
+    if (U.lampMesh) U.lampMesh.material.emissiveIntensity = night > 0.3 ? 2.0 : 0;
+    if (U.waterMesh) { const k = 1 + 0.12 * Math.sin(t * 2.4); U.waterMesh.scale.set(1, k, 1); } // the fountain plays
+    // anyone within 10 m of a gate or door, by day (6:00 to 21:00): it slides open; otherwise it closes
+    U.check = (U.check || 0) - dt;
+    if (U.check <= 0) { U.check = 0.5; const day = hour >= 6 && hour < 21, H = app.creatures?.species?.human?.agents || [];
+      for (const d of U.doors) d.want = day && H.some((a) => a.hidden < 0.5 && Math.abs(a.x - d.at[0]) < 10 && Math.abs(a.z - d.at[1]) < 10) ? 1 : 0; }
+    for (const d of U.doors) { d.o = (d.o || 0) + Math.max(-dt * 0.6, Math.min(dt * 0.6, (d.want || 0) - (d.o || 0))); d.m.position.x = d.dx * d.o; }
   }
 
   // ---- the truck yard's trucks: his parts hold all the trucks together, so they are split by place ----
@@ -234,15 +308,16 @@ export function buildNewLand(W, app, opts = {}) {
     return [[T.bay.x, T.bay.z], [T.bay.x, -163], [437, -163], [388, -163], [388, -206], [dock[0], -206]]; },
     y: (x, z) => { const Y = NEWSITES.truckYard; return Math.abs(x - Y.x) < Y.hw - 2 && Math.abs(z - Y.z) < Y.hd - 2 ? T.y0 : W.h(x, z) + 0.25; } });
 
-  const centre = new THREE.Vector3(460, 0, -200);
+  const centre = new THREE.Vector3(460, 0, -280);
   function update(dt, hour, night, cam) {
     if (glow) glow.material.emissiveIntensity = night > 0.3 ? 1.4 : 0;
     if (glow2) glow2.material.emissiveIntensity = 0.15 + night * 1.2; // a hospital is lit all night
     if (cam) { const far = cam.distanceTo(centre) > K.DRAW_M + 150; for (const m of meshes) m.visible = !far; for (const M of movers) if (M.mesh) M.mesh.visible = !far; }
     for (const M of movers) step(M, dt, hour);
+    updateUniversity(dt, hour, night, performance.now() / 1000);
     if (A.mesh && A.light) A.light.visible = !!A.path && (performance.now() % 600 < 300); // the beacon flashes on a call
     underground?.update?.(cam);
   }
 
-  return { group, colliders, footprints, roads, ready, update, meshes, truck: T, ambulance: A, hospitalPad: HOSPITAL_PAD };
+  return { group, colliders, footprints, roads, ready, update, meshes, truck: T, ambulance: A, hospitalPad: HOSPITAL_PAD, university: U, universityName: UNI_NAME, uniMosque: [NEWSITES.university.x + 4.48 * 8, NEWSITES.university.z + 2.6 * 8] };
 }

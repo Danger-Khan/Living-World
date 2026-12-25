@@ -92,6 +92,7 @@ export function buildGrass(W, Q, app, collision) {
       if (m.farm >= 0.6 && !bank) continue;                       // not inside the crop itself
       if (!bank && !edge && r() < 0.35) continue;                 // a little thinner on open land
       if (collision && collision.at(x, z)) continue;
+      if (app.noGrass?.(x, z)) continue; // paved yards and pads
       // species: one per drift, mixing a little where two drifts meet
       const sp = Math.max(0, Math.min(SPECIES.length - 1, Math.floor((0.5 + 0.5 * N.noise(x * 0.012 + 40, z * 0.012 - 25) + (r() - 0.5) * 0.12) * SPECIES.length * 0.999)));
       e.set(0, r() * Math.PI * 2, 0); q.setFromEuler(e);
@@ -105,6 +106,7 @@ export function buildGrass(W, Q, app, collision) {
       const y = W.h(x, z); if (y < 0.9 || y > 85) continue;
       const m = W.masks(x, z); if (m.city > 0.3 || m.barren > 0.5 || m.village > 0.6) continue;
       if (collision && collision.at(x, z)) continue;
+      if (app.noGrass?.(x, z)) continue;
       const farm = m.farm > 0.55, list = farm ? out.c : out.g;
       if (!farm && (k >= perGrass || (m.forest > 0.6 && r() < 0.6))) continue;
       const lu = farm ? 1 : lush(x, z); if (!farm && r() > 0.2 + 0.8 * sm(0.3, 0.65, lu)) continue; // grass gathers in lush drifts with thin patches between
