@@ -145,7 +145,7 @@ export function buildNewLand(W, app, opts = {}) {
       if (/^(Door|Gate) (Left|Right)$/.test(n)) { place(g, s); U.movers.push({ n, g }); return true; }
       if (n === 'Fountain Water') { place(g, s); U.water = g; return true; }
       if (n === 'Facility Door Glass') { place(g, s); U.glass = g; return true; }
-      if (/Fence|Fence Links/.test(n)) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.12, 0.12, 0.13); } // his iron fence, dark
+      if (/Fence/.test(n) && !/Concrete/.test(n)) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.12, 0.12, 0.13); } // his iron fence, dark
       if (UNI_SOLID.includes(n)) { place(g, s); blockTris(g, s); geosU.push(g); return true; }
       return false;
     }).then(() => buildUniversity()),
@@ -204,7 +204,7 @@ export function buildNewLand(W, app, opts = {}) {
   // ---- the university (Imaad's model): gates and doors that slide open when people come near by
   // day, lamps that glow at night, a fountain that plays, glass doors you can see through, and the
   // name on the gate sign. Its mosque is one of the places where people gather to pray. ----
-  const UNI_SOLID = ['Main Hall', 'Portico', 'Gym', 'Classrooms', 'Hostels', 'Departments', 'Convocation Hall', 'Conference Rooms', 'Parking Building', 'Mosque', 'Water Tank', 'Plaza Statue', 'Tower Roof'];
+  const UNI_SOLID = ['Campus Fence', 'Main Hall', 'Portico', 'Gym', 'Classrooms', 'Hostels', 'Departments', 'Convocation Hall', 'Conference Rooms', 'Parking Building', 'Mosque', 'Water Tank', 'Plaza Statue', 'Tower Roof'];
   const U = { lamps: [], movers: [], water: null, glass: null, doors: [], open: 0, near: false }, geosU = [];
   // a building's walls block walkers and the drone triangle by triangle, so the lanes between buildings stay open
   function blockTris(g, s) { const p = g.attributes.position, G = groundOf(s);
@@ -222,12 +222,12 @@ export function buildNewLand(W, app, opts = {}) {
     for (const { n, g } of U.movers) { g.computeBoundingBox(); const b = g.boundingBox, w = b.max.x - b.min.x, m = new THREE.Mesh(g, solidMat); m.castShadow = true; group.add(m); meshes.push(m);
       U.doors.push({ m, dx: (/Left/.test(n) ? -1 : 1) * w * 0.95, gate: /Gate/.test(n), at: [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2] }); }
     // the name on the gate sign: light letters on his dark red board, facing the road
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 176; const cx = cv.getContext('2d');
-    cx.fillStyle = '#6e1717'; cx.fillRect(0, 0, 1024, 176); cx.fillStyle = '#f4ecd8'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    cx.font = 'bold 64px Georgia, "Times New Roman", serif'; cx.fillText('University of Engineering', 512, 56); cx.fillText('and Technology', 512, 128);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 240; const cx = cv.getContext('2d');
+    cx.fillStyle = '#6e1717'; cx.fillRect(0, 0, 1024, 240); cx.strokeStyle = '#d9c38c'; cx.lineWidth = 6; cx.strokeRect(8, 8, 1008, 224); cx.fillStyle = '#f4ecd8'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.font = 'bold 88px Georgia, "Times New Roman", serif'; cx.fillText('University of Engineering', 512, 76); cx.fillText('and Technology', 512, 170);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const w = (0.514 + 0.705) * s.scale * 0.97, h = (0.758 - 0.552) * s.scale * 0.92;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(s.x + (-0.705 + 0.514) / 2 * s.scale, G + (0.552 + 0.758) / 2 * s.scale, s.z + 4.732 * s.scale); sign.name = 'universitySign'; group.add(sign); meshes.push(sign);
+    const w = (0.514 + 0.705) * s.scale, h = (0.857 - 0.56) * s.scale; // the board fills the space between the gate posts, in front of the top beam
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(s.x + (-0.705 + 0.514) / 2 * s.scale, G + (0.56 + 0.857) / 2 * s.scale, s.z + 4.856 * s.scale); sign.name = 'universitySign'; group.add(sign); meshes.push(sign);
     U.ready = true;
   }
   function updateUniversity(dt, hour, night, t) {

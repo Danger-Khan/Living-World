@@ -214,7 +214,7 @@ export function buildTerrain(W, seg) {
       const a = HP[j * pnx + i], b = HP[j * pnx + i + 1], c = HP[(j + 1) * pnx + i], d = HP[(j + 1) * pnx + i + 1];
       return lerp(lerp(a, b, u), lerp(c, d, u), v);
     }
-    if (x < -HALF || x > HALF || z < -HALF || z > HALF) return -20; // open sea past the map's edge (not the edge row stretched out)
+    if (x < -HALF || x > HALF || z < -HALF || z > HALF) return -14; // open sea past the map's edge: the same deep floor as the map's own edge (not the edge row stretched out)
     const fx = clamp((x + HALF) / step, 0, n - 1.001), fz = clamp((z + HALF) / step, 0, n - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
@@ -284,6 +284,11 @@ export function buildTerrain(W, seg) {
   mesh.name = 'terrain';
   const mesh2 = new THREE.Mesh(geo2, mat); mesh2.receiveShadow = true; mesh2.castShadow = true; mesh2.name = 'terrain-newland';
   mesh.add(mesh2);
+  // the sea floor past the map's edge: a flat deep floor under all the open sea, so the water looks the same
+  // everywhere instead of showing the edge of the land patches beneath it
+  const geo3 = patch(0, 0, 2 * 1400, 2 * 1400, 4, 4, 1e9), p3 = geo3.attributes.position, n3 = geo3.attributes.normal;
+  for (let k = 0; k < p3.count; k++) { p3.setY(k, -14.4); n3.setXYZ(k, 0, 1, 0); }
+  const mesh3 = new THREE.Mesh(geo3, mat); mesh3.receiveShadow = true; mesh3.name = 'sea-floor'; mesh.add(mesh3);
   return mesh;
 }
 
