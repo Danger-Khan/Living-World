@@ -4,6 +4,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchStandard } from './globals.js';
 import { SEAFRONT } from './world.js';
 
+// the colour a wall is plastered or painted: the beiges and creams of Peshawar's streets, with
+// the pale yellow, pink, grey, green and blue washes and the odd bare brick between them, each a
+// little lighter or darker, so that no two neighbours share one flat colour
+const WALL_PAINT = ['#e8dcc8', '#dccbab', '#efe3c4', '#e9d39a', '#e8c4b0', '#d9d9d2', '#c8cfc0', '#c9d3da', '#e2cfc0', '#cdb79a', '#b8735a', '#f1ece0'];
+const WALL_W = [6, 6, 4, 3, 3, 3, 2, 2, 3, 3, 1, 3];
+function wallTint(r) {
+  let k = r() * WALL_W.reduce((a, b) => a + b, 0), i = 0; while (k > WALL_W[i]) k -= WALL_W[i++];
+  const c = new THREE.Color(WALL_PAINT[i]); c.multiplyScalar(0.9 + r() * 0.16); r(); // three draws, as before, so the rest of the city is laid out as it was
+  return c;
+}
+
 // A real piece of Peshawar from OpenStreetMap: streets, lanes and paths at their real widths and
 // places, land use, and every mapped building on its real footprint (extruded to a height that
 // fits its type). Plots that OpenStreetMap has no buildings on are filled with Blender buildings
@@ -240,7 +251,7 @@ export function buildOSMCity(osm, o) {
     const range = H_BY[b.type] || H_BY.yes, floors = b.levels || (range[0] + Math.floor(r() * (range[1] - range[0] + 1)));
     const fh = b.type === 'house' ? 3.1 : 3.4, ht = b.height ? parseFloat(b.height) || floors * fh : floors * fh;
     const style = b.type === 'house' ? 'house' : b.type === 'hospital' || b.type === 'apartments' ? 'apartment' : 'apartment';
-    const tint = new THREE.Color().setHSL(0.08 + r() * 0.06, 0.15 + r() * 0.2, 0.62 + r() * 0.2);
+    const tint = wallTint(r);
     // walls: one quad per edge, textured with the same facades as the rest of the city (32 x 28 m per repeat)
     const pos = [], uv = []; let u = r() * 32; const v0 = Math.floor(r() * 8) / 8;
     for (let i = 0; i < P.length; i++) {
@@ -350,7 +361,7 @@ export function buildOSMCity(osm, o) {
     for (let a = -hw; a <= hw; a += 0.5) for (let b = -hd; b <= hd; b += 0.5) { const ii = Math.floor(cx + a * c + b * sn - R.x0), jj = Math.floor(cz - a * sn + b * c - R.z0); if (ii >= 0 && jj >= 0 && ii < OW && jj < OH && occ[jj * OW + ii] !== 1) occ[jj * OW + ii] = 3; }
     const P = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]].map(([a, b]) => [cx + a * c + b * sn, cz - a * sn + b * c]); // front-left, front-right, back-right, back-left
     const floors = floorsMin + Math.floor(r() * (floorsMax - floorsMin + 1)), ht = floors * 3.2, style = floors >= 4 ? 'apartment' : 'house';
-    const tint = new THREE.Color().setHSL(0.06 + r() * 0.07, 0.12 + r() * 0.22, 0.6 + r() * 0.2).getHex(), v0 = Math.floor(r() * 8) / 8;
+    const tint = wallTint(r).getHex(), v0 = Math.floor(r() * 8) / 8;
     // outer walls only, wound so each faces out; the walls shared with a neighbour are left out
     let u = r() * 32;
     u += quadW(P[0], P[1], G0 - 0.2, G0 + ht, u, facade[style], tint, v0); // front, facing the street
