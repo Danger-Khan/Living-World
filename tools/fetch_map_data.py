@@ -24,6 +24,8 @@ OSM_AREAS = {
     'peshawar': {'query': 'Qissa Khwani Bazaar, Peshawar, Pakistan', 'fallback': (34.0080, 71.5685), 'half_m': 600},
     'jhagra': {'query': 'Jhagra, Peshawar, Pakistan', 'fallback': (34.0390, 71.6070), 'half_m': 650},
     'gwadar': {'query': 'Gwadar Port, Gwadar, Pakistan', 'fallback': (25.1110, 62.3420), 'half_m': 900},
+    # the educational area: the university campus in University Town (Imaad, 25 Dec), with the colleges beside it
+    'education': {'query': 'University of Peshawar, Peshawar, Pakistan', 'fallback': (34.0010, 71.4860), 'half_m': 1000},
 }
 # Areas from the elevation model: (south, west, north, east) in degrees.
 DEM_AREAS = {
