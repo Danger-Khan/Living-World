@@ -519,6 +519,20 @@ if (ready) {
     check('every grown man has a job (each in its own file) and gets to his workplace on a weekday morning', jb.jobs === jb.men && jb.kinds >= 15 && jb.duty > 30 && jb.there >= jb.duty * 0.85,
       `${jb.jobs} of ${jb.men} men, ${jb.kinds} kinds of work; ${jb.there} of ${jb.duty} on duty at 10:30 are at their workplace${jb.far ? ' (still on the way: ' + jb.far + ')' : ''}; ${jb.list}`);
   }
+  { // the university area: the real campus outline at a quarter of its size, raised from the sea north of Imaad's UET
+    const ed = await page.evaluate(async () => {
+      const app = window.__app, W = app.W, Wm = await import(new URL('js/world.js', location.href).href), C = app.creatures.col;
+      const ua = app.scene.getObjectByName('universityArea'), pc = app.city?.places?.campus;
+      const pts = [[445, -700], [400, -900], [560, -600]].map(([x, z]) => W.h(x, z));
+      const ice = (await import(new URL('js/islands.js', location.href).href)).SETTINGS?.ICEBERGS || [];
+      const iceClear = ice.every(([x, z, r]) => W.eduSD(x, z) < -(r + Wm.EDU.MARGIN) || W.eduSD(x, z) <= -60);
+      let blocked = 0; for (const o of (pc?.offices || []).slice(0, 30)) if (!C.free(o[0], o[1], 0.2)) blocked++;
+      return { ua: !!ua, mapped: pc?.buildings || 0, ground: pts, G: Wm.EDU.G, uetH: Wm.NEWSITES.university.h, uet: !!app.scene.getObjectByName('universityBuildings'), iceClear, ice: ice.length, blocked, n: Math.min(30, pc?.offices?.length || 0) };
+    });
+    check('university area: the real campus at a quarter of its size north of the UET, on raised ground, its buildings blocking walkers, the UET as it was',
+      ed.ua && ed.mapped >= 50 && ed.ground.every((h) => Math.abs(h - ed.G) < 0.4) && Math.abs(ed.uetH - 6.2045) < 0.01 && ed.uet && ed.ice > 0 && ed.iceClear && ed.blocked >= ed.n * 0.8,
+      `${ed.mapped} mapped buildings, ground ${ed.ground.map((h) => h.toFixed(2)).join('/')} m (level ${ed.G}), UET ground ${ed.uetH.toFixed(3)} m, ${ed.ice} icebergs clear ${ed.iceClear}, ${ed.blocked} of ${ed.n} buildings block walkers`);
+  }
   { // at real walking speed the day still works: a whole weekday morning (every man at work by his start
     // time), the old men at the mosque by sunset, and every cart seller behind his cart
     const rt = await page.evaluate(async () => {
@@ -532,19 +546,19 @@ if (ready) {
       for (let i = 0; i < 240; i++) Cr.update(0.5, app);
       while (h < 10.3) { setH(h); for (let i = 0; i < 120; i++) Cr.update(0.5, app); h += 1 / 60; // a minute at a time
         for (const a of W) if (!a.__chk && h >= a.__due) { a.__chk = 1; n++; const d = Math.hypot(a.x - a.work[0], a.z - a.work[1]); if (d < 45 || a.state === 'work') ok++; else late.push(`${a.job} ${d.toFixed(0)} m`); } }
+      // on through the late morning: the cart sellers behind their carts
+      while (h < 11.5) { setH(h); for (let i = 0; i < 120; i++) Cr.update(0.5, app); h += 1 / 60; }
+      const sellers = H.filter((a) => a.cart), notAt = [], atCart = sellers.filter((a) => { const d = Math.hypot(a.x - a.cart.stand[0], a.z - a.cart.stand[1]); const ok = d < 3 || (a.state === 'sit' && d < 15); if (!ok) notAt.push(`${a.state} ${d.toFixed(0)} m`); return ok; }); // behind the cart, or sat close by on a break
       // sunset: the old men who go to pray are at their mosque when it begins
       const set = Cr.sunCache.set; h = set - 0.75; const E = H.filter((a) => a.elder && !a.female);
       while (h < set + 0.12) { setH(h); for (let i = 0; i < 120; i++) Cr.update(0.5, app); h += 1 / 60; }
       const praying = E.filter((a) => a.state === 'pray'), atMosque = praying.filter((a) => { const m = HC.mosqueFor.call(Cr, a); return Math.hypot(a.x - m[0], a.z - m[1]) < 25; });
-      // the next late morning: the cart sellers behind their carts
-      setH(11); for (let i = 0; i < 7200; i++) Cr.update(0.5, app); // an hour: up, out and round to the cart
-      const sellers = H.filter((a) => a.cart), atCart = sellers.filter((a) => { const d = Math.hypot(a.x - a.cart.stand[0], a.z - a.cart.stand[1]); return d < 3 || (a.state === 'sit' && d < 15); }); // behind the cart, or sat close by on a break
       app.state.timeMode = keep; app.state.doy = kd; app.state.hour = kh;
-      return { n, ok, late: late.slice(0, 3).join('; '), elders: E.length, praying: praying.length, atMosque: atMosque.length, sellers: sellers.length, atCart: atCart.length };
+      return { n, ok, late: late.slice(0, 3).join('; '), elders: E.length, praying: praying.length, atMosque: atMosque.length, sellers: sellers.length, atCart: atCart.length, notAt: notAt.join('; ') };
     });
     check('at real walking speed the day works: men reach work by their start time, old men the mosque by sunset prayer, sellers their carts',
       rt.n > 60 && rt.ok >= rt.n * 0.9 && rt.praying >= rt.elders * 0.5 && rt.atMosque >= rt.praying * 0.7 && rt.atCart >= rt.sellers * 0.75,
-      `${rt.ok} of ${rt.n} men at work by their start time${rt.late ? ' (late: ' + rt.late + ')' : ''}; ${rt.atMosque} of ${rt.praying} praying old men (of ${rt.elders}) at the mosque 7 minutes after sunset; ${rt.atCart} of ${rt.sellers} sellers at their carts`);
+      `${rt.ok} of ${rt.n} men at work by their start time${rt.late ? ' (late: ' + rt.late + ')' : ''}; ${rt.atMosque} of ${rt.praying} praying old men (of ${rt.elders}) at the mosque 7 minutes after sunset; ${rt.atCart} of ${rt.sellers} sellers at their carts at 11:30${rt.notAt ? ' (' + rt.notAt + ')' : ''}`);
   }
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));

@@ -121,7 +121,8 @@ app.sun = sun; app.hemi = hemi;
 // ?procedural uses the made-up street grid instead
 const osmPeshawar = params.has('procedural') ? null : await fetch('data/real/osm_peshawar.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const osmGwadar = osmPeshawar ? await fetch('data/real/osm_gwadar.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
-const city = buildCity(W, Q, seed, app, { osm: osmPeshawar, gwadar: osmGwadar });
+const osmEdu = osmPeshawar ? await fetch('data/real/osm_education.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) : null; // the university area (world.js EDU)
+const city = buildCity(W, Q, seed, app, { osm: osmPeshawar, gwadar: osmGwadar, edu: osmEdu });
 if (osmPeshawar) { const el = document.getElementById('osmcredit'); if (el) el.innerHTML = 'Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'; }
 scene.add(city.group);
 const osmJhagra = params.has('procedural') ? null : await fetch('data/real/osm_jhagra.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);

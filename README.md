@@ -286,6 +286,14 @@ Every grown man now has one fixed job and one workplace (`js/behaviours/jobs/`, 
 
 Women's dress: the long kameez is the colour of the top, split at the hips so it moves with each leg, a baggy shalwar now reaches the ankles, and when a woman or girl sits the kameez lies closed over her lap and falls over her knees.
 
+## The university area
+
+North of Imaad's engineering university model lies a university area laid out from the real campus map (OpenStreetMap), at a quarter of its real size, the same scale as the village. Its outline is the real campus outline, placed so that the engineering university's own spot inside it falls on Imaad's model, as the two are neighbours in real life. The ground was raised out of the sea for it (`world.js`, `EDU`), level with his university, which stays exactly as it was; where the outline touches the corner of the mountains, the mountains stand. Its roads, lawns, sports fields and buildings come from the map on their real outlines (the roads a little narrower so the smaller blocks keep their room), and every building blocks walkers. Where the outline overlaps his university's grounds and the new land's roads, nothing of the map is built, so those stay as they are. Half of the professors teach in its departments. Two icebergs moved further out to make room, and the minimap now shows the whole area. No real names show in the view. Map data (c) OpenStreetMap contributors, ODbL.
+
+## Keeping time at walking speed
+
+Every man walks to his nearest mosque and sets off early enough for the walk, so he is there when the prayer begins; nobody sets off once it has started. Working men are up in time (never before 6) to walk to work by their start time. A cart seller boxed in by shops still gets round to his cart. A smoke check runs a whole day at real walking speed: the morning walk to work, the sellers at their carts, and the old men at the mosque at sunset.
+
 ## Calmer, painted water
 
 At Imaad's ask the sea, the river and the harbour are calmer and more opaque (`js/water.js`). The surface has one broad, slow swell with a faint finer ripple on top, the reflection is a quarter of what it was and softened toward the sky, and the sun glint is weaker. The colour comes from the depth of the water: light turquoise over the shallows, smoothly darker to deep blue far out, fully deep by 14 m, the depth of the open sea floor, so the edge of the map data shows no seam. The bottom shows only at the very edge of the shore, foam is a thin line there, and at night the water goes dark. The river uses the same colours, so the two read as one water where they meet, and still flows downstream.

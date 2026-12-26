@@ -2,7 +2,7 @@ import { asphaltMaterial, roadAlong } from './asphalt.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './noise.js';
-import { CITY, parkUniform, SEAFRONT, VILLAGE } from './world.js';
+import { CITY, parkUniform, SEAFRONT, VILLAGE, EDU } from './world.js';
 import { patchStandard } from './globals.js';
 import { kitUniforms } from './kit.js';
 import { buildOSMCity } from './osmcity.js';
@@ -430,6 +430,26 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     if (osmCity) { osmCity.polys.push(...gw.polys); osmCity.drive.push(...gw.drive); osmCity.walk.push(...gw.walk); osmCity.gwadar = gw.mapped; osmCity.facilities.push(...gw.facilities.map((f) => ({ ...f, s: (f.s || 1) * 0.6 }))); }
   }
 
+  // ---- the university area north of Imaad's UET: the real campus from OpenStreetMap at a quarter of its
+  // size (its roads, lawns, pitches and buildings on their mapped outlines; world.js raises its ground).
+  // His UET model and the new land stay as they are. Map data (c) OpenStreetMap contributors, ODbL.
+  const campusMeshes = []; let campusShadow = false;
+  if (opt.edu) {
+    const s = EDU.scale, win = { ox: -960, oz: -1520 };
+    const R = { x0: EDU.anchor[0] + (win.ox - EDU.uet[0]) * s, z0: EDU.anchor[1] + (win.oz - EDU.uet[1]) * s }; R.x1 = R.x0 + 1800 * s; R.z1 = R.z0 + 2950 * s;
+    const uetKeep = [EDU.anchor[0], EDU.anchor[1], 64];
+    const onLand = (x, z) => W.inEdu(x, z) && W.masks(x, z).edu > 0.95 && Math.abs(W.h(x, z) - EDU.G) < 0.35;
+    const landCol = { grass: 0x6f8f4a, park: 0x5f8a45, garden: 0x6a9450, pitch: 0x4f8f3e, wood: 0x3f6334 };
+    const ed = buildOSMCity(opt.edu, { G0: EDU.G, R, keep: [uetKeep], r: mulberry32(seed * 31 + 9), facadeMats, // its own random numbers, so the rest of the world is laid out as before
+      kitStyle: () => 'office', fill: false, scale: s, win, coast: Infinity, ring: false, parking: false, roadScale: 0.45, heightScale: 0.8, minArea: 3, models: false, landCol, onLand, label: 'University' });
+    ed.group.name = 'universityArea'; group.add(ed.group);
+    ed.group.traverse((o) => { if (o.isMesh) { campusMeshes.push(o); o.castShadow = false; } });
+    footprints.push(...ed.footprints); labels.push(ed.labels[ed.labels.length - 1]); // its name board only, under a general name
+    // its buildings stand on their own outlines (no shared models, which are drawn wherever they are), and keep their
+    // outlines apart from the city's, so the city's rooftop tanks stay on city roofs (physics.js adds them for walkers)
+    places.campus = { walk: ed.walk, buildings: ed.mapped, offices: ed.places.offices.concat(ed.places.schools), polys: ed.polys };
+  }
+
   // ---- street lamps at every crossing, street trees along sidewalks ----
   const lampPole = [], lampHead = [];
   for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j <= CITY.nz; j++) {
@@ -652,7 +672,11 @@ export function buildCity(W, Q, seed, app, opt = {}) {
   }
   // far away, the simple buildings stand in for the modelled ones
   const cityCentre = new THREE.Vector3((CITY.x0 + CITY.x1) / 2, 30, (CITY.z0 + CITY.z1) / 2);
-  function lod(camera) { if (!detailed) return; const far = camera.position.distanceTo(cityCentre) > 650; detailed.visible = !far; simple.visible = far; }
+  function lod(camera) {
+    // the university area casts shadows only while the camera is near it (from afar it would only fill the shadow map)
+    if (campusMeshes.length) { const p = camera.position, near = Math.hypot(p.x - EDU.anchor[0], p.z - (EDU.anchor[1] - 240)) < 450; if (near !== campusShadow) { campusShadow = near; for (const m of campusMeshes) m.castShadow = near; } }
+    if (!detailed) return; const far = camera.position.distanceTo(cityCentre) > 650; detailed.visible = !far; simple.visible = far;
+  }
   const glowMesh = new THREE.Mesh(mergeGeometries(glow), glowMat); group.add(glowMesh);
 
   function setNight(n, hour) {

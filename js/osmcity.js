@@ -62,7 +62,8 @@ export function buildOSMCity(osm, o) {
   const onLand = o.onLand || (() => true), denseFill = o.fill !== false;
   const w = R.x1 - R.x0, h = R.z1 - R.z0;
   const sc = o.scale || 1; // 1 = real size; a port's long sheds need a smaller scale to fit the waterfront
-  const win = bestWindow(osm, w / sc, h / sc);
+  const win = o.win || bestWindow(osm, w / sc, h / sc); // o.win: a window chosen by the caller (the university area)
+  const SW = o.coast ?? SEAFRONT.walk, rw = o.roadScale || 1, hs = o.heightScale || 1, LC = o.landCol || LAND_COL; // o.coast: Infinity away from the city's sea front
   const T = (p) => [R.x0 + (p[0] - win.ox) * sc, R.z0 + (p[1] - win.oz) * sc];
   const inKeep = (x, z, pad = 0) => keep.some((k) => Math.abs(x - k[0]) < k[2] + pad && Math.abs(z - k[1]) < k[2] + pad);
   const group = new THREE.Group(); group.name = 'osmCity';
@@ -82,13 +83,13 @@ export function buildOSMCity(osm, o) {
   // ---- land use ----
   const land = [];
   for (const a of osm.areas) {
-    if (!LAND_COL[a.type] || a.p.length < 3) continue;
+    if (!LC[a.type] || a.p.length < 3) continue;
     let P = clipPoly(a.p.map(T), R); if (P.length < 3) continue;
     if (!P.every((p) => onLand(p[0], p[1]))) continue; // whole area on land, so no slab hangs over the water
     if (area(P) < 0) P = P.reverse();
     const shape = new THREE.Shape(P.map((p) => new THREE.Vector2(p[0], -p[1])));
     const g = new THREE.ShapeGeometry(shape); g.rotateX(-Math.PI / 2); g.translate(0, G0 + 0.015 + (GREEN.has(a.type) ? 0.01 : 0), 0);
-    land.push(colorize(g, LAND_COL[a.type]));
+    land.push(colorize(g, LC[a.type]));
     if (GREEN.has(a.type)) markPoly(P, 0);
   }
 
@@ -111,7 +112,7 @@ export function buildOSMCity(osm, o) {
       if (ok) cur.push(p); else { if (cur.length > 1) parts.push(cur); cur = []; }
     }
     if (cur.length > 1) parts.push(cur);
-    const wd = ROAD_W[rd.type], isDrive = DRIVE.has(rd.type) && rd.type !== 'service' || (rd.type === 'service' && wd >= 3.6);
+    const wd = ROAD_W[rd.type] * rw, isDrive = DRIVE.has(rd.type) && rd.type !== 'service' || (rd.type === 'service' && wd >= 3.6);
     const pri = order.indexOf(rd.type);
     for (const P of parts) {
       // resample every 3 m so vehicles and walkers follow the curve
@@ -121,7 +122,7 @@ export function buildOSMCity(osm, o) {
       const foot = !DRIVE.has(rd.type);
       // the coastal strip (coastal road, walkway, green belt, sea wall) is drawn by the seafront and the
       // terrain; mapped streets stop short of it so they never show through the pavement or the grass
-      if (fine.some((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2)) { const cut = fine.findIndex((p) => p[0] > SEAFRONT.walk - 9 - 1.5 - wd / 2); fine.length = Math.max(0, cut); if (fine.length < 2) continue; }
+      if (fine.some((p) => p[0] > SW - 9 - 1.5 - wd / 2)) { const cut = fine.findIndex((p) => p[0] > SW - 9 - 1.5 - wd / 2); fine.length = Math.max(0, cut); if (fine.length < 2) continue; }
       if (foot) ribbon(fine, wd, y, 0xb8ac98, roads); else driveRib.push({ fine, wd, y }); // streets get the asphalt surface below
       for (const p of fine) for (let x = -wd / 2 - (foot ? 0.6 : 1.6); x <= wd / 2 + (foot ? 0.6 : 1.6); x += 1) { const i0 = fine.indexOf(p), q = fine[Math.min(fine.length - 1, i0 + 1)], pp = fine[Math.max(0, i0 - 1)]; const dx = q[0] - pp[0], dz = q[1] - pp[1], L = Math.hypot(dx, dz) || 1; mark(p[0] + dz / L * x, p[1] - dx / L * x, foot ? 2 : 1); }
       const L3 = fine.map((p) => [p[0], G0 + 0.05, p[1]]);
@@ -143,7 +144,7 @@ export function buildOSMCity(osm, o) {
   const blockedLink = (a, b) => {
     for (let t = 0.08; t <= 0.92; t += 0.06) {
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-      if (!inRect([x, z], R) || inKeep(x, z, 2) || !onLand(x, z) || x > SEAFRONT.walk - 12) return true;
+      if (!inRect([x, z], R) || inKeep(x, z, 2) || !onLand(x, z) || x > SW - 12) return true;
       for (const P of bPolys) if (pointInPoly(x, z, P)) return true;
     }
     return false;
@@ -167,7 +168,7 @@ export function buildOSMCity(osm, o) {
     }
     if (open) for (const [ex, ez] of [[R.x0 - 1, null], [R.x1 + 1, null], [null, R.z0 - 1], [null, R.z1 + 1]]) { // the ring road round the old city
       const c = [ex ?? p[0], ez ?? p[1]], d = Math.hypot(c[0] - p[0], c[1] - p[1]), cos = ((c[0] - p[0]) * ux + (c[1] - p[1]) * uz) / (d || 1);
-      if (c[0] > SEAFRONT.walk - 12) continue;
+      if (c[0] > SW - 12 || o.ring === false) continue;
       if (d < 40 && cos > 0.5 && (!best || d < best.d)) best = { c, d, w: D.wd, edge: true };
     }
     if (!open) continue;
@@ -224,8 +225,8 @@ export function buildOSMCity(osm, o) {
   };
   // the coastal road (9 m, just inland of the promenade walkway) is drawn by the terrain, not by the
   // map data, so block it here or mapped and filler buildings would stand on it
-  const COAST_X0 = SEAFRONT.walk - 9 - 1.5;
-  for (let z = R.z0; z < R.z1; z += 1) for (let x = COAST_X0; x < R.x1 + 2; x += 1) mark(x, z);
+  const COAST_X0 = SW - 9 - 1.5;
+  if (COAST_X0 < R.x1) for (let z = R.z0; z < R.z1; z += 1) for (let x = COAST_X0; x < R.x1 + 2; x += 1) mark(x, z);
   for (const b of osm.buildings) {
     if (b.type === 'no' || b.p.length < 4) continue;
     let P = b.p.map(T); if (Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.01) P = P.slice(0, -1);
@@ -236,10 +237,10 @@ export function buildOSMCity(osm, o) {
       const edgeD = (x, z) => { let d = 1e9; for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dz = B[1] - A[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[1]) * dz) / L)); d = Math.min(d, Math.hypot(A[0] + dx * t - x, A[1] + dz * t - z)); } return d; };
       if (segs.some((S) => { const m = [(S.a[0] + S.b[0]) / 2, (S.a[1] + S.b[1]) / 2], hw = S.w / 2; return [S.a, m].some((q) => q[0] > xs0 - hw && q[0] < xs1 + hw && q[1] > zs0 - hw && q[1] < zs1 + hw && (pointInPoly(q[0], q[1], P) || edgeD(q[0], q[1]) < hw - 0.3)); })) continue;
     }
-    if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < 12) continue;
+    if (area(P) < 0) P = P.reverse(); if (Math.abs(area(P)) < (o.minArea ?? 12)) continue;
     { // a tagged point inside, or the building's own type, picks a model for it
-      const hit = poi.find((q) => !q.used && pointInPoly(q.x, q.z, P));
-      const model = hit ? hit.model : TYPE_MODEL[b.type];
+      const hit = o.models === false ? null : poi.find((q) => !q.used && pointInPoly(q.x, q.z, P));
+      const model = o.models === false ? null : hit ? hit.model : TYPE_MODEL[b.type]; // o.models false: every building on its own outline, no shared models
       if (model) {
         if (hit) hit.used = true;
         const o = obb(P);
@@ -249,7 +250,7 @@ export function buildOSMCity(osm, o) {
       }
     }
     const range = H_BY[b.type] || H_BY.yes, floors = b.levels || (range[0] + Math.floor(r() * (range[1] - range[0] + 1)));
-    const fh = b.type === 'house' ? 3.1 : 3.4, ht = b.height ? parseFloat(b.height) || floors * fh : floors * fh;
+    const fh = b.type === 'house' ? 3.1 : 3.4, ht = (b.height ? parseFloat(b.height) || floors * fh : floors * fh) * hs;
     const style = b.type === 'house' ? 'house' : b.type === 'hospital' || b.type === 'apartments' ? 'apartment' : 'apartment';
     const tint = wallTint(r);
     // walls: one quad per edge, textured with the same facades as the rest of the city (32 x 28 m per repeat)
@@ -303,7 +304,7 @@ export function buildOSMCity(osm, o) {
   // tagged points on open ground: build the model there, facing the nearest street, if it fits
   const SIZE = { mosque: [19, 21], shop: [7, 10], market_stall: [4, 3], restaurant: [10, 12], bank: [13, 13], cinema: [15, 21], hospital: [23, 16], school: [21, 13], police_station: [15, 13], fire_station: [17, 14], fuel_station: [15, 17] };
   for (const q of poi) {
-    if (q.used) continue;
+    if (q.used || o.models === false) continue;
     let ry = 0, bd = 1e9; for (const S of segs) { if (!S.a) continue; const mx = (S.a[0] + S.b[0]) / 2, mz = (S.a[1] + S.b[1]) / 2, d = Math.hypot(mx - q.x, mz - q.z); if (d < bd) { bd = d; ry = Math.atan2(mx - q.x, mz - q.z); } }
     const [fw, fd] = SIZE[q.model] || [8, 8];
     const sc = q.model === 'hospital' && (q.amenity === 'doctors' || q.amenity === 'laboratory') ? 0.55 : 1;
@@ -319,7 +320,7 @@ export function buildOSMCity(osm, o) {
   // lies under the buildings; only the ramp opening is cut out of the ground). Up to two, far apart.
   const parking = [];
   for (const S of segs) {
-    if (parking.length >= 2 || S.w < 4) continue;
+    if (parking.length >= 2 || S.w < 4 || o.parking === false) continue;
     const dx = S.b[0] - S.a[0], dz = S.b[1] - S.a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
     const ux = dx / L, uz = dz / L, mx = (S.a[0] + S.b[0]) / 2, mz = (S.a[1] + S.b[1]) / 2;
     if (parking.length < 2) for (const side of [1, -1]) {

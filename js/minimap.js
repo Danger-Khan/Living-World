@@ -5,7 +5,7 @@
 import { CITY } from './world.js';
 
 export function buildMinimap(W, app, { city, village }) {
-  const S = 192, R = 515, CX = 100, CZ = -30, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens; centred east of the middle, so the new land shows
+  const S = 192, R = 650, CX = 110, CZ = -330, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens; centred north-east of the middle, so the new land and the university area show
   el.id = 'minimap'; el.className = 'panel';
   el.innerHTML = '<canvas width="' + S * K + '" height="' + S * K + '"></canvas><span class="mmN">N</span>';
   document.body.appendChild(el);
@@ -18,11 +18,11 @@ export function buildMinimap(W, app, { city, village }) {
   const base = document.createElement('canvas'); base.width = base.height = S * K;
   const b = base.getContext('2d'), img = b.createImageData(S, S); const plain = document.createElement('canvas'); plain.width = plain.height = S;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const x = CX - R + (i + 0.5) / S * 2 * R, z = CZ - R + (j + 0.5) / S * 2 * R, land = W.land(x, z), k = (j * S + i) * 4;
+    const x = CX - R + (i + 0.5) / S * 2 * R, z = CZ - R + (j + 0.5) / S * 2 * R, gh = W.h(x, z), k = (j * S + i) * 4;
     let c;
-    if (land < 0.5) { const deep = Math.min(1, -land / 12); c = [40 - 20 * deep, 120 - 50 * deep, 150 - 40 * deep]; }
+    if (gh < 0.3) { const deep = Math.min(1, -gh / 12); c = [40 - 20 * deep, 120 - 50 * deep, 150 - 40 * deep]; } // sea where the ground is under water (past the map's edge too)
     else {
-      const m = W.masks(x, z), h = W.h(x, z);
+      const m = W.masks(x, z), h = gh;
       c = [96, 150, 70];                                                    // grass
       if (h < 2.2) c = [222, 205, 160];                                     // beach
       if (m.farm > 0.5) c = (Math.floor((x * 0.97 + z * 0.21) / 28) + Math.floor((z * 0.97 - x * 0.21) / 19)) % 2 ? [150, 190, 80] : [200, 180, 100];

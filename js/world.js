@@ -7,7 +7,7 @@ import { NOISE } from './glsl.js';
 // Mountains in the north and west, forest in the west, badlands in the south-west,
 // farmland and a village in the middle, the city and port in the south-east, sea south and east.
 export const SIZE = 800, HALF = 400;
-export const WATER_HALF = 640; // the water's depth map reaches past the map's edge, over the new land
+export const WATER_HALF = 1100; // the water's depth map reaches past the map's edge, over the new land and the university area
 export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx: 5, nz: 7 };
 // The city's east seafront, from the sea inward: sea wall, green belt, walkway, then the coastal road
 // (the city's last north-south road) and the city. Widths in metres.
@@ -16,6 +16,24 @@ export const SEAFRONT = { wallOut: 328.5, wallIn: 327.0, belt: 318.5, walk: 314.
 // was only sea, for the industrial area, the school campus and their roads, with room left over.
 // Its coast wanders like the old one; the mountains in the north stay as they were.
 export const NEWLAND = { x0: 335, x1: 598, z0: -348, z1: -96, zN: -492, xN: 400 }; // zN: the north part reaches further out, east of xN (for the university)
+// the university area: the real campus outline from OpenStreetMap at a quarter of its real size (the
+// village's scale), placed so that the spot of the engineering university inside it falls on Imaad's UET
+// model; new ground raised out of the sea north of the new land, level with his UET (G). Its buildings,
+// roads and lawns come from the same map (city.js). Map data (c) OpenStreetMap contributors, ODbL.
+export const EDU = { pts: [[235.5,-513.2],[242.0,-475.8],[242.8,-445.5],[246.1,-434.1],[243.5,-428.5],[245.8,-422.3],[247.9,-400.0],[239.3,-376.2],[240.6,-370.0],[237.6,-353.0],[231.9,-343.6],[223.3,-319.8],[349.7,-319.5],[489.3,-308.4],[489.7,-309.6],[492.0,-309.4],[493.0,-306.9],[520.8,-305.2],[522.8,-305.3],[523.6,-311.3],[527.3,-310.9],[527.1,-306.7],[610.3,-303.2],[612.9,-304.4],[612.9,-303.0],[640.7,-301.9],[645.4,-403.8],[642.7,-406.9],[630.4,-407.5],[636.0,-541.2],[652.0,-540.3],[653.2,-575.2],[663.6,-817.9],[662.5,-830.4],[654.1,-838.4],[663.3,-845.7],[666.0,-888.5],[657.1,-895.9],[600.9,-898.3],[604.1,-933.7],[606.0,-998.6],[343.7,-1018.7],[343.6,-1022.0],[326.5,-1033.1],[323.2,-1007.4],[323.1,-926.8],[323.4,-917.5],[327.6,-907.5],[318.7,-869.6],[300.5,-845.4],[338.1,-843.5],[337.3,-752.1],[332.8,-739.0],[338.7,-737.6],[336.0,-728.9],[338.6,-728.6],[337.7,-716.0],[331.2,-699.0],[313.5,-705.9],[301.5,-683.1],[264.8,-683.1],[264.5,-549.5],[266.0,-532.2],[282.1,-532.8],[280.5,-525.5],[282.2,-515.7]], x0: 223.3, x1: 666, z0: -1033.1, z1: -301.9, G: 6.2045, MARGIN: 26,
+  scale: 0.25, anchor: [490, -428], uet: [116.343, 905.557] }; // anchor: Imaad's UET; uet: its spot in the map data
+// how far inside the campus outline a point is (negative outside); cheap far away
+export function eduSD(x, z) {
+  if (x < EDU.x0 - 60 || x > EDU.x1 + 60 || z < EDU.z0 - 60 || z > EDU.z1 + 60) return -60;
+  const P = EDU.pts; let best = 1e9, inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i], b = P[j];
+    if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    best = Math.min(best, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z));
+  }
+  return Math.max(-60, inside ? best : -best);
+}
 export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
@@ -110,7 +128,11 @@ export function createWorld(seed, real = {}) {
     NEWLAND.x1 + 16 * N.noise(z * 0.011, 21.7) + 5 * N.noise(z * 0.045, 3.3) - x,
     z - (lerp(NEWLAND.z0, NEWLAND.zN, smoothstep(NEWLAND.xN, NEWLAND.xN + 30, x)) + 12 * N.noise(x * 0.011, 5.9) + 4 * N.noise(x * 0.05, 8.1)),
     NEWLAND.z1 + 9 * N.noise(x * 0.012, 13.1) + 3 * N.noise(x * 0.05, 2.2) - z);
-  const lobe = (x, z) => Math.min(lobeCoast(x, z), x - NEWLAND.x0 + 40); // it joins the old land from x0 - 40 west
+  const lobeOld = (x, z) => Math.min(lobeCoast(x, z), x - NEWLAND.x0 + 40); // it joins the old land from x0 - 40 west
+  // the university area's coast, MARGIN outside its outline
+  const eduCoast = (x, z) => { const d = eduSD(x, z); return d <= -60 ? -60 : d + EDU.MARGIN + 5 * N.noise(x * 0.02, z * 0.02 + 7); };
+  const lobe = (x, z) => Math.max(lobeOld(x, z), eduCoast(x, z));
+  W.eduSD = eduSD; W.inEdu = (x, z) => eduSD(x, z) > 0;
   // how far a point is out past the old coast (0 on the old land, 1 a little way out): the new land is
   // flat there, and the old land, its mountains and its beaches stay exactly as they were
   const pastOld = (x, z) => x > NEWLAND.x0 - 40 ? smoothstep(-10, 10, -oldLand(x, z)) : 0;
@@ -129,8 +151,11 @@ export function createWorld(seed, real = {}) {
     const barren = smoothstep(1.05, 0.8, dw) * (1 - city);
     const forest = Math.max(boxMask(wx, wz, -420, -120, -260, 60, 24), 0.0) * (1 - barren) * (1 - city) * (1 - farm);
     const newland = x > NEWLAND.x0 - 40 ? pastOld(x, z) * smoothstep(-12, 4, lobeCoast(x, z)) : 0; // the new land's flat ground
-    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland);
-    return { city, village, farm, barren, forest, mtn, newland };
+    // the university area's raised ground (not over the new land, which keeps its own)
+    const eduRaw = smoothstep(8, 18, eduCoast(x, z)), edu = eduRaw * (1 - newland);
+    const outside = smoothstep(380, 400, Math.max(Math.abs(x), Math.abs(z)));
+    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland) * (1 - edu * outside);
+    return { city, village, farm, barren, forest, mtn, newland: Math.max(newland, edu * outside), edu, eduRaw };
   };
 
   W.height = (x, z) => {
@@ -176,7 +201,7 @@ export function createWorld(seed, real = {}) {
     h = lerp(Math.max(sea, -30), h, seaBlend);
     // every edge of the map falls away into the sea along a wandering shoreline
     const edge = Math.max(Math.abs(x), Math.abs(z)) + 28 * N.noise(x * 0.006 + 9, z * 0.006 - 4) + 10 * N.noise(x * 0.02, z * 0.02);
-    const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobe(x, z)));
+    const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobeOld(x, z)));
     if (drop > 0) h = lerp(h, Math.min(h, -14), drop);
     // river valley
     const ri = riverInfo(x, z);
@@ -188,6 +213,11 @@ export function createWorld(seed, real = {}) {
       const target = ri.d < half ? bed : bank;
       h = lerp(h, Math.min(h, target), carve);
     }
+    // the university area: the sea floor (and any low ground) raised level with Imaad's UET; higher
+    // ground (the old mountains' corner) stands as it was
+    // (low ground is raised over the whole area, the new land's north beach included, so the two join with no
+    // channel of sea between; above that level only the area's own ground is levelled)
+    if (m.eduRaw > 0) h = lerp(h, EDU.G, (h < EDU.G ? m.eduRaw : m.edu) * smoothstep(EDU.G + 14, EDU.G + 1, h));
     for (const st of FLAT_SITES) { // round sites (r), or oblong ones (hw by hd)
       const d = st.hw ? Math.hypot(Math.max(0, Math.abs(x - st.x) - st.hw), Math.max(0, Math.abs(z - st.z) - st.hd)) : Math.hypot(x - st.x, z - st.z) - st.r; if (d > st.blend || st.busy) continue;
       if (st.h == null) { st.busy = true; st.h = W.height(st.x, st.z); st.busy = false; }
@@ -210,16 +240,28 @@ export function buildTerrain(W, seg) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = W.height(-HALF + i * step, -HALF + j * step);
   W.grid = { H, n, step };
   // the new land reaches past the map's east edge: a second patch of ground there, on the same grid spacing
-  const px0 = HALF, pz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN) - 40 + HALF) / step) * step;
-  const pnx = Math.ceil((NEWLAND.x1 + 50 - px0) / step) + 1, pnz = Math.ceil((NEWLAND.z1 + 40 - pz0) / step) + 1;
+  // (it now reaches north over the university area too)
+  const px0 = HALF, pz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN, EDU.z0) - 40 + HALF) / step) * step;
+  const pnx = Math.ceil((Math.max(NEWLAND.x1 + 50, EDU.x1 + 40) - px0) / step) + 1, pnz = Math.ceil((NEWLAND.z1 + 40 - pz0) / step) + 1;
   const HP = new Float32Array(pnx * pnz);
   for (let j = 0; j < pnz; j++) for (let i = 0; i < pnx; i++) HP[j * pnx + i] = W.height(px0 + i * step, pz0 + j * step);
   W.grid2 = { H: HP, nx: pnx, nz: pnz, x0: px0, z0: pz0, step };
   const px1 = px0 + (pnx - 1) * step, pz1 = pz0 + (pnz - 1) * step;
+  // and a third patch north of the map's edge, west of the second, for the rest of the university area
+  const qx0 = -HALF + Math.floor((EDU.x0 - 40 + HALF) / step) * step, qz0 = pz0;
+  const qnx = Math.round((HALF - qx0) / step) + 1, qnz = Math.round((-HALF - qz0) / step) + 1;
+  const HQ = new Float32Array(qnx * qnz);
+  for (let j = 0; j < qnz; j++) for (let i = 0; i < qnx; i++) HQ[j * qnx + i] = W.height(qx0 + i * step, qz0 + j * step);
+  W.grid3 = { H: HQ, nx: qnx, nz: qnz, x0: qx0, z0: qz0, step };
   W.h = (x, z) => {
     if (x > HALF && z > pz0 && z < pz1 && x < px1) {
       const fx = (x - px0) / step, fz = (z - pz0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
       const a = HP[j * pnx + i], b = HP[j * pnx + i + 1], c = HP[(j + 1) * pnx + i], d = HP[(j + 1) * pnx + i + 1];
+      return lerp(lerp(a, b, u), lerp(c, d, u), v);
+    }
+    if (z < -HALF && z > qz0 && x > qx0 && x <= HALF) {
+      const fx = Math.min((x - qx0) / step, qnx - 1.001), fz = Math.min((z - qz0) / step, qnz - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const a = HQ[j * qnx + i], b = HQ[j * qnx + i + 1], c = HQ[(j + 1) * qnx + i], d = HQ[(j + 1) * qnx + i + 1];
       return lerp(lerp(a, b, u), lerp(c, d, u), v);
     }
     if (x < -HALF || x > HALF || z < -HALF || z > HALF) return -14; // open sea past the map's edge: the same deep floor as the map's own edge (not the edge row stretched out)
@@ -229,7 +271,7 @@ export function buildTerrain(W, seg) {
     return lerp(lerp(a, b, u), lerp(c, d, u), v);
   };
 
-  const patch = (cx, cz, w, d, sx, sz, seam) => {
+  const patch = (cx, cz, w, d, sx, sz, seam, seamZ = 1e9) => {
     const geo = new THREE.PlaneGeometry(w, d, sx, sz);
     geo.rotateX(-Math.PI / 2); geo.translate(cx, 0, cz);
     const pos = geo.attributes.position;
@@ -264,14 +306,20 @@ export function buildTerrain(W, seg) {
     // where the two patches meet, both take their normals from the same heights, so no seam shows
     const nrm = geo.attributes.normal, e = step;
     for (let k = 0; k < pos.count; k++) {
-      const x = pos.getX(k), z = pos.getZ(k); if (Math.abs(x - seam) > 0.01) continue;
+      const x = pos.getX(k), z = pos.getZ(k); if (Math.abs(x - seam) > 0.01 && Math.abs(z - seamZ) > 0.01) continue;
       const v = new THREE.Vector3(W.h(x - e, z) - W.h(x + e, z), 2 * e, W.h(x, z - e) - W.h(x, z + e)).normalize();
       nrm.setXYZ(k, v.x, v.y, v.z);
     }
     return geo;
   };
-  const geo = patch(0, 0, SIZE, SIZE, seg, seg, HALF);
-  const geo2 = patch((px0 + px1) / 2, (pz0 + pz1) / 2, px1 - px0, pz1 - pz0, pnx - 1, pnz - 1, HALF);
+  const geo = patch(0, 0, SIZE, SIZE, seg, seg, HALF, -HALF);
+  // the new land's ground as before, at full detail; the university area north of it (flat ground, mostly
+  // sea round it) at half the detail, in two pieces, so it adds few triangles
+  const oz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN) - 40 + HALF) / step) * step, ox1 = px0 + Math.ceil((NEWLAND.x1 + 50 - px0) / step) * step;
+  const geo2 = patch((px0 + ox1) / 2, (oz0 + pz1) / 2, ox1 - px0, pz1 - oz0, Math.round((ox1 - px0) / step), Math.round((pz1 - oz0) / step), HALF);
+  const c2 = 2 * step, cells = (w) => Math.max(1, Math.round(w / c2));
+  const geo5 = patch((HALF + px1) / 2, (pz0 + oz0) / 2, px1 - HALF, oz0 - pz0, cells(px1 - HALF), cells(oz0 - pz0), HALF, oz0);
+  const geo4 = patch((qx0 + HALF) / 2, (qz0 - HALF) / 2, HALF - qx0, -HALF - qz0, cells(HALF - qx0), cells(-HALF - qz0), HALF, -HALF);
 
   // height texture for the water shader (shore foam, depth colour); it reaches out over the new land too
   const tn = Math.round(256 * WATER_HALF / HALF), data = new Uint16Array(tn * tn * 4);
@@ -292,6 +340,8 @@ export function buildTerrain(W, seg) {
   mesh.name = 'terrain';
   const mesh2 = new THREE.Mesh(geo2, mat); mesh2.receiveShadow = true; mesh2.castShadow = true; mesh2.name = 'terrain-newland';
   mesh.add(mesh2);
+  const mesh4 = new THREE.Mesh(geo4, mat); mesh4.receiveShadow = true; mesh4.castShadow = false; mesh4.name = 'terrain-university'; mesh.add(mesh4);
+  const mesh5 = new THREE.Mesh(geo5, mat); mesh5.receiveShadow = true; mesh5.castShadow = false; mesh5.name = 'terrain-university-east'; mesh.add(mesh5); // flat ground: it casts no shadow worth drawing
   // the sea floor past the map's edge: a flat deep floor under all the open sea, so the water looks the same
   // everywhere instead of showing the edge of the land patches beneath it
   const geo3 = patch(0, 0, 2 * 1400, 2 * 1400, 4, 4, 1e9), p3 = geo3.attributes.position, n3 = geo3.attributes.normal;

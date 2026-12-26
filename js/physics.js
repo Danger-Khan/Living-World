@@ -2,17 +2,17 @@
 // into a 0.5 m grid over the map: each cell holds the height (m) of the tallest thing standing on it.
 // Walkers test the cell ahead and steer round what they meet; a spatial hash keeps them apart;
 // birds and the camera are kept above roofs and out of walls. Cost: one array read per test.
-const CELL = 0.5, HALF = 640, N = Math.round(HALF * 2 / CELL); // reaches over the new land past the map's east edge
+const CELL = 0.5, HALF = 640, X0 = -HALF, Z0 = -1100, NX = Math.round((700 - X0) / CELL), NZ = Math.round((HALF - Z0) / CELL); // reaches over the new land past the map's east edge, and north over the university area
 export class Collision {
-  constructor() { this.top = new Uint8Array(N * N); this.count = 0; }
-  idx(x, z) { const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; }
+  constructor() { this.top = new Uint8Array(NX * NZ); this.count = 0; }
+  idx(x, z) { const i = Math.floor((x - X0) / CELL), j = Math.floor((z - Z0) / CELL); return i < 0 || j < 0 || i >= NX || j >= NZ ? -1 : j * NX + i; }
   // an axis-aligned box: centre, half width and half depth, and height above the ground
   addBox(x, z, hw, hd, h = 7) {
     if (hw <= 0 || hd <= 0) return;
-    const i0 = Math.max(0, Math.floor((x - hw + HALF) / CELL)), i1 = Math.min(N - 1, Math.floor((x + hw + HALF) / CELL));
-    const j0 = Math.max(0, Math.floor((z - hd + HALF) / CELL)), j1 = Math.min(N - 1, Math.floor((z + hd + HALF) / CELL));
+    const i0 = Math.max(0, Math.floor((x - hw - X0) / CELL)), i1 = Math.min(NX - 1, Math.floor((x + hw - X0) / CELL));
+    const j0 = Math.max(0, Math.floor((z - hd - Z0) / CELL)), j1 = Math.min(NZ - 1, Math.floor((z + hd - Z0) / CELL));
     const v = Math.max(1, Math.min(255, Math.round(h)));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * N + i; if (this.top[k] < v) this.top[k] = v; }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * NX + i; if (this.top[k] < v) this.top[k] = v; }
     this.count++;
   }
   // a box turned by ry radians (a building that faces a street at an angle)
@@ -68,6 +68,7 @@ export function buildCollision(ctx) {
   }
   for (const f of city.footprints) if (f[4] !== -1 && !lotKey.has(f[0].toFixed(1) + ',' + f[1].toFixed(1))) C.addBox(f[0], f[1], f[2], f[3], f[4] ?? 8);
   if (city.osm) for (const b of city.osm.polys) C.addPolygon(b.p, b.h);
+  for (const b of city.places?.campus?.polys || []) C.addPolygon(b.p, b.h); // the university area's buildings
   // village houses, courtyards, shops, carts and poles are exact turned boxes; the rest (mosque,
   // hujra, haystacks) keep their padded footprints
   for (const f of village.footprints) if (f[4] !== -2) C.addBox(f[0], f[1], Math.max(0.6, f[2] - 2.6), Math.max(0.6, f[3] - 2.6), 6);
