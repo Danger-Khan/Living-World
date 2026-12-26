@@ -4,7 +4,7 @@
 // Where people go for each state, and their homes, are in human_common.js.
 // decide() runs as a method of the Creatures class (js/creatures.js), so `this` is the creature system.
 import { rnd } from './shared/util.js';
-import { isAsleep } from './human_common.js';
+import { isAsleep, prayerLead } from './human_common.js';
 
 export const SETTINGS = {
   BED_FROM: 20, BED_TO: 23,            // each man goes to bed at a random time between these hours
@@ -110,13 +110,14 @@ export function decide(a, E) {
   }
 
   // Friday midday and sunset prayers (more likely when calm/lively, less when exhausted)
-  const fridayPrayer = E.friday && h > 13 && h < 14;
-  const sunsetPrayer = Math.abs(E.sinceSet - 0.1) < 0.15;
+  const lead = prayerLead.call(this, a); // he sets off in time to walk to his mosque
+  const fridayPrayer = E.friday && h > 13 - lead && h < 13.3;
+  const sunsetPrayer = E.sinceSet > -0.05 - lead && E.sinceSet < 0.05; // nobody sets off once the prayer has begun
   if ((fridayPrayer || sunsetPrayer) && prev !== 'pray') {
     let chance = fridayPrayer ? Math.min(0.88, K.PRAYER_SHARE + K.PRAYER_FRIDAY_BOOST) : K.PRAYER_SHARE;
     if (a.mood === 'calm' || a.mood === 'lively') chance += 0.08;
     if (tired) chance -= 0.18;
-    if (r() < chance) return pick(r, 'pray', K.PRAYER_S[0], K.PRAYER_S[1], moodScale, a);
+    if (r() < chance) { const p = pick(r, 'pray', K.PRAYER_S[0], K.PRAYER_S[1], moodScale, a); p[1] += Math.round(lead * 3600); return p; } // the walk there, then the prayer
   }
 
   // Weather reaction: irritable/temperamental men head home faster in heavy rain

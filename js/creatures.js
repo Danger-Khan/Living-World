@@ -9,7 +9,7 @@ import { sunTimes } from './astro.js';
 // each kind of creature's behaviour lives in its own file in js/behaviours/
 import { methods as behaviourMethods, sleepTimes, BEHAVIOUR } from './behaviours/index.js';
 import { eldersCircle, doorFor } from './behaviours/human_common.js';
-import { assignJob } from './behaviours/jobs/common.js';
+import { assignJob, goAt } from './behaviours/jobs/common.js';
 
 // Living creatures. Each species follows the daily pattern, group size, speed and
 // actions found in data/behaviour.json (Wikipedia and Animal Diversity Web).
@@ -225,6 +225,7 @@ export class Creatures {
         sleepTimes(a, r); // bedtime and waking time, from human_male.js or human_female.js
         p = this.homeFor(a); a.home = p.slice();
         if (assignJob.call(this, a)) p = a.home.slice(); // every grown man has one job and one workplace he can walk to (js/behaviours/jobs/); soldiers live at the base
+        { const go = goAt(a); if (go != null && a.wakeAt != null) a.wakeAt = Math.max(6, Math.min(a.wakeAt, go - 0.25 - ((a.seed * 3.7) % 1) * 0.25)); } // a working man is up in time to walk to work (never before 6, Imaad's waking hours)
         { const bz = this.ctx.village?.bazaar; if (a.role === 'villager' && bz?.spots?.length && r() < 0.5) { const q = pick(r, bz.spots); p = [q[0] + (r() - 0.5) * 2, q[1] + (r() - 0.5) * 2]; } } // some start the day out in the bazaar
         break;
       }

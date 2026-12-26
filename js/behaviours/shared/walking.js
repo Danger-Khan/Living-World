@@ -6,9 +6,22 @@ import { CITY, VILLAGE } from '../../world.js';
 import { sunTimes } from '../../astro.js';
 import { TAU, rnd, pick } from './util.js';
 import { settingsFor } from '../index.js';
+import { prayerLead } from '../human_common.js';
 
 export function updateGround(S, a, dt, bdt, E) {
   const r = this.r, W = this.W, id = S.id, isH = id === 'human';
+  // the call to prayer: a grown man stops what he is doing and decides again, early enough to walk to his mosque in time
+  if (isH && !a.child && !a.female && (a.prayChk = (a.prayChk || 0) - bdt) <= 0) {
+    a.prayChk = 20;
+    const lead = prayerLead.call(this, a), ss = E.sinceSet ?? 9, h = E.h ?? 12;
+    const soon = (ss > (a.elder ? -0.1 : -0.05) - lead && ss < 0.05) || (E.friday && h > (a.elder ? 12.75 : 13) - lead && h < 13.1);
+    if (!soon) a.prayCalled = false; else if (!a.prayCalled) { a.prayCalled = true; if (a.state !== 'pray') a.timer = 0; }
+  }
+  // time to go to work: a working man stops what he is doing and decides again (js/behaviours/jobs/common.js, goAt)
+  if (isH && a.job && a.goAt != null && !a.onDuty) {
+    const due = E.h >= a.goAt && E.h < a.goAt + 0.5;
+    if (!due) a.goCalled = false; else if (!a.goCalled) { a.goCalled = true; a.timer = 0; }
+  }
   a.timer -= bdt;
   if (a.timer <= 0) {
     const [st, dur] = this.decide(S, a, E);
@@ -89,13 +102,15 @@ export function updateGround(S, a, dt, bdt, E) {
     a.pitch += (-Math.atan2(hf - hb, 2 * fwd) * (1 - a.wallow) - a.pitch) * Math.min(1, dt * 3); }
   a.y = st === 'wallow' && a.wallow > 0.01 ? Math.max(ground, (a.waterY ?? ground) - (S.def.H + S.def.leg) * a.size * 0.82 * a.wallow) : ground;
   // a man on his way to work who has made no headway for two minutes (a wall, the river between) takes a
-  // rickshaw: he is out of sight for the ride, which goes straight to his workplace, and gets down there
-  if (isH && a.onDuty && a.work) {
-    const wx = a.work[0] - a.x, wz = a.work[1] - a.z, dw = Math.hypot(wx, wz);
+  // rickshaw: he is out of sight for the ride, which goes straight to his workplace, and gets down there.
+  // A cart seller who cannot get round to his cart is helped the same way.
+  const goal = isH ? (a.onDuty && a.work ? a.work : st === 'vend' && a.cart ? a.cart.stand : null) : null, far = st === 'vend' ? 6 : 35;
+  if (goal) {
+    const wx = goal[0] - a.x, wz = goal[1] - a.z, dw = Math.hypot(wx, wz);
     if (a.ride) {
       if (a.hidden > 0.9) { const step = Math.min(dw, 7 * dt); a.x += wx / (dw || 1) * step; a.z += wz / (dw || 1) * step; a.y = W.h(a.x, a.z); }
-      if (dw < 3) { const q = this.freeTarget(a, a.work); a.x = q[0]; a.z = q[1]; a.y = W.h(a.x, a.z); a.ride = false; a.tx = a.x; a.tz = a.z; }
-    } else if (dw > 35) { if (a.bestW == null || dw < a.bestW - 5) { a.bestW = dw; a.stuckT = 0; } else if ((a.stuckT = (a.stuckT || 0) + dt) > 120) { a.ride = true; a.bestW = null; a.stuckT = 0; } }
+      if (dw < (st === 'vend' ? 0.5 : 3)) { const q = st === 'vend' ? goal : this.freeTarget(a, goal); a.x = q[0]; a.z = q[1]; a.y = W.h(a.x, a.z); a.ride = false; a.tx = a.x; a.tz = a.z; }
+    } else if (dw > far) { if (a.bestW == null || dw < a.bestW - 5) { a.bestW = dw; a.stuckT = 0; } else if ((a.stuckT = (a.stuckT || 0) + dt) > 120) { a.ride = true; a.bestW = null; a.stuckT = 0; } }
     else { a.bestW = null; a.stuckT = 0; }
   } else if (a.ride) a.ride = false;
   // people go indoors at night and come out again

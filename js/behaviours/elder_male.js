@@ -5,7 +5,7 @@
 // Where he goes (the elders' circle near the mosque or the market, a short stroll) is in human_common.js.
 // decide() runs as a method of the Creatures class (js/creatures.js), so `this` is the creature system.
 import { rnd } from './shared/util.js';
-import { isAsleep } from './human_common.js';
+import { isAsleep, prayerLead } from './human_common.js';
 
 export const SETTINGS = {
   BED_FROM: 20, BED_TO: 21.5,          // early to bed (inside the 8 to 11 PM everyone keeps)
@@ -31,8 +31,9 @@ export function sleepTimes(a, r) {
 export function decide(a, E) {
   const r = this.r, h = E.h;
   if (isAsleep(a, h)) return turn(r, 'home', ...K.ASLEEP_CHECK_S);
-  const fridayPrayer = E.friday && h > 12.75 && h < 14, sunsetPrayer = Math.abs((E.sinceSet ?? 9) - 0.1) < 0.2;
-  if ((fridayPrayer || sunsetPrayer) && a.state !== 'pray' && r() < K.PRAYER_SHARE) return turn(r, 'pray', ...K.PRAYER_S);
+  const lead = prayerLead.call(this, a), ss = E.sinceSet ?? 9; // he sets off in time to walk to his mosque
+  const fridayPrayer = E.friday && h > 12.75 - lead && h < 13.1, sunsetPrayer = ss > -0.1 - lead && ss < 0.05; // nobody sets off once the prayer has begun
+  if ((fridayPrayer || sunsetPrayer) && a.state !== 'pray' && r() < K.PRAYER_SHARE) return turn(r, 'pray', K.PRAYER_S[0] + lead * 3600, K.PRAYER_S[1] + lead * 3600); // the walk there, then the prayer
   if ((E.rain ?? 0) > K.HEAVY_RAIN || (E.temp ?? 20) > 38) return turn(r, 'home', 900, 1800);
   const out = (h >= K.MORNING_FROM && h < K.MORNING_TO) || (h >= K.REST_TO && h < K.HOME_BY);
   if (!out) return turn(r, 'home', 900, 1800);

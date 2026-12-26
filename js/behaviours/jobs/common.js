@@ -35,7 +35,16 @@ export const BY_ROLE = {
   newlander: ['factory', 'doctor_nurse', 'truck_driver', 'loader', 'factory', 'professor', 'doctor_nurse', 'office_worker'],
   vendor: ['stall_worker'], student: ['student'], driver: ['taxi_driver'],
 };
-export { SETTINGS, sleepTimes } from '../human_male.js'; // read when used, not when this file loads (the files import each other)
+export { SETTINGS } from '../human_male.js'; // read when used, not when this file loads (the files import each other)
+// a working man keeps the men's bedtimes, but is up in time to walk to work
+export function sleepTimes(a, r) { male.sleepTimes(a, r); } // (creatures.js then has him up in time to walk to work: goAt below)
+// when he sets off for work (hours): the walk from home at his own pace and ten minutes to spare, and never
+// less than COMMUTE_H before work starts
+export function goAt(a) {
+  const J = JOBS[a.job]; if (!J || J.decide || J.SETTINGS.FROM == null) return null;
+  if (a.goAt == null) { const w = a.work, h = a.home || [a.x, a.z]; const walkH = w ? Math.hypot(w[0] - h[0], w[1] - h[1]) * 1.3 / ((a.walk || 1.3) * (a.pace || 1)) / 3600 : 0; a.goAt = J.SETTINGS.FROM - Math.max(COMMUTE_H, walkH + 0.17); }
+  return a.goAt;
+}
 export const COMMUTE_H = 0.5; // he sets off this long before work starts
 const pickOf = (list, x) => list[Math.floor((x % 1) * list.length) % list.length];
 
@@ -79,7 +88,7 @@ export function decide(a, E) {
   if (J.decide) return J.decide.call(this, a, E);
   if (isAsleep(a, h)) return ['home', Math.round(rnd(r, 600, 1800))];
   const off = E.friday && K.FRIDAY_OFF !== false;
-  if (!off && h >= K.FROM - COMMUTE_H && h < K.TO) {
+  if (!off && h >= (goAt(a) ?? K.FROM - COMMUTE_H) && h < K.TO) {
     a.onDuty = true; workplaceOf(this, a);
     if (h < K.FROM) return ['commute', Math.round(rnd(r, 240, 480))];
     if (K.LUNCH && h >= K.LUNCH[0] && h < K.LUNCH[1]) return ['sit', Math.round(rnd(r, 600, 1200))];

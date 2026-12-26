@@ -6,7 +6,7 @@ import { pick } from '../shared/util.js';
 import { AIRPORT, BASE, NEWSITES } from '../../world.js';
 import { nearestSchool } from '../human_common.js';
 
-export const SETTINGS = { FROM: 6, TO: 17.5, LUNCH: [12.5, 13.5], WORK: 'work', SPREAD: 30, CLOTHES: null };
+export const SETTINGS = { FROM: 6.75, TO: 17.5, LUNCH: [12.5, 13.5], WORK: 'work', SPREAD: 30, CLOTHES: null };
 
 // where he works: [x, z]. `sys` is the creature system, `r` its random numbers.
 export function workplace(sys, a, r) {

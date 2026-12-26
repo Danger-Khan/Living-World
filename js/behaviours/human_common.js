@@ -70,16 +70,9 @@ function humanTargetRaw(S, a, st) {
   if (st === 'home') return doorFor.call(this, a); // in at a door, not out in the open
   if (a.onDuty && a.job) return jobTarget(this, a, st); // at work: his workplace (jobs/)
 
-  if (st === 'pray') {
-    const villageMosque = this.ctx?.village?.mosque;
-    const fallbackMosque = [CITY.x0 + CITY.cell * 2.5, CITY.z0 + CITY.cell * 1.5 + 12];
-    // the university's mosque is the third place: those who are nearest to it go there
-    const uniMosque = (this.ctx?.newland ?? this.app?.newland)?.uniMosque;
-    if (uniMosque && Math.hypot(a.x - uniMosque[0], a.z - uniMosque[1]) < Math.min(Math.hypot(a.x - fallbackMosque[0], a.z - fallbackMosque[1]), villageMosque ? Math.hypot(a.x - villageMosque[0], a.z - villageMosque[1]) : 1e9)) {
-      return [uniMosque[0] + jitter(r, irritable ? 8 : 5), uniMosque[1] + jitter(r, 3)];
-    }
-    const m = (r() < 0.5 && villageMosque) ? villageMosque : fallbackMosque;
-    const spread = irritable ? 14 : 10;
+  if (st === 'pray') { // the nearest mosque: the village's, the city's, or the university's
+    const m = mosqueFor.call(this, a), spread = irritable ? 14 : 10;
+    if (m.uni) return [m[0] + jitter(r, irritable ? 8 : 5), m[1] + jitter(r, 3)];
     return [m[0] + jitter(r, spread), m[1] + 9 + r() * 4];
   }
 
@@ -178,6 +171,19 @@ function humanTargetRaw(S, a, st) {
 }
 
 // can someone walk straight from p to q without wading through the sea or a river? (sampled every 4 m)
+// the mosque nearest to where he is now (each man walks to the closest one, so he is there in time)
+export function mosqueFor(a) {
+  const v = this.ctx?.village?.mosque, c = [CITY.x0 + CITY.cell * 2.5, CITY.z0 + CITY.cell * 1.5 + 12];
+  const u = (this.ctx?.newland ?? this.app?.newland)?.uniMosque;
+  const d = (m) => (m ? Math.hypot(a.x - m[0], a.z - m[1]) : 1e9);
+  if (u && d(u) < Math.min(d(c), d(v))) return Object.assign(u.slice(), { uni: true });
+  return (v && d(v) < d(c) ? v : c).slice();
+}
+// how long before the prayer he must set off (hours): the walk to his mosque at his own pace, and a few minutes to spare
+export function prayerLead(a) {
+  const m = mosqueFor.call(this, a), dist = Math.hypot(a.x - m[0], a.z - m[1]) * 1.6; // lanes wind and walls are in the way
+  return dist / ((a.walk || 1.3) * (a.pace || 1)) / 3600 + 0.12;
+}
 export function reachable(p, q) {
   const W = this.W; if (!W) return true;
   const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / 4));

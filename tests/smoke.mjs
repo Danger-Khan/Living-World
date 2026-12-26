@@ -519,6 +519,33 @@ if (ready) {
     check('every grown man has a job (each in its own file) and gets to his workplace on a weekday morning', jb.jobs === jb.men && jb.kinds >= 15 && jb.duty > 30 && jb.there >= jb.duty * 0.85,
       `${jb.jobs} of ${jb.men} men, ${jb.kinds} kinds of work; ${jb.there} of ${jb.duty} on duty at 10:30 are at their workplace${jb.far ? ' (still on the way: ' + jb.far + ')' : ''}; ${jb.list}`);
   }
+  { // at real walking speed the day still works: a whole weekday morning (every man at work by his start
+    // time), the old men at the mosque by sunset, and every cart seller behind his cart
+    const rt = await page.evaluate(async () => {
+      const app = window.__app, Cr = app.creatures, H = Cr.species.human.agents, keep = app.state.timeMode, kd = app.state.doy, kh = app.state.hour;
+      const JC = await import(new URL('js/behaviours/jobs/common.js', location.href).href), HC = await import(new URL('js/behaviours/human_common.js', location.href).href);
+      const setH = (v) => { app.state.hour = v; if (app.local) app.local.hour = v; };
+      app.state.timeMode = 'custom'; app.state.doy = 300; setH(4.9); // a Tuesday
+      for (let t = 0; t < 40 && !(app.local && Math.abs(app.local.hour - 4.9) < 0.2); t++) await new Promise((r) => setTimeout(r, 500));
+      const W = H.filter((a) => a.job && a.work && JC.goAt(a) != null); W.forEach((a) => { a.__due = JC.JOBS[a.job].SETTINGS.FROM + 0.25; a.__chk = 0; });
+      let h = 4.9, n = 0, ok = 0; const late = [];
+      for (let i = 0; i < 240; i++) Cr.update(0.5, app);
+      while (h < 10.3) { setH(h); for (let i = 0; i < 120; i++) Cr.update(0.5, app); h += 1 / 60; // a minute at a time
+        for (const a of W) if (!a.__chk && h >= a.__due) { a.__chk = 1; n++; const d = Math.hypot(a.x - a.work[0], a.z - a.work[1]); if (d < 45 || a.state === 'work') ok++; else late.push(`${a.job} ${d.toFixed(0)} m`); } }
+      // sunset: the old men who go to pray are at their mosque when it begins
+      const set = Cr.sunCache.set; h = set - 0.75; const E = H.filter((a) => a.elder && !a.female);
+      while (h < set + 0.12) { setH(h); for (let i = 0; i < 120; i++) Cr.update(0.5, app); h += 1 / 60; }
+      const praying = E.filter((a) => a.state === 'pray'), atMosque = praying.filter((a) => { const m = HC.mosqueFor.call(Cr, a); return Math.hypot(a.x - m[0], a.z - m[1]) < 25; });
+      // the next late morning: the cart sellers behind their carts
+      setH(11); for (let i = 0; i < 7200; i++) Cr.update(0.5, app); // an hour: up, out and round to the cart
+      const sellers = H.filter((a) => a.cart), atCart = sellers.filter((a) => { const d = Math.hypot(a.x - a.cart.stand[0], a.z - a.cart.stand[1]); return d < 3 || (a.state === 'sit' && d < 15); }); // behind the cart, or sat close by on a break
+      app.state.timeMode = keep; app.state.doy = kd; app.state.hour = kh;
+      return { n, ok, late: late.slice(0, 3).join('; '), elders: E.length, praying: praying.length, atMosque: atMosque.length, sellers: sellers.length, atCart: atCart.length };
+    });
+    check('at real walking speed the day works: men reach work by their start time, old men the mosque by sunset prayer, sellers their carts',
+      rt.n > 60 && rt.ok >= rt.n * 0.9 && rt.praying >= rt.elders * 0.5 && rt.atMosque >= rt.praying * 0.7 && rt.atCart >= rt.sellers * 0.75,
+      `${rt.ok} of ${rt.n} men at work by their start time${rt.late ? ' (late: ' + rt.late + ')' : ''}; ${rt.atMosque} of ${rt.praying} praying old men (of ${rt.elders}) at the mosque 7 minutes after sunset; ${rt.atCart} of ${rt.sellers} sellers at their carts`);
+  }
   // frame rate over 4 seconds (software rendering in CI is far slower than a phone's GPU)
   const fps = await page.evaluate(() => new Promise((res) => { let f = 0; const t = performance.now(); const tick = () => { f++; if (performance.now() - t < 4000) requestAnimationFrame(tick); else res(f / ((performance.now() - t) / 1000)); }; requestAnimationFrame(tick); }));
   check('renders frames', fps > 0.2, `${fps.toFixed(1)} fps here (headless, software GPU)`);
