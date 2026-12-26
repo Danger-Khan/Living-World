@@ -328,7 +328,8 @@ export class Creatures {
         a._acc = (a._acc || 0) + dt; a._bacc = (a._bacc || 0) + bdt;
         if (d2 > FAR_UPDATE * FAR_UPDATE && (fn + a.i) % 4 !== 0 && a !== this.hideAgent && a !== app.followAgent) { a._skip = true; }
         else {
-          const sdt = Math.min(0.5, a._acc), sbdt = a._acc > 0 ? a._bacc * (sdt / a._acc) : 0; // a frame with no time in it (the first) would give 0/0 and stop the creature's clock for good a._acc = 0; a._bacc = 0; a._skip = false;
+          // (a frame with no time in it, the first, would give 0/0 and stop the creature's clock for good)
+          const sdt = Math.min(0.5, a._acc), sbdt = a._acc > 0 ? a._bacc * (sdt / a._acc) : 0; a._acc = 0; a._bacc = 0; a._skip = false; // the time used up starts again from nothing
           if (rig === 'bird') this.updateBird(S, a, sdt, sbdt, E);
           else if (rig === 'frog') this.updateFrog(S, a, sdt, sbdt, E);
           else this.updateGround(S, a, sdt, sbdt, E);

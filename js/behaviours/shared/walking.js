@@ -77,7 +77,7 @@ export function updateGround(S, a, dt, bdt, E) {
   if (st === 'vend' && arrive && a.cart) { const dy = ((a.cart.ry - a.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; a.yaw += clamp(dy, -2 * dt, 2 * dt); }
   else if (isH && v === 0 && this.col && !this.col.free(a.x + Math.sin(a.yaw) * 0.7, a.z + Math.cos(a.yaw) * 0.7, 0.15)) a.yaw += Math.PI * Math.min(1, dt * 1.5);
   a.speed += (v - a.speed) * Math.min(1, dt * 4);
-  a.phase += a.speed * dt * (isH ? 3.6 : 4.2 / (S.def.leg || 0.7));
+  a.phase += a.speed * dt * (isH ? 4.4 : 4.2 / (S.def.leg || 0.7)); // people: about 1.8 steps a second of 0.7 m at 1.3 m/s, as measured for adults
   // pose targets
   const k = Math.min(1, dt * 2);
   a.head += ((['graze', 'browse', 'drink', 'suckle', 'work'].includes(st) && a.speed < walk * 0.5 ? 1 : 0) - a.head) * k;
