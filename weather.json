@@ -1,0 +1,21 @@
+{
+ "fetched": "2026-12-26T16:28:05Z",
+ "credit": "Weather data by Open-Meteo.com (CC BY 4.0)",
+ "current": {
+  "temp": 7.8,
+  "hum": 71,
+  "rain": 0.0,
+  "cloud": 35,
+  "code": 1,
+  "wind": 2.9,
+  "windDir": 330,
+  "vis": 12860.0,
+  "time": "2026-12-26T21:15"
+ },
+ "obs": {
+  "time": "2026-12-26T16:00:00Z",
+  "precip": false,
+  "wx": "",
+  "credit": "NOAA Aviation Weather Center"
+ }
+}
