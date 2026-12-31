@@ -77,6 +77,7 @@ Each creature's daily pattern, group size, speeds and actions come from the page
 
 - OpenStreetMap, © OpenStreetMap contributors, ODbL 1.0: https://www.openstreetmap.org/copyright . Extracts around Qissa Khwani Bazaar (Peshawar), Jhagra (Tehsil Chamkani, Peshawar) and Gwadar Port, downloaded with the Overpass API; centres looked up with Nominatim. The exact centres and boxes are in data/real/areas.json.
 - Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Read from the public AWS open data copy: https://registry.opendata.aws/copernicus-dem/ . Areas: Kalam (35.455-35.535 N, 72.545-72.625 E), Kumrat valley (35.48-35.58 N, 72.175-72.275 E), Cholistan dunes near Derawar Fort (28.72-28.80 N, 71.29-71.37 E).
+- Pakistan's outline: Natural Earth 1:50m Admin 0 Countries (https://www.naturalearthdata.com/), public domain; read from https://github.com/nvkelso/natural-earth-vector (geojson/ne_50m_admin_0_countries.geojson). Natural Earth draws de facto borders: Gilgit-Baltistan and Azad Kashmir are part of its Pakistan, and the Siachen glacier is a separate, undetermined area, left out here.
 
 ## Forest and desert plants
 

@@ -27,7 +27,7 @@ export function setupView(app) {
   const cam = app.camera, controls = app.controls, W = app.W, canvas = app.renderer.domElement;
   const up = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   // the drone's ceiling: a little above the highest ground in the world
-  let top = 0; for (let x = -1300; x <= 1300; x += 25) for (let z = -1300; z <= 1300; z += 25) top = Math.max(top, W.h(x, z));
+  let top = 0; for (let x = -1300; x <= 1300; x += 25) for (let z = -1500; z <= 1300; z += 25) top = Math.max(top, W.h(x, z)); // all of Pakistan
   const S = { mode: 'drone', level: 2, vel: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, turnV: 0, ceiling: top + 70,
     subject: null, list: null, idx: 0, kind: null, look: { yaw: 0, pitch: 0 }, eye: new THREE.Vector3(), eyeYaw: 0, fly: null, lastT: new THREE.Vector3(), push: 0 };
   app.view = S;

@@ -16,6 +16,7 @@ export const CAPS = {
   smallShips: 5, largeShips: 1,
   helicopters: 1,
   planes: 2,                      // at the airport: one at a time on the runway
+  propPlanes: 1,                  // Imaad's propeller plane, at its own stand (31 Dec: "Yes, add it")
   trainCars: 3,                   // behind the locomotive
   trainStopMinutes: 15,           // how long the train stands at each station, on the world's clock
 };

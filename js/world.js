@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeNoise, smoothstep, clamp, lerp } from './noise.js';
 import { G } from './globals.js';
 import { NOISE } from './glsl.js';
@@ -7,7 +8,7 @@ import { NOISE } from './glsl.js';
 // Mountains in the north and west, forest in the west, badlands in the south-west,
 // farmland and a village in the middle, the city and port in the south-east, sea south and east.
 export const SIZE = 800, HALF = 400;
-export const WATER_HALF = 1100; // the water's depth map reaches past the map's edge, over the new land and the university area
+export const WATER_HALF = 1520; // the water's depth map reaches over all of Pakistan's coasts
 export const CITY = { x0: 110, x1: 330, z0: -50, z1: 222, cell: 40, road: 9, nx: 5, nz: 7 };
 // The city's east seafront, from the sea inward: sea wall, green belt, walkway, then the coastal road
 // (the city's last north-south road) and the city. Widths in metres.
@@ -34,6 +35,43 @@ export function eduSD(x, z) {
   }
   return Math.max(-60, inside ? best : -best);
 }
+// The land is shaped like Pakistan (Imaad, 31 Dec: "change its map from block shape to that of pakistan"):
+// the country's real outline (data/real/pakistan_outline.json, Natural Earth, public domain) at 1.25 m to
+// the kilometre, north up, placed so the land that was here before fits it best. The old square becomes
+// the south and the eastern belt (its coast lies where Karachi's does), the university area's top comes
+// out close to where Peshawar is, and Balochistan, the north-west and the far north (Gilgit-Baltistan) are
+// added round it. Two stretches of the old sea stay sea: in front of the city's sea wall and the port.
+// What lies beyond the borders is open sea, as before.
+export const PAK = { S: 1.25, OX: 335, OZ: -450, LON0: 70, LAT0: 30, KX: 96.405, KZ: 110.57, x0: -830, x1: 1250, z0: -1490, z1: 470, cell: 10 };
+export const pakXZ = (lon, lat) => [PAK.OX + PAK.S * (lon - PAK.LON0) * PAK.KX, PAK.OZ - PAK.S * (lat - PAK.LAT0) * PAK.KZ];
+export const pakLonLat = (x, z) => [PAK.LON0 + (x - PAK.OX) / (PAK.S * PAK.KX), PAK.LAT0 - (z - PAK.OZ) / (PAK.S * PAK.KZ)];
+// signed distance to the outline (metres, + inside) on a 10 m raster
+function pakField(outline) {
+  if (!outline || !outline.lonlat) return null;
+  const P = outline.lonlat.map(([lo, la]) => pakXZ(lo, la)), np = P.length;
+  const { x0, z0, cell } = PAK, nx = Math.round((PAK.x1 - x0) / cell) + 1, nz = Math.round((PAK.z1 - z0) / cell) + 1;
+  const F = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) {
+    const z = z0 + j * cell;
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * cell; let d2 = 1e12, inside = false;
+      for (let k = 0, m = np - 1; k < np; m = k++) {
+        const ax = P[m][0], az = P[m][1], bx = P[k][0], bz = P[k][1];
+        if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
+        const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const ex = ax + dx * u - x, ez = az + dz * u - z, e = ex * ex + ez * ez; if (e < d2) d2 = e;
+      }
+      F[j * nx + i] = Math.min(300, Math.sqrt(d2)) * (inside ? 1 : -1);
+    }
+  }
+  return (x, z) => {
+    const fx = (x - x0) / cell, fz = (z - z0) / cell;
+    if (fx < 0 || fz < 0 || fx >= nx - 1 || fz >= nz - 1) return -300;
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
+    return (F[k] * (1 - u) + F[k + 1] * u) * (1 - v) + (F[k + nx] * (1 - u) + F[k + nx + 1] * u) * v;
+  };
+}
+
 export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
 
 function boxMask(x, z, x0, x1, z0, z1, f) {
@@ -137,7 +175,23 @@ export function createWorld(seed, real = {}) {
   // flat there, and the old land, its mountains and its beaches stay exactly as they were
   const pastOld = (x, z) => x > NEWLAND.x0 - 40 ? smoothstep(-10, 10, -oldLand(x, z)) : 0;
   W.lobe = lobe; W.oldLand = oldLand;
-  W.land = (x, z) => Math.max(oldLand(x, z), lobe(x, z));
+  // the old square's edge, where its land used to fall away into the sea (+ inside)
+  const edgeAt = (x, z) => Math.max(Math.abs(x), Math.abs(z)) + 28 * N.noise(x * 0.006 + 9, z * 0.006 - 4) + 10 * N.noise(x * 0.02, z * 0.02);
+  // Pakistan's land: its outline, with a little wander, except over the two stretches of old sea that stay
+  // sea (in front of the city's sea wall and the port), where it reaches no further than the old land did
+  const pakSD = pakField(real.pakistan); W.hasPak = !!pakSD;
+  const keepSea = (x, z) => Math.max(smoothstep(175, 205, z) * smoothstep(-260, -200, x) * smoothstep(470, 420, x),
+    smoothstep(318, 342, x) * smoothstep(-150, -115, z) * smoothstep(330, 300, z));
+  const pakLand = !pakSD ? () => -300 : (x, z) => {
+    const p = pakSD(x, z); if (p < -120) return p;
+    const L = p + 7 * N.noise(x * 0.015 + 3, z * 0.015 - 8) + 3 * N.noise(x * 0.05, z * 0.05 + 2), k = keepSea(x, z);
+    return k > 0 ? lerp(L, Math.min(L, Math.max(oldLand(x, z), lobe(x, z))), k) : L;
+  };
+  W.pakLand = pakLand;
+  W.land = !pakSD ? (x, z) => Math.max(oldLand(x, z), lobe(x, z))
+    : (x, z) => Math.max(Math.min(oldLand(x, z), 392 - edgeAt(x, z)), lobe(x, z), pakLand(x, z));
+  // how far outside the old square a point is (0 inside it, 1 well out): the added land's own ground
+  W.outer = (x, z) => pakSD ? smoothstep(375, 430, Math.max(Math.abs(x), Math.abs(z))) : 0;
 
   W.masks = (x, z) => {
     const wx = x + 14 * N.noise(x * 0.01, z * 0.01), wz = z + 14 * N.noise(z * 0.01 + 4, x * 0.01);
@@ -154,19 +208,37 @@ export function createWorld(seed, real = {}) {
     // the university area's raised ground (not over the new land, which keeps its own)
     const eduRaw = smoothstep(8, 18, eduCoast(x, z)), edu = eduRaw * (1 - newland);
     const outside = smoothstep(380, 400, Math.max(Math.abs(x), Math.abs(z)));
-    const mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland) * (1 - edu * outside);
-    return { city, village, farm, barren, forest, mtn, newland: Math.max(newland, edu * outside), edu, eduRaw };
+    let mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland) * (1 - edu * outside);
+    // the added land, by where it lies in the country: the Punjab plain in the east, Balochistan's dry
+    // ranges in the west and south-west, and mountains in the north-west and the far north
+    let plain = 0, balo = 0, north = 0, farmO = farm;
+    // (the added land's own kind of ground comes in gradually over 180 m past the old square's edge, so its
+    // mountains slope down into the plains and plateaus round it instead of ending in a wall; and next to the
+    // university area the ground stays low for a while: foothills, not a cliff over its fields)
+    const o = smoothstep(380, 560, Math.max(Math.abs(x), Math.abs(z))) * (1 - newland) * (1 - edu);
+    if (o > 0) {
+      const [lon, lat] = pakLonLat(wx, wz);
+      plain = smoothstep(71.2, 71.9, lon) * smoothstep(34.1, 33.4, lat);
+      balo = smoothstep(68.9, 68.2, lon) * smoothstep(31.9, 31.2, lat) * (1 - plain);
+      north = smoothstep(34.2, 36.2, lat);
+      const de = eduSD(x, z), dEdu = de > -59 ? -de : Math.max(60, Math.hypot(Math.max(EDU.x0 - x, 0, x - EDU.x1), Math.max(EDU.z0 - z, 0, z - EDU.z1)));
+      mtn = lerp(mtn, (1 - plain) * (1 - balo * 0.65), o) * smoothstep(25, 190, dEdu);
+      farmO = Math.max(farm, plain * o);
+    }
+    return { city, village, farm: farmO, barren: Math.max(barren, balo * o), forest, mtn, newland: Math.max(newland, edu * outside), edu, eduRaw, plain: plain * o, balo: balo * o, north, outer: W.outer(x, z) };
   };
 
   W.height = (x, z) => {
     const m = W.masks(x, z);
     let h = 5 + 5 * N.fbm(x * 0.004, z * 0.004, 4);
     const r = N.ridged(x * 0.0055 + 13, z * 0.0055 - 7, 5);
-    if (m.mtn <= 0) { /* no mountains here */ } else if (kalam && kumrat) {
+    // (the real Kalam and Kumrat ridges cover the old square; the added mountains round it are made up)
+    const proc = () => (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3))) * lerp(1, 0.6 + 0.62 * m.north, m.outer); // lower hills in the middle, the highest in the far north
+    if (m.mtn <= 0) { /* no mountains here */ } else if (kalam && kumrat && m.outer < 1) {
       const u = (x + HALF) / (2 * HALF), v = (z + HALF) / (2 * HALF);
       const real = lerp(kumrat(u, v), kalam(u, v), smoothstep(-40, -170, z));
-      h += m.mtn * (30 + 165 * real + 8 * r);
-    } else h += m.mtn * (25 + 170 * r * (0.55 + 0.45 * N.fbm(x * 0.002, z * 0.002, 3)));
+      h += m.mtn * lerp(30 + 165 * real + 8 * r, proc(), m.outer);
+    } else h += m.mtn * proc();
     h += m.forest * 22 * (N.fbm(x * 0.008 + 3, z * 0.008, 4) + 0.6);
     // badlands: terraced mesas and gullies
     if (m.barren > 0.001) {
@@ -184,6 +256,10 @@ export function createWorld(seed, real = {}) {
       }
       h = lerp(h, hb, m.barren);
     }
+    if (m.balo > 0.001) { // Balochistan: bare, folded ranges over a high dry plain
+      const rb = N.ridged(x * 0.009 - 5, z * 0.009 + 11, 4), fb = N.fbm(x * 0.004 + 2, z * 0.004, 3);
+      h = lerp(h, 12 + 14 * fb + 70 * Math.pow(rb, 2.2) * smoothstep(-0.2, 0.4, fb), m.balo);
+    }
     h = lerp(h, 4.5 + 1.2 * N.fbm(x * 0.01, z * 0.01, 3), m.farm * 0.92);
     h = lerp(h, 5.2 + 0.8 * N.fbm(x * 0.02, z * 0.02, 3), m.village * 0.95);
     h = lerp(h, 4.0, m.city);
@@ -200,11 +276,12 @@ export function createWorld(seed, real = {}) {
     const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
     h = lerp(Math.max(sea, -30), h, seaBlend);
     // every edge of the map falls away into the sea along a wandering shoreline
-    const edge = Math.max(Math.abs(x), Math.abs(z)) + 28 * N.noise(x * 0.006 + 9, z * 0.006 - 4) + 10 * N.noise(x * 0.02, z * 0.02);
-    const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobeOld(x, z)));
+    // (except where Pakistan's land goes on past it)
+    const edge = edgeAt(x, z);
+    const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobeOld(x, z))) * (1 - smoothstep(-6, 12, pakLand(x, z)));
     if (drop > 0) h = lerp(h, Math.min(h, -14), drop);
     // river valley
-    const ri = riverInfo(x, z);
+    const ri = x < -240 || x > 100 || z < -480 || z > 390 ? { d: 1e9, width: 10, level: 0 } : riverInfo(x, z); // (far from the river, skip the search)
     const half = ri.width * 0.5;
     const bed = ri.level - 1.6 - 1.4 * (1 - clamp(ri.d / half, 0, 1));
     const carve = smoothstep(half + 12 + ri.level * 0.15, half * 0.8, ri.d);
@@ -253,6 +330,14 @@ export function buildTerrain(W, seg) {
   const HQ = new Float32Array(qnx * qnz);
   for (let j = 0; j < qnz; j++) for (let i = 0; i < qnx; i++) HQ[j * qnx + i] = W.height(qx0 + i * step, qz0 + j * step);
   W.grid3 = { H: HQ, nx: qnx, nz: qnz, x0: qx0, z0: qz0, step };
+  // the rest of Pakistan round all that, on a coarser grid (8 m)
+  const s4 = 8, rx0 = PAK.x0, rz0 = PAK.z0, rnx = Math.round((PAK.x1 - rx0) / s4) + 1, rnz = Math.round((PAK.z1 - rz0) / s4) + 1;
+  const oz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN) - 40 + HALF) / step) * step, ox1 = px0 + Math.ceil((NEWLAND.x1 + 50 - px0) / step) * step;
+  // where the detailed pieces of ground lie (the square, the new land, and the university area's two pieces)
+  const inDetail = (x, z) => (x >= -HALF && x <= HALF && z >= -HALF && z <= HALF) || (x >= HALF && x <= ox1 && z >= oz0 && z <= pz1) || (x >= HALF && x <= px1 && z >= pz0 && z <= oz0) || (x >= qx0 && x <= HALF && z >= qz0 && z <= -HALF);
+  const HR = W.hasPak ? new Float32Array(rnx * rnz) : null;
+  if (HR) for (let j = 0; j < rnz; j++) for (let i = 0; i < rnx; i++) { const x = rx0 + i * s4, z = rz0 + j * s4; HR[j * rnx + i] = (inDetail(x - 2 * s4, z - 2 * s4) && inDetail(x + 2 * s4, z + 2 * s4) && inDetail(x - 2 * s4, z + 2 * s4) && inDetail(x + 2 * s4, z - 2 * s4)) || (W.pakLand(x, z) < -60 && W.land(x, z) < -60) ? -14 : W.height(x, z); } // (cells deep inside the detailed pieces are never read)
+  W.grid4 = HR && { H: HR, nx: rnx, nz: rnz, x0: rx0, z0: rz0, step: s4 };
   W.h = (x, z) => {
     if (x > HALF && z > pz0 && z < pz1 && x < px1) {
       const fx = (x - px0) / step, fz = (z - pz0) / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -264,7 +349,12 @@ export function buildTerrain(W, seg) {
       const a = HQ[j * qnx + i], b = HQ[j * qnx + i + 1], c = HQ[(j + 1) * qnx + i], d = HQ[(j + 1) * qnx + i + 1];
       return lerp(lerp(a, b, u), lerp(c, d, u), v);
     }
-    if (x < -HALF || x > HALF || z < -HALF || z > HALF) return -14; // open sea past the map's edge: the same deep floor as the map's own edge (not the edge row stretched out)
+    if (x < -HALF || x > HALF || z < -HALF || z > HALF) { // past the old square: the rest of Pakistan, then open sea (the same deep floor as the map's old edge)
+      if (!HR) return -14;
+      const fx = (x - rx0) / s4, fz = (z - rz0) / s4; if (fx < 0 || fz < 0 || fx >= rnx - 1 || fz >= rnz - 1) return -14;
+      const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * rnx + i;
+      return lerp(lerp(HR[k], HR[k + 1], u), lerp(HR[k + rnx], HR[k + rnx + 1], u), v);
+    }
     const fx = clamp((x + HALF) / step, 0, n - 1.001), fz = clamp((z + HALF) / step, 0, n - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
@@ -315,11 +405,50 @@ export function buildTerrain(W, seg) {
   const geo = patch(0, 0, SIZE, SIZE, seg, seg, HALF, -HALF);
   // the new land's ground as before, at full detail; the university area north of it (flat ground, mostly
   // sea round it) at half the detail, in two pieces, so it adds few triangles
-  const oz0 = -HALF + Math.floor((Math.min(NEWLAND.z0, NEWLAND.zN) - 40 + HALF) / step) * step, ox1 = px0 + Math.ceil((NEWLAND.x1 + 50 - px0) / step) * step;
   const geo2 = patch((px0 + ox1) / 2, (oz0 + pz1) / 2, ox1 - px0, pz1 - oz0, Math.round((ox1 - px0) / step), Math.round((pz1 - oz0) / step), HALF);
   const c2 = 2 * step, cells = (w) => Math.max(1, Math.round(w / c2));
   const geo5 = patch((HALF + px1) / 2, (pz0 + oz0) / 2, px1 - HALF, oz0 - pz0, cells(px1 - HALF), cells(oz0 - pz0), HALF, oz0);
   const geo4 = patch((qx0 + HALF) / 2, (qz0 - HALF) / 2, HALF - qx0, -HALF - qz0, cells(HALF - qx0), cells(-HALF - qz0), HALF, -HALF);
+
+  // the rest of Pakistan: tiles of the coarse grid (merged into one piece below), leaving
+  // out what the detailed pieces already cover (with one cell of overlap, sunk a little under them, so no
+  // crack shows where the two meet) and the open sea
+  const outerGeos = [];
+  if (HR) {
+    const T = 20; // cells to a tile (160 m)
+    for (let tj = 0; tj < rnz - 1; tj += T) for (let ti = 0; ti < rnx - 1; ti += T) {
+      const cx = Math.min(T, rnx - 1 - ti), cz = Math.min(T, rnz - 1 - tj), idx = [], P = [], B = [], E = [], BK = [];
+      const vid = (i, j) => j * (cx + 1) + i;
+      for (let j = 0; j <= cz; j++) for (let i = 0; i <= cx; i++) {
+        const x = rx0 + (ti + i) * s4, z = rz0 + (tj + j) * s4, inner = inDetail(x - s4 * 0.5, z - s4 * 0.5) && inDetail(x + s4 * 0.5, z + s4 * 0.5) && inDetail(x - s4 * 0.5, z + s4 * 0.5) && inDetail(x + s4 * 0.5, z - s4 * 0.5);
+        P.push(x, HR[(tj + j) * rnx + ti + i] - (inner ? 1.5 : 0), z);
+      }
+      for (let j = 0; j < cz; j++) for (let i = 0; i < cx; i++) {
+        const x = rx0 + (ti + i + 0.5) * s4, z = rz0 + (tj + j + 0.5) * s4;
+        // a cell is left out if the detailed ground covers it and every cell round it
+        let covered = true; for (const [a, b] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) if (!inDetail(x + a * s4, z + b * s4)) { covered = false; break; }
+        if (covered) continue;
+        const k = [vid(i, j), vid(i + 1, j), vid(i, j + 1), vid(i + 1, j + 1)];
+        if (Math.max(P[k[0] * 3 + 1], P[k[1] * 3 + 1], P[k[2] * 3 + 1], P[k[3] * 3 + 1]) < -4) continue; // under the sea
+        idx.push(k[0], k[2], k[1], k[1], k[2], k[3]);
+      }
+      if (!idx.length) continue;
+      const nv = P.length / 3, biome = new Float32Array(nv * 4), extra = new Float32Array(nv * 4), bank = new Float32Array(nv), nrm = new Float32Array(nv * 3);
+      for (let k = 0; k < nv; k++) {
+        const x = P[k * 3], z = P[k * 3 + 2], y = W.h(x, z), m = W.masks(x, z);
+        biome.set([m.city, m.farm, m.barren, m.forest], k * 4);
+        let occ = 0; for (let a = 0; a < 8; a++) { const ang = a / 8 * Math.PI * 2; for (const r of [8, 18, 40]) occ += clamp((W.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r) - y) / r, 0, 1); }
+        extra.set([m.village, clamp(1 - occ / 24 * 1.6, 0.25, 1), 0, 0], k * 4);
+        const e = s4, v = new THREE.Vector3(W.h(x - e, z) - W.h(x + e, z), 2 * e, W.h(x, z - e) - W.h(x, z + e)).normalize();
+        nrm.set([v.x, v.y, v.z], k * 3);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4)); g.setAttribute('aExtra', new THREE.BufferAttribute(extra, 4)); g.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
+      g.setIndex(idx); g.computeBoundingSphere(); g.computeBoundingBox();
+      outerGeos.push(g);
+    }
+  }
 
   // height texture for the water shader (shore foam, depth colour); it reaches out over the new land too
   const tn = Math.round(256 * WATER_HALF / HALF), data = new Uint16Array(tn * tn * 4);
@@ -344,7 +473,9 @@ export function buildTerrain(W, seg) {
   const mesh5 = new THREE.Mesh(geo5, mat); mesh5.receiveShadow = true; mesh5.castShadow = false; mesh5.name = 'terrain-university-east'; mesh.add(mesh5); // flat ground: it casts no shadow worth drawing
   // the sea floor past the map's edge: a flat deep floor under all the open sea, so the water looks the same
   // everywhere instead of showing the edge of the land patches beneath it
-  const geo3 = patch(0, 0, 2 * 1400, 2 * 1400, 4, 4, 1e9), p3 = geo3.attributes.position, n3 = geo3.attributes.normal;
+  // the added land in one piece (one draw call), casting no shadow: it is mostly seen from afar
+  if (outerGeos.length) { const m = new THREE.Mesh(mergeGeometries(outerGeos), mat); m.receiveShadow = true; m.castShadow = false; m.name = 'terrain-pakistan'; mesh.add(m); W.outerTris = m.geometry.index.count / 3; }
+  const geo3 = patch(0, 0, 2 * 2400, 2 * 2400, 4, 4, 1e9), p3 = geo3.attributes.position, n3 = geo3.attributes.normal;
   for (let k = 0; k < p3.count; k++) { p3.setY(k, -14.4); n3.setXYZ(k, 0, 1, 0); }
   const mesh3 = new THREE.Mesh(geo3, mat); mesh3.receiveShadow = true; mesh3.name = 'sea-floor'; mesh.add(mesh3);
   return mesh;

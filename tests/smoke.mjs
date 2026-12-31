@@ -471,21 +471,35 @@ if (ready) {
   { // the airport: Imaad's airfield and planes; a plane lands, taxis in and parks, then another leaves; one on the runway at a time
     const ap = await page.evaluate(async () => {
       const A = window.__app.airport; if (!A) return null; await Promise.race([A.ready, new Promise((r) => setTimeout(r, 30000))]);
-      const C = A.control, P = A.planes; if (P.length < 2) return { n: P.length };
+      const C = A.control, all = A.planes, J = all.filter((p) => !p.spin), prop = all.find((p) => p.spin); if (J.length < 2) return { n: J.length };
       const names = []; A.group.traverse((o) => { if (o.name) names.push(o.name); });
-      const was = C.frozen; C.frozen = true; const keep = P.map((p) => ({ ...p })); // the test steps the planes itself
-      C.frozen = false; P[1].state = 'away'; P[1].g.visible = false; P[1].t = 999; P[0].t = 999; C.arrive(1);
+      const was = C.frozen; C.frozen = true; // the test steps the planes itself
+      const P = J; C.frozen = false; if (prop) prop.t = 9999;
+      P[1].state = 'away'; P[1].g.visible = false; P[1].t = 999; P[0].t = 999; C.arrive(all.indexOf(P[1]));
       let maxOn = 0, landed = false, steps = 0; const seen = new Set();
       while (P[1].state !== 'parked' && steps < 4000) { C.update(0.1, 0); steps++; seen.add(P[1].state); maxOn = Math.max(maxOn, C.onRunway()); if (P[1].state === 'rollout') landed = Math.abs(P[1].y - A.ground) < 0.5; }
       const parkedAt = [P[1].x - P[1].stand.x, P[1].z - P[1].stand.z].map((v) => Math.abs(v));
       P[0].t = 0; steps = 0; while (P[0].state !== 'away' && steps < 4000) { C.update(0.1, 0); steps++; seen.add(P[0].state); maxOn = Math.max(maxOn, C.onRunway()); }
       const climbed = P[0].state === 'away';
+      // the propeller plane: comes in with its propeller turning, parks at its own stand with it still
+      let pr = null;
+      if (prop) {
+        P[0].t = 9999; P[1].t = 9999; steps = 0; while (C.mover && steps < 4000) { C.update(0.1, 0); steps++; }
+        prop.state = 'away'; prop.g.visible = false; C.arrive(all.indexOf(prop)); const a0 = prop.spin.rotation.x; C.update(0.1, 0); const turning = Math.abs(prop.spin.rotation.x - a0) > 1;
+        steps = 0; let on = 0; while (prop.state !== 'parked' && steps < 6000) { C.update(0.1, 0); steps++; on = Math.max(on, C.onRunway()); }
+        const a1 = prop.spin.rotation.x; C.update(0.1, 0);
+        let tris = 0; prop.g.traverse((o) => { if (o.isMesh && o.parent?.parent?.isLOD !== false) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+        pr = { turning, still: prop.spin.rotation.x === a1, parked: Math.hypot(prop.x - prop.stand.x, prop.z - prop.stand.z) < 1, own: prop.stand !== P[0].stand && prop.stand !== P[1].stand, on, tris: Math.round(tris) };
+        maxOn = Math.max(maxOn, on);
+      }
       C.frozen = was;
-      return { n: P.length, names: names.filter((n) => /airport/i.test(n)), states: [...seen], landed, parked: parkedAt[0] < 1 && parkedAt[1] < 1, climbed, maxOn };
+      return { n: J.length, names: names.filter((n) => /airport/i.test(n)), states: [...seen], landed, parked: parkedAt[0] < 1 && parkedAt[1] < 1, climbed, maxOn, pr };
     });
     check('airport: Imaad\'s airfield buildings and two of his planes are in place', !!ap && ap.n === 2 && ap.names.includes('airportBuildings'), ap ? JSON.stringify({ n: ap.n, names: ap.names }) : 'no airport');
     check('airport: a plane lands, taxis to its stand and parks, another takes off, one on the runway at a time', !!ap && ap.landed && ap.parked && ap.climbed && ap.maxOn === 1,
       ap ? `states ${ap.states.join(' > ')}; landed ${ap.landed}, parked ${ap.parked}, took off ${ap.climbed}, most on the runway at once ${ap.maxOn}` : '');
+    check("airport: Imaad's propeller plane lands with its propeller turning and parks at its own stand with it still", !!ap && !!ap.pr && ap.pr.turning && ap.pr.still && ap.pr.parked && ap.pr.own && ap.pr.tris < 20000,
+      ap && ap.pr ? JSON.stringify(ap.pr) : 'no propeller plane');
   }
   { // passengers wait on the platforms by day and board when the train stops
     const ps = await page.evaluate(() => {
@@ -518,6 +532,21 @@ if (ready) {
     });
     check('every grown man has a job (each in its own file) and gets to his workplace on a weekday morning', jb.jobs === jb.men && jb.kinds >= 15 && jb.duty > 30 && jb.there >= jb.duty * 0.85,
       `${jb.jobs} of ${jb.men} men, ${jb.kinds} kinds of work; ${jb.there} of ${jb.duty} on duty at 10:30 are at their workplace${jb.far ? ' (still on the way: ' + jb.far + ')' : ''}; ${jb.list}`);
+  }
+  { // the land is shaped like Pakistan: points well inside its outline are land, points well outside are sea
+    const pk = await page.evaluate(async () => {
+      const W = window.__app.W, Wm = await import(new URL('js/world.js', location.href).href); if (!W.hasPak) return null;
+      let n = 0, ok = 0; const bad = [];
+      for (let i = 0; i < 1500; i++) {
+        const x = Wm.PAK.x0 + Math.random() * (Wm.PAK.x1 - Wm.PAK.x0), z = Wm.PAK.z0 + Math.random() * (Wm.PAK.z1 - Wm.PAK.z0), p = W.pakLand(x, z);
+        if (Math.abs(p) < 30 || (Math.abs(x) < 430 && Math.abs(z) < 430) || (x > 300 && z > -1100 && x < 720)) continue; // the coast itself, and the old land, which stays as it was
+        n++; const land = W.h(x, z) > 0.2; if (land === p > 0) ok++; else if (bad.length < 3) bad.push([Math.round(x), Math.round(z)]);
+      }
+      const [lon, lat] = Wm.pakLonLat(Wm.EDU.x0 * 0.5 + Wm.EDU.x1 * 0.5, Wm.EDU.z0);
+      return { n, ok, bad, top: [lon.toFixed(1), lat.toFixed(1)], tris: W.outerTris };
+    });
+    check("the land is shaped like Pakistan: its real outline, the old land inside it", !!pk && pk.n > 300 && pk.ok >= pk.n * 0.97 && pk.tris < 40000,
+      pk ? `${pk.ok} of ${pk.n} points away from the coast are land inside the outline and sea outside${pk.bad.length ? ' (not: ' + JSON.stringify(pk.bad) + ')' : ''}; the university area's top at ${pk.top[0]} E ${pk.top[1]} N; the added land ${pk.tris} triangles` : 'no outline');
   }
   { // the university area: the real campus outline at a quarter of its size, raised from the sea north of Imaad's UET
     const ed = await page.evaluate(async () => {

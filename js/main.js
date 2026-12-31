@@ -98,6 +98,8 @@ const loadDem = async (n) => {
   catch { return null; }
 };
 const realDem = params.has('procedural') ? {} : Object.fromEntries(await Promise.all(['kalam', 'kumrat', 'cholistan'].map(async (n) => [n, await loadDem(n)])));
+// the land is shaped like Pakistan (world.js PAK): its real outline, from Natural Earth (public domain)
+realDem.pakistan = await fetch('data/real/pakistan_outline.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const W = createWorld(seed, realDem);
 app.W = W;
 const terrain = buildTerrain(W, Q.seg);
@@ -447,7 +449,7 @@ function frame() {
   updateEnvironment(dt);
   movement(dt);
   // the world wraps around: fly far past one edge and you come back in from the other side
-  const WRAP = 2600;
+  const WRAP = 4400; // well past Pakistan's coasts all round
   for (const ax of ['x', 'z']) {
     const p = camera.position[ax];
     if (p > WRAP / 2 || p < -WRAP / 2) { const d = p > 0 ? -WRAP : WRAP; camera.position[ax] += d; controls.target[ax] += d; }
@@ -506,7 +508,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 setupUI(app); setupSaved(app); // the saved-data banner, and the settings kept from last time if accepted
-const minimap = buildMinimap(W, app, { city, village });
+const minimap = buildMinimap(W, app, { city, village }); app.minimap = minimap; // (for tests and pictures)
 const movement = setupView(app); // drone, follow and through-their-eyes views
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');

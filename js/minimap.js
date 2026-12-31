@@ -5,7 +5,7 @@
 import { CITY } from './world.js';
 
 export function buildMinimap(W, app, { city, village }) {
-  const S = 192, R = 650, CX = 110, CZ = -330, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens; centred north-east of the middle, so the new land and the university area show
+  const S = 192, R = 1040, CX = 210, CZ = -510, K = 2, el = document.createElement('div'); // K: drawn at twice the size, for sharp screens; it shows the whole of Pakistan
   el.id = 'minimap'; el.className = 'panel';
   el.innerHTML = '<canvas width="' + S * K + '" height="' + S * K + '"></canvas><span class="mmN">N</span>';
   document.body.appendChild(el);

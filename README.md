@@ -80,7 +80,7 @@ The inner city is a real piece of Peshawar near Qissa Khwani Bazaar, taken from 
 
 The data comes from the **Fetch map data** action (Actions tab > Fetch map data > Run workflow), which runs `tools/fetch_map_data.py` on GitHub's servers and saves the results in `data/real/`: OpenStreetMap extracts for Peshawar, Jhagra and Gwadar Port, and Copernicus GLO-30 elevation for Kalam, Kumrat and the Cholistan desert near Derawar Fort. Add `?procedural` to the address to see the made-up street grid instead.
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). Pakistan's outline: [Natural Earth](https://www.naturalearthdata.com/) (public domain). Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 
 ## The island
 
@@ -293,6 +293,14 @@ North of Imaad's engineering university model lies a university area laid out fr
 ## Keeping time at walking speed
 
 Every man walks to his nearest mosque and sets off early enough for the walk, so he is there when the prayer begins; nobody sets off once it has started. Working men are up in time (never before 6) to walk to work by their start time. A cart seller boxed in by shops still gets round to his cart. A smoke check runs a whole day at real walking speed: the morning walk to work, the sellers at their carts, and the old men at the mosque at sunset.
+
+## The land in Pakistan's shape
+
+The land is now shaped like Pakistan (`world.js`, `PAK`): the country's real outline from Natural Earth (`data/real/pakistan_outline.json`, 1:50m, public domain), north up, at 1.25 m to the kilometre. Natural Earth draws the borders each side holds on the ground, so Gilgit-Baltistan and Azad Kashmir are in, and the Siachen glacier is left out. Everything that was here before stays where it was: the outline is placed where the old land fits it best, so the old square becomes the south and the eastern belt (its south coast lies at Karachi's latitude), and the university area's top comes out near the real Peshawar. Balochistan's dry ranges are added in the west, the Punjab plain east of the university area, and mountains in the north-west and the far north, highest in Gilgit-Baltistan. The old mountains slope down into the added land. Two stretches of the old sea stay sea, in front of the city's sea wall and the port, so the outline there follows the old coast. The factories' strip of new land also sticks out a little past the real border. Beyond the borders is open sea, as before. The added land is one piece of coarser ground (8 m), about 16,000 triangles, with no shadow and no trees. The minimap shows the whole country. Two icebergs moved back out to sea, and the world now wraps round at 4.4 km.
+
+## The propeller plane
+
+Imaad's propeller plane (made in his Model Studio) stands at its own stand at the east end of the apron, beside the two jets. It takes its turn on the runway like them, one plane at a time, with follow and cockpit views. It is a light copy of his 232,000-triangle model (about 7,100 triangles, `models/glb/prop_plane.glb`), with a far copy of about 1,800 for when it is more than 120 m away. Its propeller and spinner are kept as their own pieces and turn about the nose: slowly while it taxis, fast on the runway and in the air, and not at all while it is parked or towed. His model's gentle rocking is left out. It taxis, takes off and lands more slowly than the jets (`behaviours/aeroplane.js`, `PROP`).
 
 ## Calmer, painted water
 

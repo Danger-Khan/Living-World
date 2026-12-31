@@ -22,8 +22,8 @@ export const SETTINGS = {
   MOUNTAIN: [-1020, -60, 115, 0.9], // x, z, metres per model unit (about 430 m across, peaks about 230 m), turn
   MOUNTAIN_Y: 1.4,             // raised so his beach meets the waterline all round, above the waves
   BIRDS_TURN: -0.05,           // his birds circle the island slowly, the other way round (radians a second)
-  // his icebergs drift and bob in the far north sea, behind the snowy mountains: x, z, metres per unit, turn, shape
-  ICEBERGS: [[-260, -600, 44, 0.4, 0], [-40, -720, 30, 2.2, 1], [110, -640, 58, 4.1, 0], [800, -760, 36, 1.3, 1], [-500, -740, 26, 5.0, 1]], // two moved clear of the university area's ground
+  // his icebergs drift and bob in the far north seas, beyond the mountains: x, z, metres per unit, turn, shape
+  ICEBERGS: [[-260, -600, 44, 0.4, 0], [-40, -720, 30, 2.2, 1], [-120, -900, 58, 4.1, 0], [1060, -820, 36, 1.3, 1], [-500, -740, 26, 5.0, 1]], // two moved out to sea again when the land took Pakistan's shape (31 Dec): one north-west, one north-east
   ICE_SEA: [1.06, 1.08],       // each shape's waterline, in its own units (where his white part meets the blue)
   MOUNTAIN_FAR_M: 650,     // beyond this the mountain island is drawn from its coarse copy
   DRIFT_M: 18,                 // how far an iceberg wanders round its place, metres

@@ -31,9 +31,9 @@ export const LAYOUT = (() => {
     x0: x - hw, x1: x + hw, z0: AIRPORT.z - AIRPORT.hd, z1: AIRPORT.z + AIRPORT.hd,
     runway: { x0: x - 70, x1: x + 70, z: AIRPORT.z + 15, w: 9 },        // south side of the field
     taxi: { x0: x - 67, x1: x + 67, z: AIRPORT.z + 2, w: 6 },           // parallel taxiway
-    apron: { x0: x - 34, x1: x + 26, z0: AIRPORT.z - 13, z1: AIRPORT.z - 1 },
+    apron: { x0: x - 34, x1: x + 46, z0: AIRPORT.z - 13, z1: AIRPORT.z - 1 },     // (its east end added for the propeller plane)
     terminalZ: AIRPORT.z - 16,                                          // front of the terminal
-    stands: [{ x: x - 16, z: AIRPORT.z - 4 }, { x: x + 8, z: AIRPORT.z - 4 }], // planes park nose to the terminal
+    stands: [{ x: x - 16, z: AIRPORT.z - 4 }, { x: x + 8, z: AIRPORT.z - 4 }, { x: x + 36, z: AIRPORT.z - 6 }], // planes park nose to the terminal; the third is the propeller plane's
     gate: { x: x - hw, z: AIRPORT.z - 6 },                              // west side, by the river road
   };
 })();
@@ -126,10 +126,31 @@ export function buildAirport(W, opts = {}) {
       // re-centre: his plane stands off the origin, nose to -X, wheels at y 0.07
       const [cx, cz] = centre(m['Fuselage']); all.translate(-cx, -0.07, -cz); all.scale(PLANE.SETTINGS.SCALE, PLANE.SETTINGS.SCALE, PLANE.SETTINGS.SCALE);
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 });
-      for (let i = 0; i < Math.min(CAPS.planes ?? 2, L.stands.length); i++) {
+      for (let i = 0; i < Math.min(CAPS.planes ?? 2, 2); i++) { // the jets take the first two stands
         const g = new THREE.Group(); g.rotation.order = 'YZX'; const body = new THREE.Mesh(all, mat); body.castShadow = true; g.add(body); group.add(g);
         planes.push(PLANE.make(g, i, L, G));
       }
+    }),
+    // Imaad's propeller plane (models/glb/prop_plane.glb, a light copy of his 232,000-triangle model at about
+    // 7,100 triangles, and prop_plane_far.glb at about 1,800 for far off): its propeller and spinner are kept
+    // apart and turn about the nose; his model's own rocking is left out
+    CAPS.propPlanes > 0 && Promise.all([loader.loadAsync(url('prop_plane.glb')), loader.loadAsync(url('prop_plane_far.glb'))]).then(([near, far]) => {
+      const S = PLANE.SETTINGS.PROP.SCALE, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15 });
+      const split = (gl) => { gl.scene.updateMatrixWorld(true); const sp = gl.scene.getObjectByName('Spinner'), pv = new THREE.Vector3(); sp.getWorldPosition(pv); const body = [], spin = [];
+        gl.scene.traverse((o) => { if (!o.isMesh) return; let g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+          if (!g.attributes.color) { const n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.8), 3)); }
+          if (g.attributes.color.itemSize === 4) { const c = g.attributes.color, a = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { a[i * 3] = c.getX(i); a[i * 3 + 1] = c.getY(i); a[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+          g = g.index ? g.toNonIndexed() : g; (o.name === 'Spinner' || o.name === 'Propeller' || o.parent?.name === 'Spinner' ? spin : body).push(g); });
+        const b = mergeGeometries(body), s = mergeGeometries(spin); s.translate(-pv.x, -pv.y, -pv.z); return { b, s, pv }; };
+      const N = split(near), F = split(far);
+      const g = new THREE.Group(); g.rotation.order = 'YZX'; const turn = new THREE.Group(); turn.rotation.y = Math.PI; turn.scale.setScalar(S); g.add(turn); // his plane's nose is +X; the planes here fly nose to -X
+      const lod = new THREE.LOD(), nearG = new THREE.Group(), farG = new THREE.Group();
+      const spinN = new THREE.Group(), spinF = new THREE.Group(); spinN.position.copy(N.pv); spinF.position.copy(F.pv);
+      const bn = new THREE.Mesh(N.b, mat); bn.castShadow = true; nearG.add(bn); spinN.add(new THREE.Mesh(N.s, mat)); nearG.add(spinN);
+      farG.add(new THREE.Mesh(F.b, mat)); spinF.add(new THREE.Mesh(F.s, mat)); farG.add(spinF);
+      lod.addLevel(nearG, 0); lod.addLevel(farG, 120); turn.add(lod); group.add(g);
+      const spinBoth = { rotation: { get x() { return spinN.rotation.x; }, set x(v) { spinN.rotation.x = v; spinF.rotation.x = v; } } };
+      planes.push(PLANE.make(g, 2, L, G, { k: PLANE.SETTINGS.PROP, spin: spinBoth })); // stand 2, whichever model loads first
     }),
   ]).catch((e) => console.warn('airport', e));
 
