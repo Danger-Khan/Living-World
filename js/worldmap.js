@@ -91,7 +91,7 @@ export function createWorldMap(W, outline, seed) {
     // Gwadar's hammerhead: a narrow neck running south from the coast beside the port, then the broad
     // headland across its end, with the port on the east bay between them (in the port's design metres)
     const g = clusterById.gwadar.T, gp = (x, z) => [x + g[0], z + g[1]];
-    fill([gp(92, 225), gp(133, 225), gp(138, 330), gp(130, 405), gp(134, 418), gp(90, 418), gp(95, 400), gp(86, 330)], inside);
+    fill([gp(84, 222), gp(142, 222), gp(150, 330), gp(142, 405), gp(150, 425), gp(76, 425), gp(82, 400), gp(74, 330)], inside);
     const ham = []; for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2; ham.push(gp(105 + Math.cos(a) * 240 * (1 + 0.06 * Math.sin(a * 3)), 470 + Math.sin(a) * 58 * (1 + 0.15 * Math.cos(a * 2)))); }
     fill(ham, inside);
   }
@@ -109,7 +109,8 @@ export function createWorldMap(W, outline, seed) {
   else SD.fill(-1000);
   const look = (A, x, z, out) => { const fx = (x - x0) / cell, fz = (z - z0) / cell; if (fx < 0 || fz < 0 || fx >= nx - 1 || fz >= nz - 1) return out;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + nx] * (1 - u) + A[k + nx + 1] * u) * v; };
-  WW.coastSD = (x, z) => look(SD, x, z, -1000) + 9 * N.noise(x * 0.012 + 3, z * 0.012 - 8) + 3 * N.noise(x * 0.05, z * 0.05 + 2); // + inside Pakistan
+  const gH = clusterById.gwadar.T; // (the noise that roughens the coast is left off Gwadar's neck and headland, so the neck never breaks)
+  WW.coastSD = (x, z) => look(SD, x, z, -1000) + (9 * N.noise(x * 0.012 + 3, z * 0.012 - 8) + 3 * N.noise(x * 0.05, z * 0.05 + 2)) * smoothstep(120, 420, Math.hypot((x - gH[0] - 110) * 0.55, z - gH[1] - 400)); // + inside Pakistan
   WW.iceAt = (x, z) => smoothstep(0, 30, look(ICE, x, z, 0));
 
   // ---- rivers: distance to the Indus and the Kabul river ----
@@ -157,13 +158,16 @@ export function createWorldMap(W, outline, seed) {
     if (L < 4) h = lerp(Math.max(-30, -2.5 + L * 0.09), h, smoothstep(-10, 4, L));
     // Gwadar's headland rises into a flat-topped hill, as the real one does
     const g = clusterById.gwadar.T, hx = x - g[0] - 105, hz = z - g[1] - 470; if (Math.abs(hx) < 260 && Math.abs(hz) < 80 && L > 10) h = Math.max(h, 2 + 26 * smoothstep(0.95, 0.55, Math.hypot(hx / 200, hz / 42)));
+    if (hx > -30 && hx < 46 && hz > -248 && hz < -50 && L > 3) h = Math.max(h, 1.2 + Math.min(1.4, (L - 3) * 0.12)); // the neck, a low sandy strip
     return h;
   };
+  let hGridF = (x, z) => WW.hCountry(x, z);
   // the country's kind of ground at a world point, for the terrain colours (city, farm, barren, forest)
   WW.biomeCountry = (x, z) => { const Z = WW.zones(x, z), y = WW.hCountry(x, z);
     const plain = (1 - smoothstep(0.15, 0.4, Z.mtn)) * (1 - Z.des) * (1 - Z.west) * smoothstep(-0.2, 0.6, N.fbm(x * 0.003 + 2, z * 0.003, 2) + 0.3);
     const makran = smoothstep(-6300, -5600, x); // the Makran coast (Gwadar's) is bare: no fields
-    return { farm: plain * smoothstep(80, 10, y) * 0.9 * makran, barren: Math.max(Z.des, Z.west * 0.9, 1 - makran, smoothstep(0.2, 0.6, Z.mtn) * 0.35 * (1 - Z.north)), forest: Z.north * smoothstep(0.2, 0.5, Z.mtn) * smoothstep(140, 40, y) * 0.8, ice: WW.iceAt(x, z) }; };
+    const e = 12, sl = Math.hypot(hGridF(x + e, z) - hGridF(x - e, z), hGridF(x, z + e) - hGridF(x, z - e)) / (2 * e), flat = 1 - smoothstep(0.12, 0.3, sl); // and fields only on gentle ground
+    return { farm: plain * smoothstep(80, 10, y) * 0.9 * makran * flat, barren: Math.max(Z.des, Z.west * 0.9, 1 - makran, smoothstep(0.2, 0.6, Z.mtn) * 0.35 * (1 - Z.north)), forest: Z.north * smoothstep(0.2, 0.5, Z.mtn) * smoothstep(140, 40, y) * 0.8, ice: WW.iceAt(x, z) }; };
 
   // ---- the country's ground on a 12 m grid (looked up later), then heights at any world point ----
   // round each cluster the designed ground does not stop at a wall: its edge heights carry on outward and
@@ -184,7 +188,7 @@ export function createWorldMap(W, outline, seed) {
   WW.edgeOf = edgeOf;
   const skirt = (x, z, hc) => { const e = edgeOf(x, z); if (!e || e.d <= 0) return hc;
     let he = W.h(e.x, e.z); if (!(he > -1e4)) he = W.height(e.x, e.z);
-    const D = clamp(Math.abs(he - hc) * 2.2 + 30, 40, SK); if (e.d >= D) return hc;
+    const D = he < 0 && hc > 0 ? 10 : clamp(Math.abs(he - hc) * 2.2 + 30, 40, SK); if (e.d >= D) return hc; // (designed sea does not flood the country's land: Gwadar's neck)
     const t = smoothstep(0, D, e.d), wob = (he > hc + 20 ? 1 : 0) * (he - hc) * 0.18 * N.noise(x * 0.02, z * 0.02) * Math.sin(Math.PI * t);
     return lerp(he, hc, t) + wob; };
   const gs = 12, gx0 = PAK.x0, gz0 = PAK.z0, gnx = Math.ceil((PAK.x1 - gx0) / gs) + 1, gnz = Math.ceil((PAK.z1 - gz0) / gs) + 1, GH = new Float32Array(gnx * gnz);
@@ -192,11 +196,11 @@ export function createWorldMap(W, outline, seed) {
   WW.grid = { H: GH, nx: gnx, nz: gnz, x0: gx0, z0: gz0, step: gs };
   const hGrid = (x, z) => { const fx = (x - gx0) / gs, fz = (z - gz0) / gs; if (fx < 0 || fz < 0 || fx >= gnx - 1 || fz >= gnz - 1) return -30;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * gnx + i; return (GH[k] * (1 - u) + GH[k + 1] * u) * (1 - v) + (GH[k + gnx] * (1 - u) + GH[k + gnx + 1] * u) * v; };
-  WW.hGrid = hGrid;
+  WW.hGrid = hGrid; hGridF = hGrid;
   // the ground at a world point: the designed ground inside a cluster's region, the country's elsewhere
   // (at Gwadar the headland's neck runs out of the designed ground between the beach and the port: the higher of the two)
   const neck = (m) => m.c.id === 'gwadar' && m.x > 80 && m.x < 145 && m.z > 196;
-  WW.h = (x, z) => { const m = designAt(x, z); if (!m) return hGrid(x, z); let hd = W.h(m.x, m.z); if (!(hd > -1e4)) hd = W.height(m.x, m.z); return neck(m) ? Math.max(hd, hGrid(x, z)) : hd; };
+  WW.h = (x, z) => { const m = designAt(x, z); if (!m) return hGrid(x, z); let hd = W.h(m.x, m.z); if (!(hd > -1e4)) hd = W.height(m.x, m.z); return neck(m) ? Math.max(hd, hGrid(x, z)) : m.c.id === 'bal' ? Math.max(hd, 0.8) : hd; }; // (no low wet patch round the base in the desert)
   WW.height = (x, z) => { const m = designAt(x, z); if (!m) return hGrid(x, z); const hd = W.height(m.x, m.z); return neck(m) ? Math.max(hd, hGrid(x, z)) : hd; };
   WW.land = (x, z) => { const m = designAt(x, z), L = WW.coastSD(x, z); if (!m) return L; const ld = W.land(m.x, m.z); return m.w >= 1 ? ld : lerp(L, ld, m.w); };
   WW.slopeAt = (x, z) => { const e = 2; return Math.hypot(WW.h(x + e, z) - WW.h(x - e, z), WW.h(x, z + e) - WW.h(x, z - e)) / (2 * e); };

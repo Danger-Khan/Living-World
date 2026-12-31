@@ -103,7 +103,7 @@ export function setupView(app) {
     } };
   };
   // in the country layout (js/rehome.js) things move in their design layout: their poses are moved to where they are drawn
-  const inWorld = (list) => { if (!app.RH) return list; for (const e of list) { const p0 = e.pose; e.pose = () => { const p = p0(); if (!p) return p; const T = app.RH.Tof(p[0], p[2]); return T ? [p[0] + T[0], p[1], p[2] + T[1], p[3], p[4]] : p; }; } return list; };
+  const inWorld = (list) => { if (!app.RH) return list; for (const e of list) { const p0 = e.pose; e.pose = () => { const p = p0(); if (!p) return p; const T = app.RH.TofAll(p[0], p[2]); return T ? [p[0] + T[0], p[1], p[2] + T[1], p[3], p[4]] : p; }; } return list; };
   S.subjects = (kind) => inWorld(subjects0(kind));
   const subjects0 = (kind) => {
     const cr = app.creatures?.species?.[kind];

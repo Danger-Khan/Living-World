@@ -562,6 +562,9 @@ if (BIG) {
   const dynSet = new Set(moving);
   RH.placeGroup(base.group, WW.CLUSTERS.find((c) => c.id === 'bal').T);
   const skip = (o) => o === terrain || o === skyMesh || o === water.sea || o === rain.mesh || o === islands.group || o === base.group || o === app.railway?.group || o === app.crossings?.group || o === app.karachi?.group || o === app.highways?.group || o === app.passengers?.group || (grass && o === grass.group) || dynSet.has(o) || o.userData.ownRehome || o.isCamera || o === sun || o === sun.target || o === hemi;
+  // the old roads that ran from one group of places to another (the city's west road to the village) are left out: their two
+  // ends now lie hundreds of kilometres apart, so each would stop in the fields; the country road joins the provinces
+  (app.outerRoads || []).forEach((r, k) => { const ids = new Set(r.map((q) => WW.clusterOfDesign(q[0], q[2])?.id || '-')); const m = (app.outerRoadMeshes || [])[k]; if (m && ids.size > 1) { m.visible = false; m.userData.rehomed = true; } });
   app.rehomeNow = () => RH.rehomeStatic(scene, skip);
   app.rehomeStats = app.rehomeNow();
   // models that load later are set down when they arrive

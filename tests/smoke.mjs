@@ -76,7 +76,7 @@ if (ready) {
     const rg = new Map(); for (const p of a.rail.pts) { const k = Math.floor(p.x / 8) + ',' + Math.floor(p.z / 8); if (!rg.has(k)) rg.set(k, []); rg.get(k).push(p); }
     const nearRail = (x, z) => { let b = 1e9; const gx = Math.floor(x / 8), gz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of rg.get((gx + i) + ',' + (gz + j)) || []) b = Math.min(b, Math.hypot(p.x - x, p.z - z)); return b; };
     let onLine = 0; const onList = [];
-    for (const [id, S] of Object.entries(a.creatures.species)) { if (S.def.rig === 'bird') continue; for (const ag of S.agents) { if (ag.hidden) continue; const T = a.RH ? a.RH.Tof(ag.x, ag.z) : [0, 0]; if (!T) continue; if (nearRail(ag.x + T[0], ag.z + T[1]) < 3.4) { onLine++; onList.push(id); } } } // (where each is drawn: in the country layout, its place in its province)
+    for (const [id, S] of Object.entries(a.creatures.species)) { if (S.def.rig === 'bird') continue; for (const ag of S.agents) { if (ag.hidden) continue; const T = a.RH ? a.RH.TofAll(ag.x, ag.z) : [0, 0]; if (!T) continue; if (nearRail(ag.x + T[0], ag.z + T[1]) < 3.4) { onLine++; onList.push(id); } } } // (where each is drawn: in the country layout, its place in its province)
     // the train on its timetable: standing at a station at the start of a lap, running half way into a leg
     const RW = a.railway, lap = RW.lapSeconds, base = Math.floor(Date.now() / 1000 / lap) * lap;
     RW.update(0, base + 10); const atStop = { moving: RW.state.moving, departsIn: RW.state.departsIn, x: RW.cars[0].matrix.elements[12] };

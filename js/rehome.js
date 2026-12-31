@@ -7,10 +7,13 @@
 //  - Dyn: things the places move every frame (people, animals, vehicles, ships) move over just for the
 //    drawing and back after it, so every module keeps working in its own design layout
 import * as THREE from 'three';
-import { clusterOfDesign } from './worldmap.js';
+import { clusterOfDesign as cod0 } from './worldmap.js';
+const clusterOfDesign = (x, z) => { const c = cod0(x, z); return c && c.id === 'bal' ? null : c; }; // (the base's group moves whole; farm things and trees round it in the design layout stay out)
+const clusterAny = cod0;
 
 const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), m3 = new THREE.Matrix3();
 export const Tof = (x, z) => { const c = clusterOfDesign(x, z); return c ? c.T : null; };
+export const TofAll = (x, z) => { const c = clusterAny(x, z); return c ? c.T : null; }; // (people and animals: the soldiers at the base too)
 const FAR = 1e6; // where left-out copies go (never near the camera)
 
 export function placeGroup(g, T) { g.position.x += T[0]; g.position.z += T[1]; g.updateMatrixWorld(true); }
@@ -103,7 +106,7 @@ export function makeDyn() {
     shift() {
       for (const r of objs) { const o = r.o; r.save.copy(o.position); r.vis = o.visible; r.m = null; if (!o.visible) continue;
         if (!o.matrixAutoUpdate) { o.updateMatrixWorld(); r.m = o.matrix.elements.slice(12, 15); }
-        o.getWorldPosition(v); const T = Tof(v.x, v.z);
+        o.getWorldPosition(v); const T = TofAll(v.x, v.z);
         if (!T) { o.visible = false; continue; } if (T[0] || T[1]) shiftObject(o, T); }
       for (const r of ims) { const im = r.im, n = im.count, A = im.instanceMatrix.array; if (!im.visible || !n) continue;
         if (!r.save || r.save.length < A.length) r.save = new Float32Array(A.length);
@@ -111,7 +114,7 @@ export function makeDyn() {
         im.updateWorldMatrix(true, false); const id = isIdentityLinear(im.matrixWorld);
         for (let i = 0; i < n; i++) { const o = i * 16; let x = A[o + 12], z = A[o + 14];
           if (!id) { v.set(x, A[o + 13], z).applyMatrix4(im.matrixWorld); x = v.x; z = v.z; }
-          const T = Tof(x, z);
+          const T = TofAll(x, z);
           if (!T) { for (let k = 0; k < 12; k++) A[o + k] = 0; continue; }
           if (T[0] || T[1]) { if (id) { A[o + 12] += T[0]; A[o + 14] += T[1]; } else { const d = localT(im, T); A[o + 12] += d.x; A[o + 13] += d.y; A[o + 14] += d.z; } } }
         im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; }

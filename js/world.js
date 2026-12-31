@@ -752,6 +752,8 @@ export function buildWorldTerrain(W, WW, step) {
       const qx = x - T[0], qz = z - T[1], y = WW.h(x, z), m = W.masks(qx, qz), d = regionSD(c, qx, qz), w = smoothstep(-2, 25, d);
       const ri = W.riverInfo(qx, qz), wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d), waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
       const bank = smoothstep(ri.width * 0.5 + 55, ri.width * 0.5 + 8, ri.d) * (1 - m.city) * (1 - m.village) * (1 - Math.min(1, m.mtn * 1.6));
+      if (c.id === 'bal') { const b = WW.biomeCountry(x, z); return [y, [0, 0, b.barren, 0], [0, aoAt(x, z, y), 0, 0], 0]; } // the base stands on the desert's own ground
+      { const n = nrmAt(x, z, 3), sl = Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.2, n.y); m.farm *= 1 - smoothstep(0.2, 0.4, sl); } // fields only on gentle ground
       if (w >= 1) return [y, [m.city, m.farm, m.barren, m.forest], [m.village, aoAt(x, z, y), wet, waterY], bank];
       const b = WW.biomeCountry(x, z);
       return [y, [m.city * w, lerp(b.farm, m.farm, w), lerp(b.barren, m.barren, w), lerp(b.forest, m.forest, w)], [m.village * w, aoAt(x, z, y), wet * w, waterY], bank * w];
@@ -785,7 +787,8 @@ export function buildWorldTerrain(W, WW, step) {
     if (!any) continue;
     const lod = new THREE.LOD(); let ok = false;
     for (const [s, dist] of [[G4.step, 0], [64, 900]]) {
-      const n = Math.round(TS / s), g = piece(tx, tz, n, n, s, (x, z) => countryCell(x, z) && !seaCell(x, z, s), countryAttr, s === G4.step ? sinkIn : null);
+      const attr = s === G4.step ? countryAttr : (x, z) => { const a = countryAttr(x, z), R = WW.riverD(x, z); if (R.d < R.w + s * 0.6 && WW.coastSD(x, z) > 0) a[0] = Math.min(a[0], -1.2); else if (a[0] > 1.5) a[0] -= 1.5; return a; }; // (and the far ground sits a little low, so its long cells never cover the road and the rails) // (far off, the rivers are cut a cell wide so they stay one line)
+      const n = Math.round(TS / s), g = piece(tx, tz, n, n, s, (x, z) => countryCell(x, z) && !seaCell(x, z, s), attr, s === G4.step ? sinkIn : null);
       if (!g) continue; ok = true; const m = new THREE.Mesh(g, countryMat); m.receiveShadow = true; m.castShadow = false; m.name = 'terrain-country'; lod.addLevel(m, dist);
     }
     if (ok) { lod.position.set(0, 0, 0); lod.userData.centre = new THREE.Vector3(tx + TS / 2, 0, tz + TS / 2); group.add(lod); tiles.push(lod); }

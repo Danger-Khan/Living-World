@@ -6,16 +6,16 @@ import * as THREE from 'three';
 export function buildHighways(WW, rail) {
   const group = new THREE.Group(); group.name = 'highways';
   const mat = new THREE.MeshStandardMaterial({ color: 0x4a4946, roughness: 0.92 }), line = new THREE.MeshStandardMaterial({ color: 0xe6e0c8, roughness: 0.8 });
-  const { pts, n } = rail, OFF = 28, HW = 3.6, STEP = 8, chunks = [];
+  const { pts, n } = rail, OFF = 28, HW = 3.6, STEP = 6, chunks = [];
   let P = [], Lp = [], I = [], LI = [], len = 0;
   const flush = () => { if (I.length) { for (const [arr, idx, m, nm] of [[P, I, mat, 'highway'], [Lp, LI, line, 'highway-line']]) { if (!idx.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); const me = new THREE.Mesh(g, m); me.receiveShadow = true; me.name = nm; group.add(me); chunks.push(me); } }
     P = []; Lp = []; I = []; LI = []; len = 0; };
   let prev = null, dash = 0;
   for (let i = 0; i < n; i += STEP) {
     const a = pts[(i - 2 + n) % n], b = pts[(i + 2) % n], p = pts[i], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
-    const x = p.x + nx * OFF, z = p.z + nz * OFF, inside = WW.designAt(x, z) || WW.coastSD(x, z) < 6;
+    const x = p.x + nx * OFF, z = p.z + nz * OFF, inside = WW.designAt(x, z) || WW.h(x, z) < 0.3;
     if (inside) { prev = null; continue; }
-    let y = -1e9; for (const o of [-HW - 1, 0, HW + 1]) y = Math.max(y, WW.h(x + nx * o, z + nz * o)); y += 0.3;
+    let y = -1e9; for (const o of [-HW - 1, -HW / 2, 0, HW / 2, HW + 1]) for (const a of [-STEP / 2, 0, STEP / 2]) y = Math.max(y, WW.h(x + nx * o - nz * a, z + nz * o + nx * a)); y += 0.35; // above the ground across its width and between samples
     const cur = { l: [x - nx * HW, y, z - nz * HW], r: [x + nx * HW, y, z + nz * HW], c: [x, y + 0.03, z], nx, nz };
     if (prev) {
       const b0 = P.length / 3; P.push(...prev.l, ...prev.r, ...cur.l, ...cur.r); I.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3);
