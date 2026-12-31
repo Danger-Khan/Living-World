@@ -2,6 +2,7 @@
 // the loop, so every province is joined by road as well as rail. It stops at each group of places' edge,
 // where their own roads take over, and keeps off the rail bed (28 m to the side).
 import * as THREE from 'three';
+import { smoothstep } from './noise.js';
 
 export function buildHighways(WW, rail) {
   const group = new THREE.Group(); group.name = 'highways';
@@ -13,9 +14,10 @@ export function buildHighways(WW, rail) {
   let prev = null, dash = 0;
   for (let i = 0; i < n; i += STEP) {
     const a = pts[(i - 2 + n) % n], b = pts[(i + 2) % n], p = pts[i], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
-    const x = p.x + nx * OFF, z = p.z + nz * OFF, inside = WW.designAt(x, z) || WW.h(x, z) < 0.3;
+    const x = p.x + nx * OFF, z = p.z + nz * OFF, R = WW.riverD(x, z), wet = R.d < R.w + 26 && WW.coastSD(x, z) > 30, inside = WW.designAt(x, z) || (WW.h(x, z) < 0.3 && !wet); // (over a river the road goes on, on a bridge)
     if (inside) { prev = null; continue; }
     let y = -1e9; for (const o of [-HW - 1, -HW / 2, 0, HW / 2, HW + 1]) for (const a of [-STEP / 2, 0, STEP / 2]) y = Math.max(y, WW.h(x + nx * o - nz * a, z + nz * o + nx * a)); y += 0.35; // above the ground across its width and between samples
+    if (R.d < R.w + 60 && WW.coastSD(x, z) > 30) y = Math.max(y, 1.2 + 2.6 * smoothstep(R.w + 60, R.w + 18, R.d)); // the bridge deck, 3.8 m over the water, with ramps up to it
     const cur = { l: [x - nx * HW, y, z - nz * HW], r: [x + nx * HW, y, z + nz * HW], c: [x, y + 0.03, z], nx, nz };
     if (prev) {
       const b0 = P.length / 3; P.push(...prev.l, ...prev.r, ...cur.l, ...cur.r); I.push(b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3);

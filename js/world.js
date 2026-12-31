@@ -785,13 +785,13 @@ export function buildWorldTerrain(W, WW, step) {
     // skip tiles that are all open sea
     let any = false; for (let z = tz; z <= tz + TS && !any; z += 48) for (let x = tx; x <= tx + TS && !any; x += 48) if (WW.hGrid(x, z) > -6) any = true;
     if (!any) continue;
-    const lod = new THREE.LOD(); let ok = false;
+    const lod = new THREE.Group(); lod.levels = []; lod.addLevel = (o, d) => { lod.levels.push({ object: o, distance: d }); lod.add(o); }; let ok = false; // (near and far versions, switched below by the camera's distance to the tile's centre)
     for (const [s, dist] of [[G4.step, 0], [64, 900]]) {
       const attr = s === G4.step ? countryAttr : (x, z) => { const a = countryAttr(x, z), R = WW.riverD(x, z); if (R.d < R.w + s * 0.6 && WW.coastSD(x, z) > 0) a[0] = Math.min(a[0], -1.2); else if (a[0] > 1.5) a[0] -= 1.5; return a; }; // (and the far ground sits a little low, so its long cells never cover the road and the rails) // (far off, the rivers are cut a cell wide so they stay one line)
       const n = Math.round(TS / s), g = piece(tx, tz, n, n, s, (x, z) => countryCell(x, z) && !seaCell(x, z, s), attr, s === G4.step ? sinkIn : null);
       if (!g) continue; ok = true; const m = new THREE.Mesh(g, countryMat); m.receiveShadow = true; m.castShadow = false; m.name = 'terrain-country'; lod.addLevel(m, dist);
     }
-    if (ok) { lod.position.set(0, 0, 0); lod.userData.centre = new THREE.Vector3(tx + TS / 2, 0, tz + TS / 2); group.add(lod); tiles.push(lod); }
+    if (ok) { lod.userData.centre = new THREE.Vector3(tx + TS / 2, 0, tz + TS / 2); group.add(lod); tiles.push(lod); }
   }
   // the sea floor under all the open sea
   { const S = 14000, g = new THREE.PlaneGeometry(S, S, 4, 4); g.rotateX(-Math.PI / 2); g.translate((PAK6.x0 + PAK6.x1) / 2, -14.4, (PAK6.z0 + PAK6.z1) / 2);
@@ -806,7 +806,7 @@ export function buildWorldTerrain(W, WW, step) {
   const htex = new THREE.DataTexture(data, tw, th, THREE.RGBAFormat, THREE.HalfFloatType); htex.magFilter = htex.minFilter = THREE.LinearFilter; htex.needsUpdate = true;
   WW.heightTex = htex; WW.heightTexBox = [PAK6.x0, PAK6.z0, PAK6.x1 - PAK6.x0, PAK6.z1 - PAK6.z0];
   // far tiles and clusters are hidden past the haze
-  group.userData.update = (cam) => { const p = cam.position; for (const t of tiles) t.visible = Math.hypot(t.userData.centre.x - p.x, t.userData.centre.z - p.z) < 3000 + p.y * 2;
+  group.userData.update = (cam) => { const p = cam.position; for (const t of tiles) { const d = Math.hypot(t.userData.centre.x - p.x, t.userData.centre.z - p.z); t.visible = d < 3000 + p.y * 2; const near = Math.hypot(d, p.y * 1.5) < 820; t.levels[0].object.visible = near || t.levels.length < 2; if (t.levels[1]) t.levels[1].object.visible = !near; }
     for (const m of clusterMeshes) { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; m.visible = s.center.distanceTo(p) < s.radius + 3200 + p.y * 2; } };
   group.userData.tiles = tiles; group.userData.clusters = clusterMeshes;
   return group;
