@@ -5,7 +5,7 @@ import { NOISE, SKY } from './glsl.js';
 import { WATER_HALF } from './world.js';
 
 const WATER_FRAG = `${NOISE}${SKY}
-uniform sampler2D tDiffuse; uniform sampler2D uHeight; uniform float uTime, uSunI, uFxReflect, uFxNormal, uFxRough, uRain, uWet, uRiver, uFlow;
+uniform sampler2D tDiffuse; uniform sampler2D uHeight; uniform vec4 uHBox; uniform float uTime, uSunI, uFxReflect, uFxNormal, uFxRough, uRain, uWet, uRiver, uFlow;
 uniform vec3 uSunColor, uLightDir, uWind; uniform vec3 color;
 varying vec4 vUv; varying vec3 vW; varying vec2 vRiv; varying float vSlope;
 vec3 waterNormal(vec2 p){
@@ -36,7 +36,7 @@ vec3 waterNormal(vec2 p){
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   vec3 N = waterNormal(vW.xz);
-  vec2 huv = (vW.xz + ${WATER_HALF.toFixed(1)}) / ${(2 * WATER_HALF).toFixed(1)};
+  vec2 huv = (vW.xz - uHBox.xy) / uHBox.zw; // the depth map's box (the whole country when it is laid out)
   float ground = (huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) ? texture2D(uHeight, huv).r : -40.0;
   float depth = max(vW.y - ground, 0.0);
   // 03 roughness map: wind streaks and foam are rough, calm patches mirror-like
@@ -81,20 +81,22 @@ const WATER_VERT = `uniform mat4 textureMatrix; uniform mat4 uToSea; attribute v
 void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vRiv = aRiv; vSlope = aSlope; vUv = textureMatrix*uToSea*vec4(vW,1.0); gl_Position = projectionMatrix*viewMatrix*w; }`;
 
 const TOSEA = { value: new THREE.Matrix4() };
+const HBOX = { value: new THREE.Vector4(-WATER_HALF, -WATER_HALF, 2 * WATER_HALF, 2 * WATER_HALF) };
 function waterUniforms(extra) {
   return Object.assign({
     color: { value: new THREE.Color(0x7f7f7f) }, tDiffuse: { value: null }, textureMatrix: { value: null },
-    uHeight: { value: null }, uTime: G.uTime, uSunI: G.uSunI, uSunColor: G.uSunColor, uLightDir: G.uSunDir,
+    uHeight: { value: null }, uHBox: HBOX, uTime: G.uTime, uSunI: G.uSunI, uSunColor: G.uSunColor, uLightDir: G.uSunDir,
     uSunDir: G.uTrueSunDir, uMoonDir: G.uMoonDir, uDay: G.uDay, uCloud: G.uCloud, uDust: G.uDust, uMoonPhase: G.uMoonPhase,
     uFxReflect: G.uFxReflect, uFxNormal: G.uFxNormal, uFxRough: G.uFxRough,
     uWind: G.uWind, uRain: G.uRain, uWet: G.uWet, uRiver: { value: 0 }, uFlow: G.uFlow, uToSea: TOSEA,
   }, extra || {});
 }
 
-export function buildWater(W, scale) {
+export function buildWater(W, scale, WW) {
+  if (WW) { const b = WW.heightTexBox; HBOX.value.set(b[0], b[1], b[2], b[3]); }
   const w = Math.max(64, Math.floor(innerWidth * Math.min(devicePixelRatio, 1.5) * scale));
   const h = Math.max(64, Math.floor(innerHeight * Math.min(devicePixelRatio, 1.5) * scale));
-  const geo = new THREE.PlaneGeometry(6000, 6000, 1, 1);
+  const geo = new THREE.PlaneGeometry(WW ? 16000 : 6000, WW ? 16000 : 6000, 1, 1); if (WW) geo.translate((WW.PAK.x0 + WW.PAK.x1) / 2, -(WW.PAK.z0 + WW.PAK.z1) / 2, 0);
   geo.setAttribute('aRiv', new THREE.BufferAttribute(new Float32Array(8), 2));
   geo.setAttribute('aSlope', new THREE.BufferAttribute(new Float32Array(4), 1));
   const sea = new Reflector(geo, {
@@ -104,7 +106,7 @@ export function buildWater(W, scale) {
   sea.updateMatrixWorld(true);
   TOSEA.value.copy(sea.matrixWorld).invert();
   const su = waterUniforms();
-  su.tDiffuse = sea.material.uniforms.tDiffuse; su.textureMatrix = sea.material.uniforms.textureMatrix; su.uHeight.value = W.heightTex;
+  su.tDiffuse = sea.material.uniforms.tDiffuse; su.textureMatrix = sea.material.uniforms.textureMatrix; su.uHeight.value = WW ? WW.heightTex : W.heightTex;
   sea.material.dispose();
   sea.material = new THREE.ShaderMaterial({ uniforms: su, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: true });
   sea.frustumCulled = false; sea.renderOrder = 1; sea.name = 'sea';
@@ -140,7 +142,7 @@ export function buildWater(W, scale) {
   rg.setAttribute('aSlope', new THREE.Float32BufferAttribute(slope, 1));
   rg.setIndex(idx);
   const ru = waterUniforms({ uRiver: { value: 1 } });
-  ru.tDiffuse = sea.material.uniforms.tDiffuse; ru.textureMatrix = sea.material.uniforms.textureMatrix; ru.uHeight.value = W.heightTex;
+  ru.tDiffuse = sea.material.uniforms.tDiffuse; ru.textureMatrix = sea.material.uniforms.textureMatrix; ru.uHeight.value = WW ? WW.heightTex : W.heightTex;
   const river = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: ru, vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, side: THREE.DoubleSide }));
   river.renderOrder = 2; river.name = 'river'; river.layers.set(1); // not drawn into its own reflection
   return { sea, river, riverUniforms: ru, toSea: TOSEA.value };

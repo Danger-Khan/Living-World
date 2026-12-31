@@ -294,6 +294,26 @@ North of Imaad's engineering university model lies a university area laid out fr
 
 Every man walks to his nearest mosque and sets off early enough for the walk, so he is there when the prayer begins; nobody sets off once it has started. Working men are up in time (never before 6) to walk to work by their start time. A cart seller boxed in by shops still gets round to his cart. A smoke check runs a whole day at real walking speed: the morning walk to work, the sellers at their carts, and the old men at the mosque at sunset.
 
+## The country at 6.25 m to the kilometre
+
+The map is now five times larger: all of Pakistan at 6.25 m to the kilometre, about 10.5 by 9.5 km, with
+each group of places set down in its own province (`js/worldmap.js`, `js/rehome.js`):
+
+- **Punjab:** the city, where Lahore is, by the eastern border, with the airport and the industrial land.
+- **Khyber Pakhtunkhwa:** the village where Jhagra is, with its farms, river, forest and mountains, and the
+  UET and the university area beside it.
+- **Balochistan:** the military base in the desert, near Kharan.
+- **Gwadar:** the beach and the port, on the east bay beside the hammerhead headland.
+- **Sindh:** a second port at Karachi (`js/karachi.js`), with two cranes, a container yard and a shed.
+
+Between them lie the country's own ground (the northern ranges, Siachen's ice, the Indus and the Kabul river,
+the Punjab plain, the Balochistan hills and desert, the Thar), an 18.7 km railway loop through four
+stations (Karachi, Lahore, KPK, Balochistan) with a road beside it (`js/highways.js`), and the islands out
+at sea. The cargo ship runs between Gwadar and Karachi with 3 to 4 hours at each port.
+
+Every place is still built and run where it was designed; each one is moved to its province for drawing.
+Add `?small` to the address for the earlier layout (the land at 1.25 m a km round the places).
+
 ## The land in Pakistan's shape
 
 The land is now shaped like Pakistan (`world.js`, `PAK`): the country's real outline from Natural Earth (`data/real/pakistan_outline.json`, 1:50m, public domain), north up, at 1.25 m to the kilometre. Natural Earth draws the borders each side holds on the ground, so Gilgit-Baltistan and Azad Kashmir are in. It keeps the Siachen glacier as a separate area; at Imaad's ask it is joined on, with no coast along the border the two share, as a tongue of ice from the northern mountains down to the sea, coloured as ice in every season. Everything that was here before stays where it was: the outline is placed where the old land fits it best, so the old square becomes the south and the eastern belt (its south coast lies at Karachi's latitude), and the university area's top comes out near the real Peshawar. Balochistan's dry ranges are added in the west, the Punjab plain east of the university area, and mountains in the north-west and the far north, highest in Gilgit-Baltistan. The old mountains slope down into the added land. Two stretches of the old sea stay sea, in front of the city's sea wall and the port, so the outline there follows the old coast. The factories' strip of new land also sticks out a little past the real border. Beyond the borders is open sea, as before. The added land is one piece of coarser ground (8 m), about 16,000 triangles, with no shadow and no trees. The minimap shows the whole country. Two icebergs moved back out to sea, and the world now wraps round at 4.4 km.

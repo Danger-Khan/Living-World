@@ -318,7 +318,7 @@ export class Creatures {
     // what the camera can see: creatures out of view or far away are not drawn, and those far from
     // the camera think and move four times less often (with four times the time step), so the
     // world carries on everywhere at a quarter of the cost where nobody is looking
-    const cam = app.camera, cp = this._cp = cam.position, fr = this.frustum || (this.frustum = new THREE.Frustum()), sph = this.sph || (this.sph = new THREE.Sphere());
+    const cam = app.camD || app.camera, cp = this._cp = cam.position, fr = this.frustum || (this.frustum = new THREE.Frustum()), sph = this.sph || (this.sph = new THREE.Sphere());
     cam.updateMatrixWorld(); fr.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const fn = this.lodFrame = (this.lodFrame || 0) + 1;
     for (const id in this.species) {

@@ -18,7 +18,10 @@ export function makeCuller() {
       for (let i = 0; i < n; i++) { m4.fromArray(mats, i * 16); v.copy(g.center).applyMatrix4(m4); pos.set([v.x, v.y, v.z], i * 3); rad[i] = g.radius * m4.getMaxScaleOnAxis(); }
       im.frustumCulled = false; // its own copies are culled here instead
       sets.push({ im, n, mats, cols, pos, rad, maxDist, bySize });
+      im.userData.ownRehome = true;
     },
+    rehome(Tof) { for (const S of sets) for (let i = 0; i < S.n; i++) { const T = Tof(S.pos[i * 3], S.pos[i * 3 + 2]), o = i * 16;
+      if (T) { S.pos[i * 3] += T[0]; S.pos[i * 3 + 2] += T[1]; S.mats[o + 12] += T[0]; S.mats[o + 14] += T[1]; } else { S.pos[i * 3] = S.pos[i * 3 + 2] = 1e6; } } },
     update(cam) {
       cam.updateMatrixWorld(); fr.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const c = cam.position; stats.shown = 0; stats.total = 0;

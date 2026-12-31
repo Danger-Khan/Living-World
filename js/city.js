@@ -713,5 +713,5 @@ export function buildCity(W, Q, seed, app, opt = {}) {
     polT += dt;
   }
   places.civic = civicSites; // fire, police and fuel stations, schools: where their staff work
-  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane'), trolleys: anim.filter((a) => a.t === 'trolley') };
+  return { group, footprints, parks, lamps, labels, streetTrees, places, setNight, setMaps, update, G0, flyover, roads, sets, useKit, lod, lots, osm: osmCity, oldShips, containers, underground, crane: anim.find((a) => a.t === 'crane'), trolleys: anim.filter((a) => a.t === 'trolley'), anims: anim };
 }

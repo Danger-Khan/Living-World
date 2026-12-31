@@ -6,7 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { G } from './globals.js';
-import { createWorld, buildTerrain, lampUniform, BASE, AIRPORT } from './world.js';
+import { createWorld, buildTerrain, buildWorldTerrain, lampUniform, BASE, AIRPORT, SIZE } from './world.js';
+import { createWorldMap } from './worldmap.js';
 import { buildAirport } from './airport.js';
 import { buildNewLand } from './newland.js';
 import { buildFoodCarts } from './foodcarts.js';
@@ -38,7 +39,9 @@ import { setupUI } from './ui.js';
 import { setupSaved } from './saved.js';
 import { buildBase } from './base.js';
 import { buildPassengers } from './passengers.js';
-import { buildIslands } from './islands.js';
+import { buildIslands, SETTINGS as ISLAND_SET } from './islands.js';
+import { buildKarachi } from './karachi.js';
+import { buildHighways } from './highways.js';
 import { setupView } from './view.js';
 import { makeCuller } from './cull.js';
 const culler = makeCuller();
@@ -99,13 +102,20 @@ const loadDem = async (n) => {
 };
 const realDem = params.has('procedural') ? {} : Object.fromEntries(await Promise.all(['kalam', 'kumrat', 'cholistan'].map(async (n) => [n, await loadDem(n)])));
 // the land is shaped like Pakistan (world.js PAK): its real outline, from Natural Earth (public domain)
-realDem.pakistan = await fetch('data/real/pakistan_outline.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const pakOutline = await fetch('data/real/pakistan_outline.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// ?big lays the places out over the whole country (js/worldmap.js); otherwise the land at 1.25 m a km
+const BIG = !params.has('small') && !!pakOutline; // ?small: the earlier layout (the land at 1.25 m a km round the places)
+if (!BIG) realDem.pakistan = pakOutline;
 const W = createWorld(seed, realDem);
 app.W = W;
-const terrain = buildTerrain(W, Q.seg);
+if (BIG) buildTerrain(W, Q.seg, true); // the designed world's height lookups
+const WW = BIG ? createWorldMap(W, pakOutline, seed) : null; app.WW = WW;
+app.Wv0 = BIG ? Object.assign(Object.create(W), { h: (x, z) => WW.h(x, z), land: (x, z) => WW.land(x, z), height: (x, z) => WW.height(x, z), riverInfo: (x, z) => WW.riverInfo(x, z) }) : W; // the ground where things are drawn
+const Hh = (x, z) => (BIG ? WW.h(x, z) : W.h(x, z)), Lh = (x, z) => (BIG ? WW.land(x, z) : W.land(x, z)); app.Hh = Hh; // heights where the camera is (world)
+const terrain = BIG ? buildWorldTerrain(W, WW, SIZE / Q.seg) : buildTerrain(W, Q.seg);
 scene.add(terrain);
 const skyMesh = buildSky(); scene.add(skyMesh);
-const water = buildWater(W, Q.refl);
+const water = buildWater(W, Q.refl, WW);
 scene.add(water.sea, water.river);
 for (let i = 0; i < 48; i++) lampUniform.value.push(new THREE.Vector3(0, -100, 0));
 
@@ -147,9 +157,27 @@ const campusBus = buildCampusBus(W); scene.add(campusBus.mesh); app.campusBus = 
 // trees stay off the roads between the city and the village too
 const roadFoot = [...newland.footprints, ...offices.footprints]; for (const R of app.outerRoads || []) for (let k = 0; k < R.length; k += 2) roadFoot.push([R[k][0], R[k][2], 5.5, 5.5]);
 // Imaad's toy-train railway: a wandering loop; its line is known now so nothing is built on it
-const rail = planRailway(W, app.outerRoads || []); app.rail = rail;
-{ const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...rail.foot);
+// in the country layout the line runs right round Pakistan through four stations (world metres): the
+// port station at Karachi, the city station at Lahore, the mountain station in KPK, the desert station in
+// Balochistan, by way of real towns on the way (as lon, lat)
+const RAIL_BIG = BIG ? (() => {
+  const P = (lo, la) => WW.pakXZ(lo, la), K = WW.clusterById || null;
+  const kpk = WW.CLUSTERS.find((c) => c.id === 'kpk').T;
+  const way = [P(67.08, 24.98), P(67.55, 25.15), P(68.37, 25.42), P(68.6, 26.5), P(68.86, 27.65), P(69.6, 28.1), P(70.3, 28.45), P(71.0, 28.95), P(71.6, 29.45), P(71.5, 30.15), P(72.3, 30.5), P(73.1, 30.7), P(73.7, 31.1),
+    [40, 232], [86, 196], [86, 140], [85, 60], [84, -8], [84, -52], [108, -86], [150, -80], [205, -92], [228, -128], [180, -160], [120, -148], [60, -160], [-150, -420], [-380, -720], P(73.05, 33.55), P(72.4, 33.78), [-60 + kpk[0] + 120, -172 + kpk[1] + 60], [-60 + kpk[0], -172 + kpk[1]], [-60 + kpk[0] - 150, -172 + kpk[1] + 260],
+    P(71.2, 33.2), P(70.9, 31.9), P(70.1, 31.55), P(69.45, 31.35), P(68.4, 30.7), P(67.1, 30.15), P(66.4, 29.4), P(65.9, 28.9), P(65.3, 28.5), P(65.6, 28.0), P(66.6, 27.75), P(66.5, 27.0), P(66.3, 26.2), P(66.7, 25.5), P(66.95, 25.1)];
+  const stations = [{ name: 'Port station', x: way[0][0], z: way[0][1] }, { name: 'City station', x: 150, z: -80 }, { name: 'Mountain station', x: -60 + kpk[0], z: -172 + kpk[1] }, { name: 'Desert station', x: P(65.3, 28.5)[0], z: P(65.3, 28.5)[1] }];
+  return { way, stations };
+})() : null;
+const designRail = BIG ? planRailway(W, app.outerRoads || []) : null; // (the design layout's own loop: people, animals, trees and buildings still keep off it there)
+const rail = BIG ? planRailway(app.Wv0, app.outerRoads || [], { ...RAIL_BIG, roadOk: (q) => WW.clusterOfDesign(q[0], q[2])?.id === 'punjab', pointOk: (p) => { const c = WW.CLUSTERS[0].w; return p.x > c[0] - 20 && p.x < c[1] + 20 && p.z > c[2] - 20 && p.z < c[3] + 20; } }) : planRailway(W, app.outerRoads || []); app.rail = rail;
+{ const ramps = raiseRoadsAtCrossings(rail, app.outerRoads || [], app.outerRoadMeshes || [], W); if (ramps) scene.add(ramps); } roadFoot.push(...(BIG ? designRail.foot : rail.foot));
 // the military base in the desert, mostly underground (Imaad's base, turret and tank)
+if (BIG) { // the islands out in the country's seas (world metres): the city and palm islands off the coast between Gwadar and Karachi, the mountain island far out to the west, the icebergs north of the Karakoram
+  const K = ISLAND_SET; K.PALM[0][0] = -6000; K.PALM[0][1] = 4870; K.PALM[1][0] = -4900; K.PALM[1][1] = 4980; K.PALM[2][0] = -4600; K.PALM[2][1] = 5450;
+  K.CITY[0] = -5600; K.CITY[1] = 5230; K.MOUNTAIN[0] = -8750; K.MOUNTAIN[1] = 4650;
+  [[-700, -4000], [-200, -4150], [300, -3990], [800, -4100], [1300, -3870]].forEach(([x, z], i) => { K.ICEBERGS[i][0] = x; K.ICEBERGS[i][1] = z; });
+}
 const islands = buildIslands(); scene.add(islands.group); app.islands = islands; // Imaad's islands far out at sea
 islands.ready.then(() => { if (app.view) app.view.ceiling = Math.max(app.view.ceiling, islands.peak() + 70); }); // the drone can rise over the mountain island's peaks
 const base = buildBase(W); scene.add(base.group); app.base = base; roadFoot.push([BASE.x, BASE.z, 2.6 * 15, 2.2 * 15]);
@@ -169,10 +197,11 @@ propLoad.done.then((g) => {
   const geos = g.userData.geos || {}, mat = g.userData.mat;
   if (!mat) return;
   // the railway and the train, ships, boats, dolphins and helicopters, and Imaad's trees
-  app.railway = buildRailway(rail, W, geos, mat); scene.add(app.railway.group);
+  app.railway = buildRailway(rail, BIG ? app.Wv0 : W, geos, mat); scene.add(app.railway.group);
   app.crossings = buildCrossings(rail, app.railway); scene.add(app.crossings.group);
   app.passengers = buildPassengers(rail, app.railway); scene.add(app.passengers.group); // people waiting on the platforms
   app.fleet = buildFleet(W, geos, mat, { city, beach, props, seed, rail, hospitalPad: newland.hospitalPad }); scene.add(app.fleet.group);
+  if (BIG) { app.karachi = buildKarachi(WW, app.fleet, WW.CLUSTERS.find((c) => c.id === 'gwadar').T); scene.add(app.karachi.group); app.highways = buildHighways(WW, rail); scene.add(app.highways.group); } // the port at Karachi and the cargo run Gwadar - Karachi
   if (geos.cargo_ship) for (const m of city.oldShips || []) m.visible = false;
   app.scadTrees = vegetation.useScad(geos);
 });
@@ -200,7 +229,11 @@ const signs = buildSigns(W, [...city.labels, ...village.labels, ...beach.labels,
 scene.add(signs.group); app.signs = signs;
 // collisions: buildings, walls, trees, posts and props block walkers, birds and the camera
 const tCol = performance.now();
-const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail, farms, base });
+// (in the country layout the line runs in world metres, and people and animals walk in their design layout:
+// only the stretch inside Punjab, where the two are the same, fences them off)
+const railForWalkers = !BIG ? rail : (() => { const inP = (p) => WW.clusterOfDesign(p.x, p.z)?.id === 'punjab', far = { x: 1e5, z: 1e5 };
+  return { ...rail, pts: rail.pts.map((p) => (inP(p) ? p : far)), stations: rail.stations.filter((st) => inP(st)) }; })();
+const collision = buildCollision({ city, village, beach, seafront, signs, vegetation, props, rail: BIG ? designRail : rail, farms, base });
 creatures.setCollision(collision, new Crowd());
 app.collision = collision; const camLast = camera.position.clone();
 { const n0 = base.colliders.length; base.ready.then(() => { for (const c of base.colliders.slice(n0)) collision.addBox(c[0], c[1], c[2], c[3], c[4]); }); } // the base's models block walkers once they load
@@ -434,6 +467,7 @@ function captureMap() {
   const R = minimap.range, cam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 3000); const [mcx, mcz] = minimap.centre || [0, 0]; cam.position.set(mcx, 1500, mcz); cam.up.set(0, 0, -1); cam.lookAt(mcx, 0, mcz); cam.layers.enableAll();
   const size = Math.min(512, renderer.domElement.width, renderer.domElement.height), pr = renderer.getPixelRatio();
   renderer.setRenderTarget(null); renderer.setViewport(0, 0, size / pr, size / pr); renderer.setScissorTest(false);
+  if (terrain.userData.tiles) { terrain.userData.tiles.forEach((t) => { t.visible = true; }); terrain.userData.clusters.forEach((t) => { t.visible = true; }); }
   renderer.render(scene, cam);
   minimap.setPicture(renderer.domElement, 0, renderer.domElement.height - size, size, size);
   renderer.setViewport(0, 0, renderer.domElement.width / pr, renderer.domElement.height / pr);
@@ -450,9 +484,10 @@ function frame() {
   movement(dt);
   // the world wraps around: fly far past one edge and you come back in from the other side
   const WRAP = 4400; // well past Pakistan's coasts all round
+  const WB = BIG ? { x: [WW.PAK.x0 - 1500, WW.PAK.x1 + 1500], z: [WW.PAK.z0 - 1500, WW.PAK.z1 + 1500] } : { x: [-WRAP / 2, WRAP / 2], z: [-WRAP / 2, WRAP / 2] };
   for (const ax of ['x', 'z']) {
-    const p = camera.position[ax];
-    if (p > WRAP / 2 || p < -WRAP / 2) { const d = p > 0 ? -WRAP : WRAP; camera.position[ax] += d; controls.target[ax] += d; }
+    const p = camera.position[ax], [lo, hi] = WB[ax], span = hi - lo;
+    if (p > hi || p < lo) { const d = p > hi ? -span : span; camera.position[ax] += d; controls.target[ax] += d; }
   }
   // the sea follows the camera, so it never ends
   water.sea.position.set(Math.round(camera.position.x / 50) * 50, 0, Math.round(camera.position.z / 50) * 50);
@@ -460,9 +495,9 @@ function frame() {
   if (app.view.mode === 'follow') controls.update(dt);
   // the outside follow view can't pass through buildings, walls or the ground (the drone keeps itself out)
   if (app.view.mode === 'follow') {
-    const P = camera.position, g = W.h(P.x, P.z);
+    const P = camera.position, g = Hh(P.x, P.z);
     if (P.y < g + 1.2) P.y = g + 1.2;
-    const inside = (x, z, y) => { const t = collision.at(x, z); return t && y < W.h(x, z) + t + 0.8; };
+    const inside = (x, z, y) => { const t = app.colAt ? app.colAt(x, z) : collision.at(x, z); return t && y < Hh(x, z) + t + 0.8; };
     if (inside(P.x, P.z, P.y)) {
       const L = camLast; let nx = L.x, nz = L.z;
       if (!inside(P.x, L.z, P.y)) nx = P.x; else if (!inside(L.x, P.z, P.y)) nz = P.z;
@@ -470,15 +505,17 @@ function frame() {
     }
     camLast.copy(P);
   }
+  if (BIG) { camD.copy(camera, false); const m = WW.camDesign(camera.position.x, camera.position.z); camT = m.c.T; camD.position.x = m.x; camD.position.z = m.z; camD.updateMatrixWorld(); }
   vegetation.update(camera, G.uTime.value); // near and far versions of the model trees
   culler.update(camera); app.culled = culler.stats;
-  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.newland?.update(dt, app.hour ?? 12, app.G.uNight.value, camera.position); app.foodCarts?.update(app.hour ?? 12, camera.position); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
-  water.sea.visible = water.river.visible = !app.camUnder; if (grass) grass.update(camera);
+  city.update(dt, app); city.lod(camera); city.underground?.update(camera.position); app.base?.update(app.G.uTime.value, BIG ? camD.position : camera.position); app.islands?.update(app.G.uTime.value, app.G.uNight.value); app.newland?.update(dt, app.hour ?? 12, app.G.uNight.value, camera.position); app.foodCarts?.update(app.hour ?? 12, camera.position); app.airport?.update(dt, app.G.uTime.value, app.G.uNight.value);
+  water.sea.visible = water.river.visible = !app.camUnder; if (grass) { grass.update(BIG ? camD : camera); if (BIG) grass.group.position.set(camT[0], 0, camT[1]); }
   traffic.update(dt, app);
-  if (app.railway) app.railway.update(dt, app.state.simUtc / 1000);
+  if (app.railway) { app.railway.update(dt, app.state.simUtc / 1000); if (app.railway.near) app.railway.near(camera); } if (app.highways) app.highways.near(camera);
   if (app.passengers) app.passengers.update(dt * (app.state.timeMode === "play" ? app.state.speed : 1), app.hour ?? 12, camera.position); // in world time
   if (app.crossings) app.crossings.update(dt, G.uTime.value);
   if (app.fleet) app.fleet.update(dt, app.G.uTime.value, app.hour ?? 12, app.G.uNight.value, app.state.simUtc ?? Date.now()); // the cargo ship's loop runs by the world clock
+  if (app.karachi) app.karachi.update(app.state.simUtc ?? Date.now(), G.uTime.value);
   campusBus.update(app.hour ?? 12, new Date((app.state.simUtc ?? Date.now()) + 5 * 3600000).getUTCDay() === 5);
   P.env += (performance.now() - t0); t0 = performance.now();
   if (app.state.creatures) creatures.update(dt, app);
@@ -489,9 +526,13 @@ function frame() {
   frameN++;
   renderer.shadowMap.needsUpdate = frameN % SHADOW_EVERY.v === 0;
   // low down and well inland the sea is hidden behind the land, so its mirror image is not redrawn there (the last one stays)
-  water.sea.userData.skip = mirrorOff || (frameN % Q.reflEvery) !== 0 || (camera.position.y < W.h(camera.position.x, camera.position.z) + 25 && W.land(camera.position.x, camera.position.z) > 70);
+  water.sea.userData.skip = mirrorOff || (frameN % Q.reflEvery) !== 0 || (camera.position.y < Hh(camera.position.x, camera.position.z) + 25 && Lh(camera.position.x, camera.position.z) > 70);
+  skyMesh.position.set(camera.position.x, 0, camera.position.z); // the sky dome goes with the camera (the country is far wider than it)
+  if (terrain.userData.update) terrain.userData.update(camera);
+  if (app.dyn) app.dyn.shift();
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
+  if (app.dyn) app.dyn.unshift();
   app.calls = renderer.info.render.calls; app.tris = renderer.info.render.triangles;
   P.render += (performance.now() - t0); t0 = performance.now();
   fu.uProjInv.value.copy(camera.projectionMatrixInverse); fu.uViewInv.value.copy(camera.matrixWorld); fu.uCam.value.copy(camera.position);
@@ -508,7 +549,25 @@ function frame() {
   requestAnimationFrame(frame);
 }
 setupUI(app); setupSaved(app); // the saved-data banner, and the settings kept from last time if accepted
-const minimap = buildMinimap(W, app, { city, village }); app.minimap = minimap; // (for tests and pictures)
+app.Wv = BIG ? Object.assign(Object.create(W), { h: WW.h, land: WW.land, height: WW.height }) : W; // the ground where things are drawn
+const minimap = buildMinimap(app.Wv, app, { city, village }); app.minimap = minimap; // (for tests and pictures)
+// the country layout (?big): every place set down where its cluster is (js/rehome.js)
+const camD = camera.clone(); app.camD = BIG ? camD : null; let camT = [0, 0];
+if (BIG) {
+  const RH = await import('./rehome.js'); app.RH = RH;
+  vegetation.rehome(RH.Tof); culler.rehome(RH.Tof);
+  const dyn = RH.makeDyn(); app.dyn = dyn;
+  const moving = [creatures.group, traffic.group, campusBus.mesh, app.fleet?.group, ...(city.anims || []).filter((a) => (a.t === 'ferry' || a.t === 'trolley') && a.m).map((a) => a.m)].filter(Boolean);
+  for (const o of moving) { if (o.isInstancedMesh || o.isMesh || o.parent !== scene) dyn.add(o); else dyn.addTree(o); }
+  const dynSet = new Set(moving);
+  RH.placeGroup(base.group, WW.CLUSTERS.find((c) => c.id === 'bal').T);
+  const skip = (o) => o === terrain || o === skyMesh || o === water.sea || o === rain.mesh || o === islands.group || o === base.group || o === app.railway?.group || o === app.crossings?.group || o === app.karachi?.group || o === app.highways?.group || o === app.passengers?.group || (grass && o === grass.group) || dynSet.has(o) || o.userData.ownRehome || o.isCamera || o === sun || o === sun.target || o === hemi;
+  app.rehomeNow = () => RH.rehomeStatic(scene, skip);
+  app.rehomeStats = app.rehomeNow();
+  // models that load later are set down when they arrive
+  let n = 0; const again = setInterval(() => { app.rehomeNow(); if (++n > 40) clearInterval(again); }, 1500);
+}
+app.colAt = BIG ? (x, z) => { const m = WW.designAt(x, z); return m ? collision.at(m.x, m.z) : null; } : null; // buildings and walls where they are drawn
 const movement = setupView(app); // drone, follow and through-their-eyes views
 if (params.has('clean')) document.body.classList.add('clean');
 document.body.classList.add('ready');

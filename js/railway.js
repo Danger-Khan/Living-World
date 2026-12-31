@@ -24,8 +24,9 @@ export const STATIONS = [
   { name: 'Desert station', x: -284, z: 135 }, { name: 'Port station', x: 86, z: 192 },
 ];
 
-export function planRailway(W, roads = []) {
-  const curve = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+export function planRailway(W, roads = [], opt = {}) {
+  const way = opt.way || WAY, stationList = opt.stations || STATIONS;
+  const curve = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
   const total = curve.getLength(), n = Math.ceil(total);
   const pts = curve.getSpacedPoints(n);                    // one point a metre
   const g = pts.map((p) => W.h(p.x, p.z));
@@ -33,17 +34,18 @@ export function planRailway(W, roads = []) {
   // the bed sits above the ground across its whole width (not only at the centre line), so on a
   // hillside the ground never rises over the rails on the uphill side
   const gw = pts.map((p, i) => { const q = pts[(i + 1) % n], o = pts[(i - 1 + n) % n], dx = q.x - o.x, dz = q.z - o.z, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
-    let m = g[i]; for (const off of [-4.2, -2.8, 2.8, 4.2]) m = Math.max(m, W.h(p.x + nx * off, p.z + nz * off)); return m; });
+    let m = g[i]; for (const off of [-4.2, -3.4, -2.8, 2.8, 3.4, 4.2]) m = Math.max(m, W.h(p.x + nx * off, p.z + nz * off)); return m; });
   const need = pts.map((p, i) => { const ri = W.riverInfo(p.x, p.z); const wet = ri.d < ri.width * 0.5 + 7; return wet ? Math.max(gw[i], ri.level + 3.2) : gw[i] + 0.15; });
   let y = need.slice();
   const smooth = (a, R) => a.map((_, i) => { let s = 0; for (let k = -R; k <= R; k++) s += a[(i + k + n) % n]; return s / (2 * R + 1); });
   for (let it = 0; it < 4; it++) { y = smooth(y, 18); y = y.map((v, i) => Math.max(v, need[i])); }
   y = smooth(y, 4);
+  if (opt.way) y = y.map((v, i) => Math.max(v, need[i])); // (the country's hills are rougher: the last smoothing must not dip the bed into them)
   // level crossings: where a road crosses the line
   const crossings = [];
   for (const road of roads) {
     let best = null;
-    for (let i = 0; i < n; i++) { const p = pts[i]; for (let k = 0; k < road.length; k++) { const q = road[k], d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d < 3 && (!best || d < best.d)) best = { i, d, y: q[1], x: q[0], z: q[2], k, road }; } }
+    for (let i = 0; i < n; i++) { const p = pts[i]; if (opt.pointOk && !opt.pointOk(p)) continue; for (let k = 0; k < road.length; k++) { const q = road[k]; if (opt.roadOk && !opt.roadOk(q)) continue; const d = Math.hypot(q[0] - p.x, q[2] - p.z); if (d < 3 && (!best || d < best.d)) best = { i, d, y: q[1], x: q[0], z: q[2], k, road }; } }
     if (best) crossings.push(best);
   }
   // (the road is raised to the rail tops at each crossing: see raiseRoadsAtCrossings below)
@@ -56,7 +58,7 @@ export function planRailway(W, roads = []) {
   // footprints so trees, props and buildings keep off the line (a box every 6 m)
   const foot = []; for (let i = 0; i < n; i += 6) foot.push([pts[i].x, pts[i].z, 6, 6]);
   const near = (x, z) => { let b = 0, bd = 1e9; for (let i = 0; i < n; i++) { const d = Math.hypot(pts[i].x - x, pts[i].z - z); if (d < bd) { bd = d; b = i; } } return b; };
-  const stations = STATIONS.map((st) => {
+  const stations = stationList.map((st) => {
     const i = near(st.x, st.z), p = pts[i], a = pts[(i - 15 + n) % n], b = pts[(i + 15) % n];
     const turn = (b.x - p.x) * (p.z - a.z) - (b.z - p.z) * (p.x - a.x), side = turn > 0 ? 1 : -1, l = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
     // the station's name board stands at the back of the platform, 14 m along from the shelter,
@@ -65,13 +67,13 @@ export function planRailway(W, roads = []) {
     return { ...st, i, side, s: i / n * total, x: p.x, z: p.z, signX: sp.x + sdz * 8.4 * side, signZ: sp.z - sdx * 8.4 * side, signY: y[(i + 14) % n] + 1.1, signYaw: Math.atan2(-sdz * side, sdx * side) };
   });
   for (const st of stations) for (let k = -20; k <= 20; k += 5) { const p = pts[(st.i + k + n) % n]; foot.push([p.x, p.z, 11, 11]); }
-  return { curve, total, n, pts, y, g, bridge, at, foot, stations, crossings: crossings.map((c) => ({ i: c.i, s: c.i / n * total, x: c.x, z: c.z, y: c.y, k: c.k, road: c.road })) };
+  return { curve, total, n, pts, y, g, bridge, at, foot, stations, big: !!opt.way, crossings: crossings.map((c) => ({ i: c.i, s: c.i / n * total, x: c.x, z: c.z, y: c.y, k: c.k, road: c.road })) };
 }
 
 // track, embankment, bridges, the station platform and the train itself
 export function buildRailway(R, W, geos, mat) {
   const group = new THREE.Group(); group.name = 'railway';
-  const { pts, y, n, total } = R;
+  const { pts, y, n, total } = R; const chunks = [];
   const dir = (i) => { const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n]; const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
   const at = (s) => { s = ((s % total) + total) % total; const f = s / total * n, i = Math.floor(f) % n, u = f - Math.floor(f), j = (i + 1) % n; const d0 = dir(i), d1 = dir(j);
     return { x: pts[i].x + (pts[j].x - pts[i].x) * u, z: pts[i].z + (pts[j].z - pts[i].z) * u, y: y[i] + (y[j] - y[i]) * u, dx: d0[0] + (d1[0] - d0[0]) * u, dz: d0[1] + (d1[1] - d0[1]) * u }; };
@@ -100,7 +102,7 @@ export function buildRailway(R, W, geos, mat) {
     }
     // two continuous rails round the whole loop, centred on the sleepers (2.8 m either side, 0.4 m
     // wide, top 1.0 m above the track bed), sampled every 1.5 m so they follow the curve
-    const rp = [], rn = [], rc = [], ri = [], step = total / Math.round(total / 1.5), metal = new THREE.Color(0x9aa0a8);
+    const rp = [], rn = [], rc = [], ri = [], step = total / Math.round(total / (R.big ? 4 : 1.5)), metal = new THREE.Color(0x9aa0a8);
     const prof = [[-0.2, 0.4], [-0.2, 1.0], [0.2, 1.0], [0.2, 0.4]], nrm = [[-1, 0], [0, 1], [0, 1], [1, 0]];
     for (const side of [-1, 1]) {
       const base = rp.length / 3, m = Math.round(total / step);
@@ -112,7 +114,9 @@ export function buildRailway(R, W, geos, mat) {
     }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri);
     const rails = new THREE.Mesh(rg, mat); rails.receiveShadow = true; group.add(rails);
-    const track = new THREE.Mesh(mergeGeometries(list), mat); track.receiveShadow = true; track.castShadow = true; group.add(track);
+    if (!R.big) { const track = new THREE.Mesh(mergeGeometries(list), mat); track.receiveShadow = true; track.castShadow = true; group.add(track); }
+    else { // the country's long loop: the sleepers in stretches of about 300 m, drawn only within 700 m of the camera
+      const per = Math.max(1, Math.round(300 / Ls)); for (let c = 0; c < list.length; c += per) { const m = new THREE.Mesh(mergeGeometries(list.slice(c, c + per)), mat); m.receiveShadow = true; m.geometry.computeBoundingSphere(); m.name = 'track-chunk'; group.add(m); chunks.push(m); } }
   }
   // ---- ballast embankment (or a bridge deck with piers over the river) ----
   const pos = [], col = [], idx = [];
@@ -221,7 +225,9 @@ export function buildRailway(R, W, geos, mat) {
   }
   // when the train next leaves each station, for the boards on the platforms
   function departsAt(k, simSec) { let t0 = Math.floor(simSec / lap) * lap; for (let c = 0; c < 2; c++, t0 += lap) { let t = t0; for (const L of legs) { t += STOP; if (L.from === k && t > simSec) return t; t += L.run; } } return simSec; }
-  return { group, update, cars, curve: R, state, departsAt, lapSeconds: lap, movingSeconds: moving, headS: () => s };
+  // stretches of the long loop are drawn only near the camera
+  const near = (cam) => { const p = cam.position, r2 = (700 + Math.max(0, p.y)) ** 2; for (const m of chunks) { const c = m.geometry.boundingSphere.center; m.visible = (c.x - p.x) ** 2 + (c.z - p.z) ** 2 < r2; } };
+  return { group, update, near, cars, curve: R, state, departsAt, lapSeconds: lap, movingSeconds: moving, headS: () => s };
 }
 
 function paint(g, hex) {

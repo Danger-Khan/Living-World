@@ -360,5 +360,13 @@ export function buildVegetation(W, Q, seed, ctx = {}) {
     }
     GEN.forEach((G, i) => { G.count = nG[i]; G.visible = nG[i] > 0; G.instanceMatrix.needsUpdate = true; if (G.instanceColor) G.instanceColor.needsUpdate = true; });
   }
-  return { group, count: total, kinds, useScad, update, lodStats: stats };
+  // the country layout (js/rehome.js): every tree's place moves with its cluster; trees in no cluster go far off
+  function rehome(Tof) {
+    for (const L of [...lodSets, ...genSets]) for (let i = 0; i < L.xz.length; i++) { const T = Tof(L.xz[i][0], L.xz[i][1]), o = i * 16;
+      if (T) { L.xz[i][0] += T[0]; L.xz[i][1] += T[1]; L.mats[o + 12] += T[0]; L.mats[o + 14] += T[1]; } else { L.xz[i][0] = L.xz[i][1] = 1e6; L.mats[o + 12] = L.mats[o + 14] = 1e6; } }
+    lodT = -1;
+  }
+  for (const L of lodSets) { L.im.userData.ownRehome = true; L.imFar.userData.ownRehome = true; }
+  for (const S of genSets) S.im.userData.ownRehome = true; for (const G of GEN) G.userData.ownRehome = true;
+  return { group, count: total, kinds, useScad, update, rehome, lodStats: stats };
 }

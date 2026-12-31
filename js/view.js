@@ -24,10 +24,10 @@ const SPEEDS = [4, 9, 18, 36, 72];           // drone speed levels, m/s (Shift: 
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 export function setupView(app) {
-  const cam = app.camera, controls = app.controls, W = app.W, canvas = app.renderer.domElement;
+  const cam = app.camera, controls = app.controls, W = app.Wv || app.W, canvas = app.renderer.domElement;
   const up = new THREE.Vector3(0, 1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   // the drone's ceiling: a little above the highest ground in the world
-  let top = 0; for (let x = -1300; x <= 1300; x += 25) for (let z = -1500; z <= 1300; z += 25) top = Math.max(top, W.h(x, z)); // all of Pakistan
+  let top = 0; { const B = app.WW ? [app.WW.PAK.x0, app.WW.PAK.x1, app.WW.PAK.z0, app.WW.PAK.z1, 40] : [-1300, 1300, -1500, 1300, 25]; for (let x = B[0]; x <= B[1]; x += B[4]) for (let z = B[2]; z <= B[3]; z += B[4]) top = Math.max(top, W.h(x, z)); } // all of Pakistan
   const S = { mode: 'drone', level: 2, vel: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, turnV: 0, ceiling: top + 70,
     subject: null, list: null, idx: 0, kind: null, look: { yaw: 0, pitch: 0 }, eye: new THREE.Vector3(), eyeYaw: 0, fly: null, lastT: new THREE.Vector3(), push: 0 };
   app.view = S;
@@ -102,7 +102,10 @@ export function setupView(app) {
       last = p.slice(); return [p[0], p[1], p[2], yaw, 0];
     } };
   };
-  S.subjects = (kind) => {
+  // in the country layout (js/rehome.js) things move in their design layout: their poses are moved to where they are drawn
+  const inWorld = (list) => { if (!app.RH) return list; for (const e of list) { const p0 = e.pose; e.pose = () => { const p = p0(); if (!p) return p; const T = app.RH.Tof(p[0], p[2]); return T ? [p[0] + T[0], p[1], p[2] + T[1], p[3], p[4]] : p; }; } return list; };
+  S.subjects = (kind) => inWorld(subjects0(kind));
+  const subjects0 = (kind) => {
     const cr = app.creatures?.species?.[kind];
     if (cr) return cr.agents.map((a) => fromAgent(kind, a));
     if (['car', 'taxi', 'rickshaw', 'bus', 'truck'].includes(kind)) return (app.traffic?.cars || []).filter((c) => c.type === kind).map((c) => ({ ...moving(kind, () => c.pos.lengthSq() ? [c.pos.x, c.pos.y, c.pos.z, c.yaw] : null), gone: () => !c.pos.lengthSq() }));
@@ -184,7 +187,7 @@ export function setupView(app) {
         app.camUnder = under && P.y < W.h(P.x, P.z) - 0.3; // below ground: the sea's surface runs under the land and must not show
         if (P.y > S.ceiling) { S.vel.y -= (P.y - S.ceiling) * 3 * dt; if (P.y > S.ceiling + 25) P.y = S.ceiling + 25; }
         // buildings, walls and trees: slide along what it hits
-        const C = app.collision, inside = (x, z) => { const t = C?.at(x, z); return t && P.y < W.h(x, z) + t + 0.8; };
+        const C = app.collision, inside = (x, z) => { const t = app.colAt ? app.colAt(x, z) : C?.at(x, z); return t && P.y < W.h(x, z) + t + 0.8; };
         if (!under && C && inside(P.x, P.z)) { if (!inside(P.x, prev.z)) P.z = prev.z; else if (!inside(prev.x, P.z)) P.x = prev.x; else { P.x = prev.x; P.z = prev.z; } S.vel.multiplyScalar(0.3); }
         // bank gently into sideways motion and turns
         const side = (S.vel.x * rx + S.vel.z * rz) / Math.max(4, sp);

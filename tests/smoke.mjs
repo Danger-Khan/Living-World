@@ -76,7 +76,7 @@ if (ready) {
     const rg = new Map(); for (const p of a.rail.pts) { const k = Math.floor(p.x / 8) + ',' + Math.floor(p.z / 8); if (!rg.has(k)) rg.set(k, []); rg.get(k).push(p); }
     const nearRail = (x, z) => { let b = 1e9; const gx = Math.floor(x / 8), gz = Math.floor(z / 8); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of rg.get((gx + i) + ',' + (gz + j)) || []) b = Math.min(b, Math.hypot(p.x - x, p.z - z)); return b; };
     let onLine = 0; const onList = [];
-    for (const [id, S] of Object.entries(a.creatures.species)) { if (S.def.rig === 'bird') continue; for (const ag of S.agents) if (!ag.hidden && nearRail(ag.x, ag.z) < 3.4) { onLine++; onList.push(id); } }
+    for (const [id, S] of Object.entries(a.creatures.species)) { if (S.def.rig === 'bird') continue; for (const ag of S.agents) { if (ag.hidden) continue; const T = a.RH ? a.RH.Tof(ag.x, ag.z) : [0, 0]; if (!T) continue; if (nearRail(ag.x + T[0], ag.z + T[1]) < 3.4) { onLine++; onList.push(id); } } } // (where each is drawn: in the country layout, its place in its province)
     // the train on its timetable: standing at a station at the start of a lap, running half way into a leg
     const RW = a.railway, lap = RW.lapSeconds, base = Math.floor(Date.now() / 1000 / lap) * lap;
     RW.update(0, base + 10); const atStop = { moving: RW.state.moving, departsIn: RW.state.departsIn, x: RW.cars[0].matrix.elements[12] };
@@ -90,7 +90,7 @@ if (ready) {
     for (let i = 0; i < R2.n; i += 4) {
       if (R2.crossings.some((c) => Math.min(Math.abs(i - c.i), R2.n - Math.abs(i - c.i)) < 6) || R2.bridge[i]) continue; // only the road's own width is covered at a crossing
       const p = R2.pts[i], q = R2.pts[(i + 1) % R2.n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
-      for (const o of [-3.4, -2.8, 0, 2.8, 3.4]) { samples++; if (a.W.h(p.x + dz / l * o, p.z - dx / l * o) > R2.y[i] + 0.3) buried++; } // rails and the sleepers' tops (0.4 m) above the ground
+      for (const o of [-3.4, -2.8, 0, 2.8, 3.4]) { samples++; if ((a.Wv || a.W).h(p.x + dz / l * o, p.z - dx / l * o) > R2.y[i] + 0.3) buried++; } // rails and the sleepers' tops (0.4 m) above the ground
     }
     const xing = { n: (a.crossings && a.crossings.list.length) || 0, arms: a.crossings ? a.crossings.list.reduce((t, c) => t + c.arms.length, 0) : 0 };
     // every station: its platform, shelter and board keep 15 m from any road, street or village lane,
@@ -270,7 +270,7 @@ if (ready) {
       key('Space', true); V.setLevel(4); for (let k = 0; k < 15; k++) { V.vel.y = 300; await frames(2); } key('Space', false); V.setLevel(2);
       out.ceiling = { y: cam.position.y, max: V.ceiling + 25 };
       // what is drawn at a village lane: creatures and props only in view, far trees left out
-      const lp = app.village.lanePts[Math.floor(app.village.lanePts.length / 3)], y = W.h(lp[0], lp[1]);
+      const lp0 = app.village.lanePts[Math.floor(app.village.lanePts.length / 3)], lT = app.RH ? app.RH.Tof(lp0[0], lp0[1]) || [0, 0] : [0, 0], lp = [lp0[0] + lT[0], lp0[1] + lT[1]], y = (app.Wv || W).h(lp[0], lp[1]); // (where the lane is drawn, in the country layout)
       V.set([lp[0], y + 1.7, lp[1]], [lp[0] - 30, y + 1.5, lp[1] - 20]); await wait(1500); await frames(6);
       let creatures = 0; for (const id in app.creatures.species) creatures += app.creatures.species[id].agents.length;
       out.lane = { calls: app.calls, tris: app.tris, crDrawn: Object.values(app.creatures.species).reduce((n, S) => n + (S.slots?.length || 0), 0), creatures, props: app.culled, treesHidden: app.vegetation?.lodStats?.hidden };
@@ -452,7 +452,7 @@ if (ready) {
   { // Imaad's islands far out at sea
     const il = await page.evaluate(async () => { const I = window.__app.islands; if (!I) return null; await Promise.race([I.ready, new Promise((r) => setTimeout(r, 30000))]);
       const W = window.__app.W; const pl = I.placed.filter((p) => p.kind === 'palm' || p.kind === 'city'); return { n: pl.length, wet: pl.every((p) => W.h(p.x, p.z) < -2), far: pl.every((p) => Math.hypot(p.x, p.z) > 450),
-        mountain: I.placed.filter((p) => p.kind === 'mountain').length, bergs: I.placed.filter((p) => p.kind === 'iceberg').length, peak: I.peak(), over: I.heightAt(-1020, -60 - 60) }; });
+        mountain: I.placed.filter((p) => p.kind === 'mountain').length, bergs: I.placed.filter((p) => p.kind === 'iceberg').length, peak: I.peak(), over: (() => { const m = I.placed.find((p) => p.kind === 'mountain'); return m ? I.heightAt(m.x, m.z - 60) : -1; })() }; });
     check('islands: three palm islets and the city island stand far out in the sea', !!il && il.n === 4 && il.wet && il.far, il ? JSON.stringify(il) : 'none');
     check('far sea: Imaad\'s mountain island far out west and 3 to 5 icebergs in the north, with heights the drone keeps above', !!il && il.mountain === 1 && il.bergs >= 3 && il.bergs <= 5 && il.peak > 150 && il.over > 5, il ? `peak ${il.peak.toFixed(0)} m, ${il.bergs} icebergs, ground under a point on the island ${il.over.toFixed(0)} m` : '');
   }
@@ -505,7 +505,7 @@ if (ready) {
     const ps = await page.evaluate(() => {
       const app = window.__app, Pg = app.passengers; if (!Pg) return null;
       const st = app.railway.state, keep = { ...st }, S0 = Pg.stations[0];
-      Object.assign(st, { moving: true, station: -1 }); for (let i = 0; i < 40; i++) Pg.update(10, 12);
+      Object.assign(st, { moving: true, station: -1 }); for (let i = 0; i < 90; i++) Pg.update(10, 12); // (15 minutes between trains: the platform fills up)
       const before = S0.waiting, shownBefore = Pg.group.userData.shown;
       Object.assign(st, { moving: false, station: 0 }); for (let i = 0; i < 12; i++) Pg.update(2, 12);
       const during = S0.waiting, off = S0.alight.length;
@@ -535,6 +535,16 @@ if (ready) {
   }
   { // the land is shaped like Pakistan: points well inside its outline are land, points well outside are sea
     const pk = await page.evaluate(async () => {
+      const WW = window.__app.WW;
+      if (WW) { // the country layout (js/worldmap.js): the land is the outline at 6.25 m a km, with the places set down in it
+        let n = 0, ok = 0; const bad = [], P = WW.PAK;
+        for (let i = 0; i < 2500; i++) { const x = P.x0 + Math.random() * (P.x1 - P.x0), z = P.z0 + Math.random() * (P.z1 - P.z0), L = WW.coastSD(x, z);
+          if (Math.abs(L) < 40 || WW.designAt(x, z) || (WW.iceAt && WW.iceAt(x, z) > 0)) continue; const g = WW.CLUSTERS.find((c) => c.id === 'gwadar').T; if (Math.hypot(x - g[0] - 105, z - g[1] - 400) < 360) continue; // the coast, the places, Siachen's ice and Gwadar's headland
+          n++; const land = WW.h(x, z) > 0.2; if (land === L > 0) ok++; else if (bad.length < 3) bad.push([Math.round(x), Math.round(z)]); }
+        const [lon, lat] = WW.pakLonLat(...WW.toWorld(WW.CLUSTERS.find((c) => c.id === 'kpk'), 445, -1033)); // the top of the university area, in KPK
+        const T = window.__app.scene.getObjectByName('terrain'); let tris = 0; for (const t of T.userData.tiles) { const far = t.levels[t.levels.length - 1].object; tris += far.geometry.index.count / 3; }
+        return { n, ok, bad, top: [lon.toFixed(1), lat.toFixed(1)], tris };
+      }
       const W = window.__app.W, Wm = await import(new URL('js/world.js', location.href).href); if (!W.hasPak) return null;
       let n = 0, ok = 0; const bad = [];
       for (let i = 0; i < 1500; i++) {

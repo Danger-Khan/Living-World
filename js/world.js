@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CLUSTERS, PAK as PAK6, regionSD, designAt } from './worldmap.js';
 import { makeNoise, smoothstep, clamp, lerp } from './noise.js';
 import { G } from './globals.js';
 import { NOISE } from './glsl.js';
@@ -222,7 +223,7 @@ export function createWorld(seed, real = {}) {
     // mountains slope down into the plains and plateaus round it instead of ending in a wall; and next to the
     // university area the ground stays low for a while: foothills, not a cliff over its fields)
     const o = smoothstep(380, 560, Math.max(Math.abs(x), Math.abs(z))) * (1 - newland) * (1 - edu);
-    if (o > 0) {
+    if (o > 0 && pakSD) {
       const [lon, lat] = pakLonLat(wx, wz);
       plain = smoothstep(71.2, 71.9, lon) * smoothstep(34.1, 33.4, lat);
       balo = smoothstep(68.9, 68.2, lon) * smoothstep(31.9, 31.2, lat) * (1 - plain);
@@ -322,7 +323,7 @@ export function createWorld(seed, real = {}) {
 }
 
 // Height grid for fast lookups (creatures, placement) and a GPU texture for water depth.
-export function buildTerrain(W, seg) {
+export function buildTerrain(W, seg, gridOnly) {
   const n = seg + 1, step = SIZE / seg;
   const H = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = W.height(-HALF + i * step, -HALF + j * step);
@@ -371,6 +372,7 @@ export function buildTerrain(W, seg) {
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i], d = H[(j + 1) * n + i + 1];
     return lerp(lerp(a, b, u), lerp(c, d, u), v);
   };
+  if (gridOnly) return null; // (the country map builds its own ground: only the height lookups are wanted)
 
   const patch = (cx, cz, w, d, sx, sz, seam, seamZ = 1e9) => {
     const geo = new THREE.PlaneGeometry(w, d, sx, sz);
@@ -520,16 +522,20 @@ export const NEWSITES = {
 export const FLAT_SITES = [BASE, AIRPORT, ...Object.values(NEWSITES)];
 export const parkUniform = { value: Array.from({ length: 6 }, () => new THREE.Vector2(-99, -99)) };
 
-function terrainShader(mat) {
+export function terrainShader(mat) {
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime','uSunColor','uSunI','uSnowLine','uGrass','uFoliage','uAutumn','uCrop','uWet','uDust','uFxNoise','uFxNormal','uFxRough','uFxAO','uFxCaustics','uLampGlow','uNight'])
       sh.uniforms[k] = G[k];
     sh.uniforms.uLamps = lampUniform; sh.uniforms.uParks = parkUniform; sh.uniforms.uNoGrid = noGridUniform; sh.uniforms.uHoleA = holeUniformA; sh.uniforms.uHoleB = holeUniformB;
+    // (each cluster's ground is drawn where it stands in the country, but coloured from its designed place:
+    // uOff is the cluster's offset, so vW below is the designed position and every pattern stays as it was)
+    sh.uniforms.uOff = mat.userData.off || (mat.userData.off = { value: new THREE.Vector2(0, 0) });
+    sh.uniforms.uLampOn = mat.userData.lampOn || (mat.userData.lampOn = { value: 1 }); // the country's own ground has no lamps
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aBiome; attribute vec4 aExtra; attribute float aBank; varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;`)
+attribute vec4 aBiome; attribute vec4 aExtra; attribute float aBank; varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW; uniform vec2 uOff;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vBiome=aBiome; vExtra=aExtra; vBank=aBank; vW=(modelMatrix*vec4(transformed,1.0)).xyz; vNW=normalize(mat3(modelMatrix)*objectNormal);`);
+vBiome=aBiome; vExtra=aExtra; vBank=aBank; vW=(modelMatrix*vec4(transformed,1.0)).xyz - vec3(uOff.x, 0.0, uOff.y); vNW=normalize(mat3(modelMatrix)*objectNormal);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 for (int i = 0; i < 6; i++) { vec2 d = vW.xz - uHoleA[i].xy; float a = d.x * uHoleA[i].z - d.y * uHoleA[i].w, b = d.x * uHoleA[i].w + d.y * uHoleA[i].z; if (abs(a) < uHoleB[i].x && abs(b) < uHoleB[i].y) discard; }`)
@@ -539,7 +545,7 @@ ${NOISE}
 uniform float uTime, uSunI, uSnowLine, uAutumn, uWet, uDust, uFxNoise, uFxNormal, uFxRough, uFxAO, uFxCaustics, uLampGlow, uNight;
 uniform vec3 uSunColor, uGrass, uFoliage; uniform vec4 uCrop;
 uniform vec3 uLamps[48]; uniform vec2 uParks[6]; uniform vec4 uNoGrid;
-varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW;
+varying vec4 vBiome; varying vec4 vExtra; varying float vBank; varying vec3 vW; varying vec3 vNW; uniform vec2 uOff; uniform float uLampOn;
 // the roads of the city grid outside the mapped streets (the coastal road, the road inside the
 // wall, the port roads) in the same style as the asphalt streets: yellow edge lines, white centre
 // dashes 3 m on and 3 m off, and no lines across a junction
@@ -686,7 +692,7 @@ float farmField(vec2 p, out vec3 col, out float rough){
     bool steep = vNW.y < 0.6; // cliffs: bumps from the face itself, so they don't smear into vertical streaks
     vec2 p = steep ? (abs(vNW.x) > abs(vNW.z) ? vW.zy : vW.xy) : vW.xz;
     // gentle on sand (no grainy blotches), fading out with distance so far ground stays calm
-    float amp = (0.06 + 0.1*barren + 0.3*rockF + 0.05*road) * (steep ? 0.6 : 1.0) * (1.0 - 0.7*beach) * (1.0 - 0.7*snow) * smoothstep(170.0, 25.0, length(vW - cameraPosition));
+    float amp = (0.06 + 0.1*barren + 0.3*rockF + 0.05*road) * (steep ? 0.6 : 1.0) * (1.0 - 0.7*beach) * (1.0 - 0.7*snow) * smoothstep(170.0, 25.0, length(vW + vec3(uOff.x, 0.0, uOff.y) - cameraPosition));
     float hC = snoise(p*2.2);
     float hX = snoise((p+vec2(e,0.0))*2.2);
     float hZ = snoise((p+vec2(0.0,e))*2.2);
@@ -704,11 +710,101 @@ float farmField(vec2 p, out vec3 col, out float rough){
       totalEmissiveRadiance += diffuseColor.rgb * c * uSunColor * uSunI * 0.35 * exp(-d2*0.22) * smoothstep(0.0, 0.4, d2);
     }
     // warm pools of light from street lamps and lanterns at night
-    if (uLampGlow > 0.01 && vW.z > -100.0 && vW.x > -270.0 && vW.y < 12.0) {
+    if (uLampGlow * uLampOn > 0.01 && vW.z > -100.0 && vW.x > -270.0 && vW.y < 12.0) {
       vec3 g = vec3(0.0);
       for (int i = 0; i < 48; i++) { vec3 L = uLamps[i]; if (L.y < -50.0) break; float d = distance(vW.xz, L.xz); g += vec3(1.0,0.62,0.30) * exp(-d*d/(2.0*L.y*L.y)); }
       totalEmissiveRadiance += diffuseColor.rgb * g * uLampGlow * 2.2;
     }
   }`);
   };
+}
+
+// ---- the country's ground (js/worldmap.js): each cluster's designed ground where it stands in the
+// country, and the country's own ground round them in tiles ----
+export function buildWorldTerrain(W, WW, step) {
+  const group = new THREE.Group(); group.name = 'terrain';
+  const base = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
+  const matFor = (T, lamps = true) => { const m = base.clone(); m.userData.off = { value: new THREE.Vector2(T[0], T[1]) }; m.userData.lampOn = { value: lamps ? 1 : 0 }; terrainShader(m); return m; };
+  const countryMat = matFor([0, 0], false);
+  const nrmAt = (x, z, e) => { const v = new THREE.Vector3(WW.h(x - e, z) - WW.h(x + e, z), 2 * e, WW.h(x, z - e) - WW.h(x, z + e)); return v.normalize(); };
+  const aoAt = (x, z, y) => { let occ = 0; for (let a = 0; a < 8; a++) { const ang = a / 8 * Math.PI * 2; for (const r of [6, 16, 36]) occ += clamp((WW.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r) - y) / r, 0, 1); } return clamp(1 - occ / 24 * 1.6, 0.25, 1); };
+  // a piece of ground on a grid (cells of s metres from x0, z0), keeping only the cells keep() wants; y and
+  // the colour attributes come from attr(x, z) -> [y, biome4, extra4, bank]
+  const piece = (x0, z0, nx, nz, s, keep, attr, sink) => {
+    const idx = new Map(), P = [], B = [], E = [], K = [], Nn = [], I = [];
+    const vert = (i, j) => { const key = j * (nx + 1) + i; let v = idx.get(key); if (v != null) return v; const x = x0 + i * s, z = z0 + j * s, a = attr(x, z);
+      v = P.length / 3; idx.set(key, v); P.push(x, a[0] - (sink ? sink(x, z) : 0), z); B.push(...a[1]); E.push(...a[2]); K.push(a[3]); const n = nrmAt(x, z, s); Nn.push(n.x, n.y, n.z); return v; };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { if (!keep(x0 + (i + 0.5) * s, z0 + (j + 0.5) * s)) continue;
+      const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); I.push(a, c, b, b, c, d); }
+    if (!I.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+    g.setAttribute('aBiome', new THREE.Float32BufferAttribute(B, 4)); g.setAttribute('aExtra', new THREE.Float32BufferAttribute(E, 4)); g.setAttribute('aBank', new THREE.Float32BufferAttribute(K, 1));
+    g.setIndex(I); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+  };
+  // the country's colours at a world point
+  const countryAttr = (x, z) => { const y = WW.h(x, z), b = WW.biomeCountry(x, z); return [y, [0, b.farm, b.barren, b.forest], [0, aoAt(x, z, y), 0, 0], -b.ice]; };
+  // ---- each cluster: its designed ground at full detail (the university area at half), in world metres
+  const clusterMeshes = [];
+  for (const c of CLUSTERS) {
+    const T = c.T, mat = matFor(T);
+    const designAttr = (x, z) => { // x, z: world; colours from the design point, blended into the country's at the edge
+      const qx = x - T[0], qz = z - T[1], y = WW.h(x, z), m = W.masks(qx, qz), d = regionSD(c, qx, qz), w = smoothstep(-2, 25, d);
+      const ri = W.riverInfo(qx, qz), wet = smoothstep(ri.width * 0.5 + 6, ri.width * 0.5, ri.d), waterY = ri.d < ri.width * 0.5 + 3 ? ri.level : 0.0;
+      const bank = smoothstep(ri.width * 0.5 + 55, ri.width * 0.5 + 8, ri.d) * (1 - m.city) * (1 - m.village) * (1 - Math.min(1, m.mtn * 1.6));
+      if (w >= 1) return [y, [m.city, m.farm, m.barren, m.forest], [m.village, aoAt(x, z, y), wet, waterY], bank];
+      const b = WW.biomeCountry(x, z);
+      return [y, [m.city * w, lerp(b.farm, m.farm, w), lerp(b.barren, m.barren, w), lerp(b.forest, m.forest, w)], [m.village * w, aoAt(x, z, y), wet * w, waterY], bank * w];
+    };
+    // the edge strip that lies outside the region (kept so no crack shows) sits a little under the country's ground
+    const sinkOut = (x, z) => regionSD(c, x - T[0], z - T[1]) < 0 ? 0.25 : 0;
+    const parts = [];
+    for (const r of c.rects) { // each rectangle at full detail (cells whose centre lies in this rectangle and in the region)
+      const x0 = Math.floor((r[0] - 4) / step) * step, z0 = Math.floor((r[2] - 4) / step) * step, nx = Math.ceil((r[1] + 4 - x0) / step), nz = Math.ceil((r[3] + 4 - z0) / step);
+      const mine = (qx, qz) => { const inR = qx >= r[0] - 3 && qx <= r[1] + 3 && qz >= r[2] - 3 && qz <= r[3] + 3; if (!inR) return false;
+        const others = c.rects.filter((o) => o !== r && qx >= o[0] && qx <= o[1] && qz >= o[2] && qz <= o[3]); if (others.length && c.rects.indexOf(others[0]) < c.rects.indexOf(r)) return false; // shared cells go to the first rectangle
+        return regionSD(c, qx, qz) > -3; };
+      const g = piece(x0 + T[0], z0 + T[1], nx, nz, step, (x, z) => mine(x - T[0], z - T[1]), designAttr, sinkOut); if (g) parts.push(g);
+    }
+    if (c.edu) { // the university area (outside the rectangles) at half the detail
+      const s2 = step * 2, x0 = Math.floor((EDU.x0 - 20) / s2) * s2, z0 = Math.floor((EDU.z0 - 20) / s2) * s2, nx = Math.ceil((EDU.x1 + 20 - x0) / s2), nz = Math.ceil((EDU.z1 + 20 - z0) / s2);
+      const g = piece(x0 + T[0], z0 + T[1], nx, nz, s2, (x, z) => { const qx = x - T[0], qz = z - T[1]; if (c.rects.some((o) => qx >= o[0] - 3 && qx <= o[1] + 3 && qz >= o[2] - 3 && qz <= o[3] + 3)) return false; return regionSD(c, qx, qz) > -3; }, designAttr, sinkOut);
+      if (g) parts.push(g);
+    }
+    if (!parts.length) continue;
+    const mesh = new THREE.Mesh(mergeGeometries(parts), mat); mesh.receiveShadow = true; mesh.castShadow = c.id !== 'kpk' || true; mesh.name = 'terrain-' + c.id; group.add(mesh); clusterMeshes.push(mesh);
+  }
+  // ---- the country's own ground in tiles of 960 m, each with a near (12 m) and a far (48 m) version ----
+  const G4 = WW.grid, TS = 960, tiles = [];
+  const countryCell = (x, z) => { const m = designAt(x, z); if (m && m.d > 3) return false; return true; };
+  const sinkIn = (x, z) => { const m = designAt(x, z); return m && m.d > 0 ? 1.2 : 0; };
+  const seaCell = (x, z, s) => Math.max(WW.hGrid(x - s / 2, z - s / 2), WW.hGrid(x + s / 2, z - s / 2), WW.hGrid(x - s / 2, z + s / 2), WW.hGrid(x + s / 2, z + s / 2)) < -4;
+  for (let tz = PAK6.z0; tz < PAK6.z1; tz += TS) for (let tx = PAK6.x0; tx < PAK6.x1; tx += TS) {
+    // skip tiles that are all open sea
+    let any = false; for (let z = tz; z <= tz + TS && !any; z += 48) for (let x = tx; x <= tx + TS && !any; x += 48) if (WW.hGrid(x, z) > -6) any = true;
+    if (!any) continue;
+    const lod = new THREE.LOD(); let ok = false;
+    for (const [s, dist] of [[G4.step, 0], [64, 900]]) {
+      const n = Math.round(TS / s), g = piece(tx, tz, n, n, s, (x, z) => countryCell(x, z) && !seaCell(x, z, s), countryAttr, s === G4.step ? sinkIn : null);
+      if (!g) continue; ok = true; const m = new THREE.Mesh(g, countryMat); m.receiveShadow = true; m.castShadow = false; m.name = 'terrain-country'; lod.addLevel(m, dist);
+    }
+    if (ok) { lod.position.set(0, 0, 0); lod.userData.centre = new THREE.Vector3(tx + TS / 2, 0, tz + TS / 2); group.add(lod); tiles.push(lod); }
+  }
+  // the sea floor under all the open sea
+  { const S = 14000, g = new THREE.PlaneGeometry(S, S, 4, 4); g.rotateX(-Math.PI / 2); g.translate((PAK6.x0 + PAK6.x1) / 2, -14.4, (PAK6.z0 + PAK6.z1) / 2);
+    const n = g.attributes.position.count; g.setAttribute('aBiome', new THREE.Float32BufferAttribute(new Float32Array(n * 4), 4)); g.setAttribute('aExtra', new THREE.Float32BufferAttribute(new Float32Array(n * 4).fill(1), 4)); g.setAttribute('aBank', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
+    const m = new THREE.Mesh(g, countryMat); m.receiveShadow = true; m.name = 'sea-floor'; group.add(m); }
+  // the water's depth map over the whole country (10 m a texel)
+  const tw = 1024, th = Math.round(tw * (PAK6.z1 - PAK6.z0) / (PAK6.x1 - PAK6.x0)), data = new Uint16Array(tw * th * 4);
+  for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
+    const x = PAK6.x0 + (i + 0.5) / tw * (PAK6.x1 - PAK6.x0), z = PAK6.z0 + (j + 0.5) / th * (PAK6.z1 - PAK6.z0), o = (j * tw + i) * 4;
+    data[o] = THREE.DataUtils.toHalfFloat(WW.h(x, z)); data[o + 3] = THREE.DataUtils.toHalfFloat(1);
+  }
+  const htex = new THREE.DataTexture(data, tw, th, THREE.RGBAFormat, THREE.HalfFloatType); htex.magFilter = htex.minFilter = THREE.LinearFilter; htex.needsUpdate = true;
+  WW.heightTex = htex; WW.heightTexBox = [PAK6.x0, PAK6.z0, PAK6.x1 - PAK6.x0, PAK6.z1 - PAK6.z0];
+  // far tiles and clusters are hidden past the haze
+  group.userData.update = (cam) => { const p = cam.position; for (const t of tiles) t.visible = Math.hypot(t.userData.centre.x - p.x, t.userData.centre.z - p.z) < 3000 + p.y * 2;
+    for (const m of clusterMeshes) { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; m.visible = s.center.distanceTo(p) < s.radius + 3200 + p.y * 2; } };
+  group.userData.tiles = tiles; group.userData.clusters = clusterMeshes;
+  return group;
 }

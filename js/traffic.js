@@ -153,7 +153,7 @@ export class Traffic {
       const M = this.models[type];
       M.ids.forEach((ci, k) => {
         const c = this.cars[ci];
-        const near = c.pos.distanceToSquared(app.camera.position) < 220 * 220;
+        const near = c.pos.distanceToSquared((app.camD || app.camera).position) < 220 * 220;
         if (c.nightOff >= busy || !near) this.m.makeScale(0, 0, 0); else { this.e.set(0, c.yaw, 0); this.q.setFromEuler(this.e); this.m.compose(c.pos, this.q, this.s3.set(1, 1, 1)); }
         M.im.setMatrixAt(k, this.m);
         if (near) { this.m.makeScale(0, 0, 0); this.body.setMatrixAt(ci, this.m); this.cab.setMatrixAt(ci, this.m); } // near: the model replaces the box
