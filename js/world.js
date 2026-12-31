@@ -42,34 +42,40 @@ export function eduSD(x, z) {
 // out close to where Peshawar is, and Balochistan, the north-west and the far north (Gilgit-Baltistan) are
 // added round it. Two stretches of the old sea stay sea: in front of the city's sea wall and the port.
 // What lies beyond the borders is open sea, as before.
-export const PAK = { S: 1.25, OX: 335, OZ: -450, LON0: 70, LAT0: 30, KX: 96.405, KZ: 110.57, x0: -830, x1: 1250, z0: -1490, z1: 470, cell: 10 };
+export const PAK = { S: 1.25, OX: 335, OZ: -450, LON0: 70, LAT0: 30, KX: 96.405, KZ: 110.57, x0: -830, x1: 1310, z0: -1490, z1: 470, cell: 10 };
 export const pakXZ = (lon, lat) => [PAK.OX + PAK.S * (lon - PAK.LON0) * PAK.KX, PAK.OZ - PAK.S * (lat - PAK.LAT0) * PAK.KZ];
 export const pakLonLat = (x, z) => [PAK.LON0 + (x - PAK.OX) / (PAK.S * PAK.KX), PAK.LAT0 - (z - PAK.OZ) / (PAK.S * PAK.KZ)];
-// signed distance to the outline (metres, + inside) on a 10 m raster
+// signed distance to the outline (metres, + inside) on a 10 m raster; the Siachen glacier (a separate area in
+// Natural Earth, added at Imaad's ask) is joined on, and where the two outlines share a border that border is
+// not a coast. Also gives how far inside the Siachen area a point is (for its ice).
 function pakField(outline) {
   if (!outline || !outline.lonlat) return null;
-  const P = outline.lonlat.map(([lo, la]) => pakXZ(lo, la)), np = P.length;
+  const rings = [outline.lonlat, ...(outline.siachen ? [outline.siachen] : [])].map((r) => r.map(([lo, la]) => pakXZ(lo, la)));
+  const near = (P, x, z, tol) => { for (let k = 0, m = P.length - 1; k < P.length; m = k++) { const ax = P[m][0], az = P[m][1], dx = P[k][0] - ax, dz = P[k][1] - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; if (Math.hypot(ax + dx * u - x, az + dz * u - z) < tol) return true; } return false; };
+  // the coast: every edge of either outline except those on the border the two share
+  const edges = [], shared = [];
+  rings.forEach((P, r) => { for (let k = 0, m = P.length - 1; k < P.length; m = k++) { const e = [P[m][0], P[m][1], P[k][0], P[k][1]], mx = (e[0] + e[2]) / 2, mz = (e[1] + e[3]) / 2;
+    (rings.some((Q, q) => q !== r && near(Q, mx, mz, 3)) ? shared : edges).push(e); } });
+  const inRing = (P, x, z) => { let inside = false; for (let k = 0, m = P.length - 1; k < P.length; m = k++) { const az = P[m][1], bz = P[k][1]; if ((az > z) !== (bz > z) && x < P[m][0] + (z - az) / (bz - az) * (P[k][0] - P[m][0])) inside = !inside; } return inside; };
+  const dist = (E, x, z) => { let d2 = 1e12; for (const [ax, az, bx, bz] of E) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; const ex = ax + dx * u - x, ez = az + dz * u - z, e = ex * ex + ez * ez; if (e < d2) d2 = e; } return Math.sqrt(d2); };
   const { x0, z0, cell } = PAK, nx = Math.round((PAK.x1 - x0) / cell) + 1, nz = Math.round((PAK.z1 - z0) / cell) + 1;
-  const F = new Float32Array(nx * nz);
+  const F = new Float32Array(nx * nz), FS = rings[1] ? new Float32Array(nx * nz).fill(-300) : null;
   for (let j = 0; j < nz; j++) {
     const z = z0 + j * cell;
     for (let i = 0; i < nx; i++) {
-      const x = x0 + i * cell; let d2 = 1e12, inside = false;
-      for (let k = 0, m = np - 1; k < np; m = k++) {
-        const ax = P[m][0], az = P[m][1], bx = P[k][0], bz = P[k][1];
-        if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * (bx - ax)) inside = !inside;
-        const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; let u = ((x - ax) * dx + (z - az) * dz) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u;
-        const ex = ax + dx * u - x, ez = az + dz * u - z, e = ex * ex + ez * ez; if (e < d2) d2 = e;
-      }
-      F[j * nx + i] = Math.min(300, Math.sqrt(d2)) * (inside ? 1 : -1);
+      const x = x0 + i * cell, d = Math.min(300, dist(edges, x, z));
+      const inside = rings.some((P) => inRing(P, x, z)) || (shared.length && dist(shared, x, z) < cell); // (a point right on the shared border counts as inside)
+      F[j * nx + i] = inside ? d : -d;
+      if (FS && x > PAK.x1 - 300 && z < -1100) { const ds = Math.min(300, dist(rings[1].map((p, k, A) => [...A[(k + A.length - 1) % A.length], ...p]), x, z)); FS[j * nx + i] = inRing(rings[1], x, z) ? ds : -ds; }
     }
   }
-  return (x, z) => {
+  const look = (A) => (x, z) => {
     const fx = (x - x0) / cell, fz = (z - z0) / cell;
     if (fx < 0 || fz < 0 || fx >= nx - 1 || fz >= nz - 1) return -300;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
-    return (F[k] * (1 - u) + F[k + 1] * u) * (1 - v) + (F[k + nx] * (1 - u) + F[k + nx + 1] * u) * v;
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + nx] * (1 - u) + A[k + nx + 1] * u) * v;
   };
+  const f = look(F); f.siachen = FS ? look(FS) : () => -300; return f;
 }
 
 export const VILLAGE = { x: -55, z: 62, r: 112 }; // the whole mapped village, at about a quarter of its real size
@@ -211,7 +217,7 @@ export function createWorld(seed, real = {}) {
     let mtn = Math.max(smoothstep(-110, -300, z), smoothstep(-230, -390, x) * smoothstep(110, -40, z)) * (1 - newland) * (1 - edu * outside);
     // the added land, by where it lies in the country: the Punjab plain in the east, Balochistan's dry
     // ranges in the west and south-west, and mountains in the north-west and the far north
-    let plain = 0, balo = 0, north = 0, farmO = farm;
+    let plain = 0, balo = 0, north = 0, glacier = 0, farmO = farm;
     // (the added land's own kind of ground comes in gradually over 180 m past the old square's edge, so its
     // mountains slope down into the plains and plateaus round it instead of ending in a wall; and next to the
     // university area the ground stays low for a while: foothills, not a cliff over its fields)
@@ -221,11 +227,12 @@ export function createWorld(seed, real = {}) {
       plain = smoothstep(71.2, 71.9, lon) * smoothstep(34.1, 33.4, lat);
       balo = smoothstep(68.9, 68.2, lon) * smoothstep(31.9, 31.2, lat) * (1 - plain);
       north = smoothstep(34.2, 36.2, lat);
+      glacier = smoothstep(-5, 12, pakSD.siachen(x, z)); // the Siachen glacier: a broad river of ice between its ridges
       const de = eduSD(x, z), dEdu = de > -59 ? -de : Math.max(60, Math.hypot(Math.max(EDU.x0 - x, 0, x - EDU.x1), Math.max(EDU.z0 - z, 0, z - EDU.z1)));
       mtn = lerp(mtn, (1 - plain) * (1 - balo * 0.65), o) * smoothstep(25, 190, dEdu);
       farmO = Math.max(farm, plain * o);
     }
-    return { city, village, farm: farmO, barren: Math.max(barren, balo * o), forest, mtn, newland: Math.max(newland, edu * outside), edu, eduRaw, plain: plain * o, balo: balo * o, north, outer: W.outer(x, z) };
+    return { city, village, farm: farmO, barren: Math.max(barren, balo * o), forest, mtn, newland: Math.max(newland, edu * outside), edu, eduRaw, plain: plain * o, balo: balo * o, north, glacier: glacier * o, outer: W.outer(x, z) };
   };
 
   W.height = (x, z) => {
@@ -270,7 +277,7 @@ export function createWorld(seed, real = {}) {
     // where the new land joins it, so nothing standing there moves)
     const Lb = x > NEWLAND.x0 - 40 ? lerp(oldLand(x, z), L, pastOld(x, z)) : L;
     const beach = 0.25 + Math.max(0, Lb) * 0.05 + 0.35 * N.noise(x * 0.04, z * 0.04);
-    const bw = 1 - 0.55 * m.newland; // the new land has a narrower beach, so most of it is solid ground
+    const bw = (1 - 0.55 * m.newland) * (1 - 0.8 * m.north * Math.min(1, m.outer * 2)); // the new land has a narrower beach, so most of it is solid ground; in the far north the mountains come almost down to the water
     h = lerp(h, Math.min(h, beach), smoothstep(80 * bw, 34 * bw, Lb) * (1 - m.city));
     const sea = -2.5 + L * 0.12 - 3 * Math.abs(N.noise(x * 0.01, z * 0.01));
     const seaBlend = m.city > 0.5 ? smoothstep(-2, 1, L) : smoothstep(-10, 4, L);
@@ -280,6 +287,10 @@ export function createWorld(seed, real = {}) {
     const edge = edgeAt(x, z);
     const drop = smoothstep(330, 392, edge) * (1 - smoothstep(-6, 12, lobeOld(x, z))) * (1 - smoothstep(-6, 12, pakLand(x, z)));
     if (drop > 0) h = lerp(h, Math.min(h, -14), drop);
+    // the Siachen glacier: a broad tongue of ice coming down from the northern mountains to the sea (it is
+    // narrow and close to the water, so it comes after the coast); it is coloured as ice by the terrain
+    // shader (aBank below 0), whatever the snow line
+    if (m.glacier > 0.001) h = lerp(h, 2.5 + Math.min(62, Math.max(0, L) * 1.5) + 4 * N.fbm(x * 0.008, z * 0.008 + 4, 3), m.glacier);
     // river valley
     const ri = x < -240 || x > 100 || z < -480 || z > 390 ? { d: 1e9, width: 10, level: 0 } : riverInfo(x, z); // (far from the river, skip the search)
     const half = ri.width * 0.5;
@@ -439,6 +450,7 @@ export function buildTerrain(W, seg) {
         biome.set([m.city, m.farm, m.barren, m.forest], k * 4);
         let occ = 0; for (let a = 0; a < 8; a++) { const ang = a / 8 * Math.PI * 2; for (const r of [8, 18, 40]) occ += clamp((W.h(x + Math.cos(ang) * r, z + Math.sin(ang) * r) - y) / r, 0, 1); }
         extra.set([m.village, clamp(1 - occ / 24 * 1.6, 0.25, 1), 0, 0], k * 4);
+        bank[k] = -m.glacier; // (below 0: glacier ice)
         const e = s4, v = new THREE.Vector3(W.h(x - e, z) - W.h(x + e, z), 2 * e, W.h(x, z - e) - W.h(x, z + e)).normalize();
         nrm.set([v.x, v.y, v.z], k * 3);
       }
@@ -645,6 +657,9 @@ float farmField(vec2 p, out vec3 col, out float rough){
   col = mix(col, rock, rockF);
   float snow = smoothstep(uSnowLine - 6.0, uSnowLine + 6.0, wp.y + n1*14.0) * (1.0 - smoothstep(0.55, 0.8, slope));
   col = mix(col, vec3(0.92,0.94,0.98) * (0.94 + 0.06*n1), snow);
+  // glacier ice (the Siachen glacier, marked by a bank value below 0): white with blue-grey crevasse streaks
+  float ice = clamp(-vBank, 0.0, 1.0) * (1.0 - 0.6*smoothstep(0.6, 0.9, slope));
+  col = mix(col, mix(vec3(0.90,0.94,0.98), vec3(0.70,0.80,0.88), smoothstep(0.3, 0.8, abs(sin(wp.x*0.21 + wp.z*0.13 + n1*3.0)))*0.5) * (0.95 + 0.05*n1), ice); snow = max(snow, ice);
   // beaches
   float beach = smoothstep(2.9, 2.2, wp.y + n1*0.4) * (1.0 - city) * (1.0 - smoothstep(0.1, 0.5, vExtra.z)) * (1.0 - smoothstep(0.35, 0.6, slope));
   col = mix(col, vec3(0.80,0.71,0.52)*(0.97+0.04*n3+0.02*n2) * (1.0 + 0.03*sin(wp.x*0.9 + n1*6.0)), beach); // sand with soft wind ripples, no grain
