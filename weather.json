@@ -1,0 +1,21 @@
+{
+ "fetched": "2027-01-02T20:05:09Z",
+ "credit": "Weather data by Open-Meteo.com (CC BY 4.0)",
+ "current": {
+  "temp": 8.4,
+  "hum": 82,
+  "rain": 0.0,
+  "cloud": 98,
+  "code": 3,
+  "wind": 3.0,
+  "windDir": 256,
+  "vis": 11640.0,
+  "time": "2027-01-03T01:00"
+ },
+ "obs": {
+  "time": "2027-01-02T20:00:00Z",
+  "precip": false,
+  "wx": "",
+  "credit": "NOAA Aviation Weather Center"
+ }
+}
